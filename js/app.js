@@ -1,25 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.67.0';
-import { fetchElevation, sample } from './dem.js?v=0.67.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.67.0';
-import { Dxf } from './dxf.js?v=0.67.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.67.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.67.0';
-import { Flow } from './flow.js?v=0.67.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.68.0';
+import { fetchElevation, sample } from './dem.js?v=0.68.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.68.0';
+import { Dxf } from './dxf.js?v=0.68.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.68.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.68.0';
+import { Flow } from './flow.js?v=0.68.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.67.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.67.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.67.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.67.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.67.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.67.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.67.0';
-import { findTrees } from './trees.js?v=0.67.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.67.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.67.0';
+import { createSketch } from './sketch.js?v=0.68.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.68.0';
+import { initGps } from './gps.js?v=0.68.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.68.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.68.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.68.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.68.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.68.0';
+import { findTrees } from './trees.js?v=0.68.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.68.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.68.0';
 
-const VERSION = '0.67.0';
+const VERSION = '0.68.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -176,6 +177,22 @@ $('draw-poly-btn').addEventListener('click', () => {
   if (!polyDrawer) polyDrawer = new L.Draw.Polygon(map, { shapeOptions: drawControl.options.draw.rectangle.shapeOptions, allowIntersection: false, showArea: false, guidelineDistance: 12 });
   polyDrawer.enable();
   setStatus('Click each corner of the boundary; click the first point (or double-click) to finish. Esc cancels.');
+});
+
+/** Make a boundary from code (GPS) exactly as if it had been drawn. */
+function setBoundary(layer) {
+  rectDrawer?.disable(); polyDrawer?.disable();
+  drawn.clearLayers();
+  state.rect = layer;
+  drawn.addLayer(layer);
+  saveRect();
+  onSiteChanged(true);
+}
+initGps({
+  map,
+  onRect: b => setBoundary(boundaryLayer(b, null)),
+  onPolygon: ll => setBoundary(boundaryLayer(null, ll)),
+  status: (m, err) => setStatus(m, err),
 });
 
 // ---------- Search ----------
@@ -1132,6 +1149,9 @@ const LayersControl = L.Control.extend({
   onAdd() {
     const el = L.DomUtil.create('div', 'layers-panel leaflet-bar');
     el.hidden = true; // shown once a site has been generated
+    // Phones: start folded to its title so it doesn't cover the small map; tap the title to open / fold.
+    if (matchMedia('(max-width: 820px)').matches) el.classList.add('lp-folded');
+    el.addEventListener('click', e => { if (e.target.closest('.lp-title')) el.classList.toggle('lp-folded'); });
     const row = l => `
       <label class="lp-row" data-key="${l.key}">
         <input type="checkbox" ${visibility[l.key] ? 'checked' : ''}>
@@ -1139,7 +1159,7 @@ const LayersControl = L.Control.extend({
         <span class="lp-name">${l.label}</span>
         <span class="lp-count">${l.note || ''}</span>
       </label>`;
-    el.innerHTML = '<div class="lp-title"><span>Layers</span></div>' + LAYER_GROUPS.map(g => {
+    el.innerHTML = '<div class="lp-title"><span>Layers</span><span class="lp-fold" aria-hidden="true">▾</span></div>' + LAYER_GROUPS.map(g => {
       const ls = g.keys.map(k => LAYERS.find(l => l.key === k)).filter(Boolean);
       const single = ls.length === 1;
       return `<div class="lp-group${single ? ' lp-single' : ''}${lpOpen.has(g.key) ? ' open' : ''}" data-group="${g.key}">
@@ -2015,8 +2035,30 @@ async function writeToFolder(kind, data, type) {
   return name;
 }
 
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function saveBlob(name, data, type) {
   const blob = data instanceof Blob ? data : new Blob([data], { type });
+  if (IOS && navigator.canShare) {
+    const file = new File([blob], name, { type: blob.type || type || 'application/octet-stream' });
+    if (navigator.canShare({ files: [file] })) { shareFile(file, blob, name); return; }
+  }
+  anchorSave(blob, name);
+}
+/** Share sheet needs a fresh tap; if the work before it took too long, offer a button to tap. */
+async function shareFile(file, blob, name) {
+  try { await navigator.share({ files: [file] }); return; } catch (e) {
+    if (e.name === 'AbortError') return;
+    if (e.name !== 'NotAllowedError') { anchorSave(blob, name); return; }
+  }
+  const t = document.createElement('div');
+  t.className = 'save-toast';
+  t.innerHTML = `<span>${escapeHtml(name)} is ready</span><button type="button" class="btn btn-primary">Save / share</button><button type="button" class="btn btn-quiet" aria-label="Dismiss">✕</button>`;
+  const [go, x] = t.querySelectorAll('button');
+  go.addEventListener('click', async () => { t.remove(); try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') anchorSave(blob, name); } });
+  x.addEventListener('click', () => t.remove());
+  document.body.appendChild(t);
+}
+function anchorSave(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;

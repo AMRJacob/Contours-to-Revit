@@ -2,7 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1c2226">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Contours">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="img/icon-180.png">
   <title>Contours to Revit</title>
   <meta name="description" content="Download preliminary USGS 3DEP topography as Revit-ready CSV points and 3D DXF contours.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -10,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
   <link rel="stylesheet" href="lib/leaflet-draw/leaflet.draw.css">
-  <link rel="stylesheet" href="css/app.css?v=0.67.0">
+  <link rel="stylesheet" href="css/app.css?v=0.68.0">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231c2226'/%3E%3Cpath d='M5 22c5-6 9 2 14-4s8-2 8-2M5 15c5-5 9 2 14-3s8-3 8-3' stroke='%23e08a2e' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -75,6 +82,23 @@
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15 5 4l7 3 5-2-1 10z" /></svg>
               Polygon
             </button>
+          </div>
+          <div class="gps-row" id="gps-row">
+            <div class="sub-h" data-tip="gps">Use my location <span class="gps-acc" id="gps-acc"></span></div>
+            <div class="gps-btns">
+              <button id="gps-box" class="btn" type="button" title="Put a square site box centred where you're standing">
+                <svg viewBox="0 0 20 20" aria-hidden="true" style="stroke-dasharray:none"><circle cx="10" cy="10" r="2.5"/><rect x="3" y="3" width="14" height="14" rx="1" stroke-dasharray="3 2"/></svg>
+                Box around me
+              </button>
+              <select id="gps-box-size" aria-label="Box size">
+                <option value="100">100′</option><option value="200">200′</option><option value="300" selected>300′</option>
+                <option value="500">500′</option><option value="1000">1,000′</option>
+              </select>
+              <button id="gps-walk-btn" class="btn" type="button" title="Walk the site and tap at each corner to build the boundary from GPS">
+                <svg viewBox="0 0 20 20" aria-hidden="true" style="stroke-dasharray:none"><path d="M3 15 5 4l7 3 5-2-1 10z" stroke-dasharray="3 2"/><circle cx="5" cy="4" r="1.6"/><circle cx="16" cy="15" r="1.6"/></svg>
+                Walk the boundary
+              </button>
+            </div>
           </div>
           <div class="site-topo">
             <div class="sub-h" data-tip="topo">Survey detail</div>
@@ -607,6 +631,16 @@
     </div>
 
     <main class="stage">
+      <div class="gps-walk" id="gps-walk" hidden>
+        <div class="gw-top"><strong>Walking the boundary</strong><span id="gw-count"></span><span class="gw-acc" id="gw-acc"></span></div>
+        <div class="gw-btns">
+          <button type="button" class="btn btn-primary" id="gw-add">Add corner here</button>
+          <button type="button" class="btn" id="gw-undo">Undo</button>
+          <button type="button" class="btn" id="gw-finish" disabled>Finish</button>
+          <button type="button" class="btn btn-quiet" id="gw-cancel">Cancel</button>
+        </div>
+        <p class="gw-note">Stand on each corner and tap Add corner. Phone GPS is usually within 10–30 ft; drag corners afterwards to line them up with the aerial.</p>
+      </div>
       <div class="view-tabs" role="tablist">
         <button role="tab" class="tab active" data-view="map" aria-selected="true">Plan</button>
         <button role="tab" class="tab" data-view="preview" aria-selected="false" disabled>Preview</button>
@@ -698,6 +732,6 @@
   <script src="lib/proj4.js"></script>
   <script src="lib/geotiff.js"></script>
   <script src="lib/jszip.min.js"></script>
-  <script type="module" src="js/app.js?v=0.67.0"></script>
+  <script type="module" src="js/app.js?v=0.68.0"></script>
 </body>
 </html>

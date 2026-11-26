@@ -979,3 +979,70 @@ body.theme-legend .dz-opts-h b { font-family: var(--display); color: var(--brass
 .skc-warn button { font-size: 11px; padding: 2px 8px; }
 .wind-legend .wl-more summary { cursor: pointer; color: #9cc9ff; margin-top: 4px; }
 .dz-opts.dz-opts-empty { display: none; }
+
+/* ---------- GPS (phones on site) ---------- */
+.gps-row { margin: 10px 0 4px; }
+.gps-row[hidden] { display: none; }
+.gps-acc { font-family: var(--mono); font-weight: 400; font-size: 11px; color: var(--ink-3); margin-left: 6px; }
+.gps-btns { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.gps-btns #gps-walk-btn { grid-column: 1 / -1; }
+.gps-btns select { font: inherit; font-size: 13px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.gps-locate { width: 34px; height: 34px; display: grid !important; place-items: center; background: #fff; color: #333; }
+.gps-locate svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.gps-locate.on { color: #1e88ff; }
+.gps-locate.wait svg { animation: gps-pulse 1s ease-in-out infinite; }
+@keyframes gps-pulse { 50% { opacity: .3; } }
+.gw-pin { background: #e8913f; color: #fff; border: 2px solid #fff; border-radius: 50%; font: 600 11px/18px var(--sans); text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.gps-walk { position: absolute; z-index: 1200; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto;
+  background: rgba(20, 24, 28, .94); color: #eee; border-radius: 10px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.45); backdrop-filter: blur(6px); }
+.gps-walk[hidden] { display: none; }
+.gw-top { display: flex; gap: 10px; align-items: baseline; font-size: 13px; flex-wrap: wrap; }
+.gw-top span { color: #b8c0c4; font-family: var(--mono); font-size: 12px; }
+.gw-acc { margin-left: auto; }
+.gw-acc.bad { color: #ffb86b !important; }
+.gw-btns { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; margin-top: 8px; }
+.gw-btns .btn { padding: 10px 10px; }
+.gw-btns .btn:not(.btn-primary) { background: rgba(255,255,255,.08); color: #eee; border-color: rgba(255,255,255,.18); }
+.gw-note { margin: 8px 0 0; font-size: 11.5px; color: #a9b1b5; line-height: 1.4; }
+.save-toast { position: fixed; z-index: 6000; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); max-width: 440px; margin: 0 auto; display: flex; gap: 8px; align-items: center;
+  background: rgba(20, 24, 28, .96); color: #eee; padding: 10px 12px; border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.45); font-size: 13px; }
+.save-toast span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.save-toast .btn-quiet { background: transparent; color: #ccc; border-color: transparent; }
+
+/* ---------- Phones: map on top, panel scrolls underneath, Survey button always reachable ---------- */
+@media (max-width: 820px) {
+  html, body { overflow: hidden; height: 100%; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: 46svh minmax(0, 1fr); height: 100svh; overflow: hidden; }
+  .stage { order: -1; height: auto; min-height: 0; }
+  .panel { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scroll-padding-bottom: 96px; }
+  .action-bar { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .view-tabs, body.theme-legend .view-tabs { left: 8px; right: 8px; top: 8px; transform: none; max-width: none; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+  .view-tabs::-webkit-scrollbar { display: none; }
+  .view-tabs > * { flex: none; }
+  body.theme-legend .view-tabs button { font-size: 10px; letter-spacing: .05em; padding: 6px 9px; white-space: nowrap; }
+  .stage .leaflet-top { top: 52px; }
+  .leaflet-control-attribution { font-size: 9px; max-width: 70vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* iOS zooms the page when a field under 16px gets focus. */
+  input[type=text], input[type=search], input[type=number], input:not([type]), select, textarea { font-size: 16px !important; }
+  .btn { min-height: 40px; }
+  .tip { display: none !important; }
+  body.gps-walking .action-bar { display: none; }
+}
+@media (max-width: 820px) {
+  .leaflet-draw.leaflet-control { display: none; }  /* Rectangle / Polygon buttons are in the Site step */
+  body.gps-walking .app { grid-template-rows: minmax(0, 1fr) 0; }
+  body.gps-walking .panel { visibility: hidden; }
+}
+.gps-walk .btn, body.theme-legend .gps-walk .btn { font-family: var(--sans); text-transform: none; letter-spacing: 0; font-size: 14px; clip-path: none; min-height: 44px; }
+.gps-walk .btn-primary, body.theme-legend .gps-walk .btn-primary { background: #e8913f; border-color: #e8913f; color: #1b1205; border-radius: 6px; }
+.gps-walk .gw-note { font-size: 11px; }
+.lp-fold { display: none; }
+@media (max-width: 820px) {
+  .lp-title { cursor: pointer; }
+  .lp-fold { display: inline; transition: transform .15s; }
+  .layers-panel.lp-folded .lp-fold { transform: rotate(-90deg); }
+  .layers-panel.lp-folded > :not(.lp-title) { display: none !important; }
+  .layers-panel.lp-folded { min-width: 0; }
+  .layers-panel.lp-folded .lp-title { margin: 0; }
+  .layers-panel:not(.lp-folded) { max-height: calc(46svh - 70px); overflow-y: auto; }
+}

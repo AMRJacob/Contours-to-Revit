@@ -35,6 +35,7 @@ export const TIPS = {
   site: { t: '1 · Site', b: 'Search a place, then drag a rectangle or click a polygon around the site (click the first point to close). Edit the boundary with the pencil tool on the map. Then set the survey detail and click Survey the site.' },
   rect: { t: 'Rectangle', b: 'Drag a box over the site.' },
   poly: { t: 'Polygon', b: 'Click the corners; click the first point to close. Leaves out areas you don\'t need.' },
+  gps: { t: 'Use my location', b: 'For phones and tablets on site. Box around me puts a square site box centred where you stand. Walk the boundary: stand on each corner, tap Add corner (it averages a few seconds of GPS), then Finish. Phone GPS is usually within 10–30 ft in the open and worse under trees or beside buildings, so check the corners against the aerial and drag them if needed. The blue dot on the map is your position; the faint circle is its accuracy.' },
   topo: { t: 'Survey detail', b: 'Point spacing (finer = more detail, more points — Revit works best under about 50,000) and contour interval and contour interval for the exports. Buildings, roads, parcels (Arkansas) and FEMA flood zones come along automatically — choose what\'s shown in the map\'s Layers panel. Smoothing, buildings in the surface, lidar roofs and the ' + term('stateplane', 'coordinate system') + ' are in Settings › Topography.' },
   spacing: { t: 'Points every', b: 'Grid spacing of the CSV points. Revit handles about 50,000 points comfortably; contours are always drawn from the full-resolution surface.' },
   interval: { t: 'Contours every', b: 'Contour interval; every fifth line is a major (index) contour on its own DXF layer.' },
@@ -153,7 +154,11 @@ function checkClose() {
 }
 
 export function initTips() {
+  // Touch screens: a tap also fires mouseover, which would leave a hover tip hanging — taps never open tips.
+  let touchT = 0;
+  document.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') { touchT = Date.now(); clearTimeout(pending); closeFrom(0); } }, true);
   document.addEventListener('mouseover', e => {
+    if (Date.now() - touchT < 2000) return;
     lastMove = e.target;
     // Plain title attributes become styled tips too (and the browser's own tooltip goes away).
     const tt = e.target.closest?.('[title]');
