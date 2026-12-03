@@ -64,6 +64,7 @@ Source: "{#Src}\ContoursToRevit.pdb"; DestDir: "{app}"; Flags: ignoreversion ski
 ; WebView2 fallback copy — used only if Revit hasn't loaded its own.
 Source: "{#Src}\Microsoft.Web.WebView2.Core.dll"; DestDir: "{app}\webview2"; Flags: ignoreversion
 Source: "{#Src}\Microsoft.Web.WebView2.Wpf.dll"; DestDir: "{app}\webview2"; Flags: ignoreversion
+Source: "{#Src}\Microsoft.Web.WebView2.WinForms.dll"; DestDir: "{app}\webview2"; Flags: ignoreversion
 Source: "{#Src}\runtimes\win-x64\native\WebView2Loader.dll"; DestDir: "{app}\webview2"; Flags: ignoreversion
 
 [UninstallDelete]
