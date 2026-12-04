@@ -21,8 +21,9 @@
 //   auto      false = never picked automatically (event imagery: floods, storm damage); still selectable by hand
 //   credit    attribution line for the README and map exports
 //   publisher who publishes it (shown in Settings)
+//   lerc      true for tiles sent as LERC rasters (hosted tiled imagery services) instead of JPEG/PNG
 //
-// Checked from the github.io origin on 2026-10-27: every service below allows browser requests.
+// Checked from the github.io origin on 2026-10-27 (Conway 2025 on 2026-12-04): every service below allows browser requests.
 
 const AR = [-94.65, 32.95, -89.58, 36.55];
 const ARGIS = 'https://gis.arkansas.gov/arcgis/rest/services/ImageServices';
@@ -107,6 +108,14 @@ export const STATES = {
       { id: 'hs2023', label: 'City of Hot Springs 2023', kind: 'tiles', bounds: [-93.42, 34.37, -92.78, 34.78], year: 2023,
         url: 'https://tiles.arcgis.com/tiles/lCwVhIwyitVebu0v/arcgis/rest/services/Aerial_2023/MapServer',
         credit: 'City of Hot Springs, Arkansas — 2023 aerials', publisher: 'City of Hot Springs (ArcGIS Online)' },
+
+      // ---- Faulkner County ----
+      // Tiles only (no exportImage), LERC raster tiles in NAD83(HARN) / Arkansas North (EPSG:3441), 0.19 ft pixels.
+      { id: 'conway2025', label: 'Conway 2025 (Faulkner County Assessor)', kind: 'tiles', lerc: true,
+        bounds: [-92.605, 34.973, -92.292, 35.177], year: 2025, nativeIn: 2.28,
+        url: 'https://tiledimageservices2.arcgis.com/CkKrqG1zrwsqR2GK/arcgis/rest/services/Conway_Imagery_2025/ImageServer',
+        credit: 'Conway aerial imagery 2025 — owned by the Faulkner County Assessor; flown with the City of Conway and Conway Corp',
+        publisher: 'City of Conway GIS (ArcGIS Online)' },
 
       // ---- White County ----
       { id: 'white', label: 'White County aerials', kind: 'tiles', bounds: [-91.959, 35.158, -91.373, 35.461], year: null,

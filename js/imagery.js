@@ -19,8 +19,9 @@
 //   'image' — ArcGIS ImageServer /exportImage, same (optionally locked to one flight)
 //   'tiles' — cached tiles: Web Mercator grids are stitched and warped here; a grid already in the site's State
 //             Plane zone is stitched and cropped directly.
-import { projector, zoneUnitsPerMeter } from './geo.js?v=0.68.0';
-import { NATIONAL, STATES, STATE_LIST } from './imgcatalog.js?v=0.68.0';
+//             LERC raster tiles (hosted tiled imagery) are decoded here with Esri's LERC decoder.
+import { projector, zoneUnitsPerMeter } from './geo.js?v=0.69.0';
+import { NATIONAL, STATES, STATE_LIST } from './imgcatalog.js?v=0.69.0';
 
 export { STATE_LIST };
 
@@ -138,12 +139,16 @@ export async function fetchBox(src, how, zone, box, W, H, opts = {}) {
   if (how !== 'tiles') return fetchExport(src, zone, box, W, H, opts);
   if (src.tiles) return fetchTiles(src, src.tiles, src.maxZ || 19, zone, box, W, H, opts);
   const ti = await tileInfo(src);
-  const wkid = ti.wkid === 102100 ? 3857 : ti.wkid;
+  const wkid = ti.wkid === 102100 ? 3857 : SAME_GRID[ti.wkid] || ti.wkid;
   const tpl = `${src.url}/tile/{z}/{y}/{x}`;
   if (wkid === 3857) return fetchTiles(src, tpl, ti.maxZ, zone, box, W, H, opts);
   if (wkid === zone.code) return fetchTilesNative(src, ti, tpl, zone, box, W, H, opts);
   throw new Error(`its tile grid (EPSG:${wkid}) isn't this site's zone`);
 }
+
+// State Plane grids on another NAD83 realization (HARN) with the same projection as the app's zone: in proj4 they are
+// the same coordinates (no datum shift is modelled), so their tiles are stitched as the zone's own grid.
+const SAME_GRID = { 3441: 3433, 3442: 3434 };   // NAD83(HARN) / Arkansas North, South (US ft)
 
 const tiCache = new Map();
 async function tileInfo(src) {
@@ -220,12 +225,38 @@ const merc = ([lon, lat]) => [lon * HALF / 180, Math.log(Math.tan((90 + lat) * M
 const NAD83_ITRF = '+proj=longlat +ellps=GRS80 +towgs84=-0.9956,1.9013,0.5215,0.025915,0.009426,0.011599,-0.00062 +no_defs';
 const toWgs84 = ll => proj4(NAD83_ITRF, 'EPSG:4326', ll);
 
-async function tileBitmap(url, signal) {
+async function tileBitmap(url, signal, lerc = false) {
   const r = await hfetch(url, { signal });
   const ct = r.headers.get('content-type') || '';
   // Some hosted caches send images as application/octet-stream; anything that decodes is an image.
   if (!r.ok || /json|html|text/.test(ct)) return null;
+  if (lerc) return lercBitmap(await r.arrayBuffer()).catch(() => null);
   return createImageBitmap(await r.blob()).catch(() => null);
+}
+
+// ---- LERC raster tiles (hosted tiled imagery services send raw pixel blocks, not JPEG/PNG) ----
+// Esri's decoder (lib/lerc, Apache-2.0, WebAssembly) is loaded the first time a LERC source is used.
+let lercP = null;
+function lercLib() {
+  lercP ??= import(new URL('../lib/lerc/LercDecode.es.min.js', import.meta.url).href)
+    .then(async m => { await m.load({ locateFile: f => new URL(`../lib/lerc/${f}`, import.meta.url).href }); return m; })
+    .catch(e => { lercP = null; throw e; });
+  return lercP;
+}
+/** First three bands as RGB (8-bit imagery), masked pixels transparent. */
+async function lercBitmap(buf) {
+  const L = await lercLib();
+  const d = L.decode(buf);
+  const n = d.width * d.height, px = d.pixels, img = new ImageData(d.width, d.height), o = img.data;
+  const inter = px.length < 3 && d.depthCount >= 3;          // bands packed in one array (depth), not separate
+  const k = inter ? d.depthCount : 1;
+  const b = inter ? [px[0], px[0], px[0]] : px.length >= 3 ? px : [px[0], px[0], px[0]];
+  const off = inter ? [0, 1, 2] : [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    o[4 * i] = b[0][i * k + off[0]]; o[4 * i + 1] = b[1][i * k + off[1]]; o[4 * i + 2] = b[2][i * k + off[2]];
+    o[4 * i + 3] = d.mask && !d.mask[i] ? 0 : 255;
+  }
+  return createImageBitmap(img);
 }
 /**
  * Missing levels come back as placeholder tiles: flat, empty/transparent, or Esri's light grey "Map data not yet
@@ -338,7 +369,7 @@ async function fetchTilesNative(src, ti, tpl, zone, box, W, H, { onTile, quick }
   for (let tries = 0; tries < 7 && li >= 0; tries++, li--) {
     const [r, c] = tAt(ti.lods[li], cx, cy);
     let netErr = false;
-    const b = await tileBitmap(url(ti.lods[li], r, c), AbortSignal.timeout(quick ? 8000 : 15000)).catch(() => { netErr = true; return null; });
+    const b = await tileBitmap(url(ti.lods[li], r, c), AbortSignal.timeout(quick ? 8000 : 15000), src.lerc).catch(() => { netErr = true; return null; });
     if (netErr && quick) throw new Error('no response');
     const ok = b && !isPlaceholder(b);
     b?.close?.();
@@ -358,7 +389,7 @@ async function fetchTilesNative(src, ti, tpl, zone, box, W, H, { onTile, quick }
     while (queue.length) {
       const [r, c] = queue.shift();
       let b = null;
-      for (let a = 0; a < (quick ? 1 : 2) && !b; a++) b = await tileBitmap(url(L, r, c), AbortSignal.timeout(20000)).catch(() => null);
+      for (let a = 0; a < (quick ? 1 : 2) && !b; a++) b = await tileBitmap(url(L, r, c), AbortSignal.timeout(20000), src.lerc).catch(() => null);
       if (b) { if (!isPlaceholder(b)) { mg.drawImage(b, (c - c0) * tw, (r - r0) * th); got++; } b.close?.(); }
       onTile?.(++done, jobs.length);
     }
