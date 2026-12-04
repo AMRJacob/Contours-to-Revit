@@ -20,8 +20,8 @@
 //   'tiles' — cached tiles: Web Mercator grids are stitched and warped here; a grid already in the site's State
 //             Plane zone is stitched and cropped directly.
 //             LERC raster tiles (hosted tiled imagery) are decoded here with Esri's LERC decoder.
-import { projector, zoneUnitsPerMeter } from './geo.js?v=0.70.0';
-import { NATIONAL, STATES, STATE_LIST } from './imgcatalog.js?v=0.70.0';
+import { projector, zoneUnitsPerMeter } from './geo.js?v=0.70.1';
+import { NATIONAL, STATES, STATE_LIST } from './imgcatalog.js?v=0.70.1';
 
 export { STATE_LIST };
 

@@ -629,6 +629,7 @@ async function send() {
   const diffs = placementDiffs(P, site);
   if (diffs.length) { api.setStatus(`The app's ${diffs.join(', ')} differ from this model's — use the model's or change the model's placement first.`, true); return; }
   const o = readForm();
+  const replaceExisting = !!$('rv-exist-replace')?.checked;   // read before the panel redraws
   const k = kOf(site);
   const status = m => api.setStatus(m);
   busy = true; render();
@@ -652,7 +653,7 @@ async function send() {
     // Existing ground is only demolished (hidden in "Show Complete" New Construction views) when proposed grading
     // replaces it; with no proposed Toposolid it must stay visible.
     const hasProposed = !!((o.prop && pr) || taggedOne('proposed'));
-    if (o.exist && (!oldEx || $('rv-exist-replace')?.checked)) {
+    if (o.exist && (!oldEx || replaceExisting)) {
       status('Preparing the existing Toposolid…');
       const t = toInternal(site, ex.pts);
       job.toposolids.push({ role: 'existing', points: t.pts, profile, typeId: Number(o.typeId), levelId: Number(o.levelId), phaseCreated: Number(o.phaseE) || null, phaseDemolished: hasProposed ? Number(o.phaseD) || null : null, replaceId: oldEx?.id ?? null, meta: JSON.stringify({ ...JSON.parse(meta(ex, t.extent)), demolished: hasProposed && !!Number(o.phaseD) }), comment: `Contours to Revit — existing ground (${date})` });
