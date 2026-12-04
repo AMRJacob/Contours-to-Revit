@@ -279,7 +279,7 @@ namespace ContoursToRevit
                         ["url"] = Url,
                         ["compatibleRendering"] = Settings.Load().CompatibleRendering,
                         ["update"] = Updater.Status(),
-                        ["features"] = new[] { "drape", "masses", "shapes", "building" },
+                        ["features"] = new[] { "drape", "masses", "shapes", "building", "adjust" },
                     };
                 case "getModel":
                     return await App.Instance.Jobs.Run(app => ModelInfo.Get(app));

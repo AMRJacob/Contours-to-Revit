@@ -134,6 +134,57 @@ function placementFromModel(site, northRef) {
 
 const hasSharedCoords = () => model && (Math.abs(model.pbpShared.ew) > 1 || Math.abs(model.pbpShared.ns) > 1 || Math.abs(model.pbpShared.angle) > 1e-6 || Math.abs(model.pbpShared.elev) > 0.001);
 
+// ---------------------------------------------------------------- moved in Revit ("update in place")
+// The plugin (feature 'adjust') remembers where each site element sat after a send and reports how far it has been
+// moved / rotated in Revit since ("drift", internal ft, degrees counter-clockwise about the Project Base Point).
+// The placement keeps the total move ("adjust"); every send is placed with it, so updates land where the site is now.
+const ZERO_ADJ = { a: 0, dx: 0, dy: 0, dz: 0 };
+const POSED = ['existing', 'proposed', 'dxf-existing', 'dxf-proposed', 'aerial'];   // the first one found leads
+const canAdjust = () => !!host?.features?.includes('adjust');
+const isMoved = d => !!d && (Math.abs(d.a) > 0.005 || Math.hypot(d.dx, d.dy) > 0.03 || Math.abs(d.dz) > 0.03);
+const sameAdj = (p, q) => !isMoved({ a: normDeg(p.a - q.a), dx: p.dx - q.dx, dy: p.dy - q.dy, dz: p.dz - q.dz });
+/** Drift d applied after the adjust A (both rotate about the Project Base Point). */
+function composeAdj(d, A) {
+  const t = d.a * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+  return { a: normDeg(A.a + d.a), dx: c * A.dx - s * A.dy + d.dx, dy: s * A.dx + c * A.dy + d.dy, dz: A.dz + d.dz };
+}
+let resetFor = '';   // docKey for which the next send goes back to the Project Base Point
+const resetting = () => resetFor && resetFor === docKey();
+/** Where the site is in Revit: { adj (to send), ref (leading element), moved, stray (elements out of line) }. */
+function siteAdjust(P) {
+  const stored = { ...ZERO_ADJ, ...(P?.adjust || {}) };
+  if (!canAdjust()) return { adj: ZERO_ADJ, stored, ref: null, moved: false, stray: [] };
+  const els = POSED.flatMap(r => tagged(r)).filter(e => e.drift);
+  const ref = els[0] || null;
+  const moved = !!ref && isMoved(ref.drift);
+  const now = ref ? composeAdj(ref.drift, stored) : stored;
+  const adj = resetting() ? { ...ZERO_ADJ } : now;
+  const stray = els.filter(e => e !== ref && !sameAdj(composeAdj(e.drift, stored), now));
+  return { adj, stored, now, ref, moved, stray };
+}
+/** Where an element in the model is now, as an adjust (null if unknown). */
+const adjOf = (el, P) => el?.drift ? composeAdj(el.drift, { ...ZERO_ADJ, ...(P?.adjust || {}) }) : null;
+const ROLE_NAME = { existing: 'existing Toposolid', proposed: 'proposed Toposolid', 'dxf-existing': 'contour DXF', 'dxf-proposed': 'proposed DXF', aerial: 'aerial image' };
+function fmtAdj(d, site) {
+  const m = site?.units === 'm', f = v => `${(m ? v * 0.3048 : v).toFixed(2)} ${m ? 'm' : 'ft'}`;
+  const parts = [];
+  if (Math.hypot(d.dx, d.dy) > 0.03) parts.push(`${f(Math.abs(d.dx))} ${d.dx >= 0 ? 'right' : 'left'} and ${f(Math.abs(d.dy))} ${d.dy >= 0 ? 'up' : 'down'} in plan`);
+  if (Math.abs(d.a) > 0.005) parts.push(`turned ${Math.abs(d.a).toFixed(2)}° ${d.a > 0 ? 'counter-clockwise' : 'clockwise'}`);
+  if (Math.abs(d.dz) > 0.03) parts.push(`${f(Math.abs(d.dz))} ${d.dz > 0 ? 'higher' : 'lower'}`);
+  return parts.join(', ') || 'not moved';
+}
+function adjustNote(site, P) {
+  if (!canAdjust()) return '';
+  const A = siteAdjust(P);
+  if (resetting()) return `<div class="rv-banner">The next send puts the site back at the Project Base Point${A.ref ? ` (it is now ${fmtAdj(A.now, site)} from there)` : ''}; the existing Toposolid is replaced there.
+    <div class="align-row"><button type="button" class="btn btn-quiet btn-xs" data-rv="adj-keep">Keep it where it is</button></div></div>`;
+  const stray = A.stray.length ? `<br><small>Not moved with it: ${A.stray.map(e => ROLE_NAME[e.role] || e.role).join(', ')} — ${A.stray.length === 1 ? 'it is' : 'they are'} lined up with the ${ROLE_NAME[A.ref.role]} again when sent.</small>` : '';
+  const back = '<div class="align-row"><button type="button" class="btn btn-quiet btn-xs" data-rv="adj-reset">Put it back at the Project Base Point</button></div>';
+  if (A.moved) return `<div class="rv-banner">The site was moved in Revit: the ${ROLE_NAME[A.ref.role]} is ${fmtAdj(A.ref.drift, site)} since the last send. Updates go where it is now.${stray}${back}</div>`;
+  if (isMoved(A.now)) return `<div class="rv-banner">Placed where the site was moved in Revit: ${fmtAdj(A.now, site)} from the Project Base Point.${stray}${back}</div>`;
+  return stray ? `<div class="rv-banner">${stray.replace(/^<br>/, '')}</div>` : '';
+}
+
 // ---------------------------------------------------------------- surface points
 /**
  * Adaptive thinning of a regular grid: a coarse lattice plus every node where the surface departs from the
@@ -335,6 +386,7 @@ function sendForm(site, P, snapBtn) {
   const resultHtml = lastResult ? resultList(lastResult) : '';
   return `<p class="rv-model"><strong>${esc(model.doc.title)}</strong> <button type="button" class="btn btn-quiet btn-xs" data-rv="refresh" title="Read the model again">↻</button></p>
   <p class="hint rv-place">At the Project Base Point: ${fmtPlacement(P, site)}${P.setCoords ? ' · shared coordinates set' : ''}. <a href="#" data-rv="change-place">Change…</a></p>
+  ${adjustNote(site, P)}
   ${diffs.length ? `<div class="rv-banner rv-banner-warn">The app's ${diffs.join(', ')} differ${diffs.length === 1 ? 's' : ''} from what this model uses — the site would land in the wrong spot.
     <div class="align-row"><button type="button" class="btn btn-xs" data-rv="use-model">Use the model's</button><button type="button" class="btn btn-quiet btn-xs" data-rv="change-place">Change the model's…</button></div></div>` : ''}
   ${host?.features?.includes('building') ? `<div class="rv-from">
@@ -452,6 +504,11 @@ function replaceReason(site, ex, tol, meta) {
   if (meta.tol && tol * kOf(site) < meta.tol - 1e-6) return 'more detail';
   if (meta.bldg !== (site.bldgSurface ? site.bldgSurface.mode : 'off')) return 'buildings setting changed';
   if (meta.dem && meta.dem !== demLabel(site)) return 'different elevation data';
+  if (canAdjust()) {
+    const P = storedPlacement(), A = siteAdjust(P), at = adjOf(taggedOne('existing'), P);
+    if (resetting() && (!at || isMoved(at))) return 'to put it back at the Project Base Point';
+    if (at && !sameAdj(at, A.adj)) return 'not where the rest of the site is';
+  }
   const wantDemo = !!($('rv-prop')?.checked && api.design(site)) || !!taggedOne('proposed');
   const o = loadOpts();
   if ((meta.demolished ?? true) !== (wantDemo && o.phaseD !== '')) return wantDemo ? 'to demolish it under the proposed grading' : 'so it shows in New Construction views';
@@ -511,6 +568,8 @@ async function onClick(e) {
       render();
     }
     else if (a === 'goto-place') api.revealPlace();
+    else if (a === 'adj-reset') { resetFor = docKey(); render(); }
+    else if (a === 'adj-keep') { resetFor = ''; render(); }
     else if (a === 'change-place') { changing = true; render(); }
     else if (a === 'place-cancel') { changing = false; render(); }
     else if (a === 'place-ok') await choosePlacement(site);
@@ -575,6 +634,7 @@ async function send() {
   busy = true; render();
   try {
     await refreshModelOnly();                       // fresh element ids and base point
+    const A = siteAdjust(P);
     const job = { units: site.units, folder: o.folder || model.stored.folder || model.defaultFolder, prefix: api.prefix(), toposolids: [], dxfs: [] };
     const date = new Date().toISOString().slice(0, 10);
 
@@ -665,6 +725,11 @@ async function send() {
       job.dxfs.push({ role: 'dxf-proposed', fid, file: `${api.prefix()}_new.dxf`, ...dxfAt, replaceId: taggedOne('dxf-proposed')?.id ?? null, meta: JSON.stringify({ v: 1, date }) });
     }
     const placement = { ...P }; delete placement.pending; delete placement.docKey;
+    if (canAdjust()) {
+      const r = v => Math.round(v * 1e5) / 1e5;
+      job.adjust = { a: r(A.adj.a), dx: r(A.adj.dx), dy: r(A.adj.dy), dz: r(A.adj.dz) };
+      placement.adjust = job.adjust;
+    }
     const snap = api.snapshot();
     job.state = { placement: JSON.stringify(placement), snapshot: JSON.stringify({ ...snap, savedAt: new Date().toISOString(), app: api.version }) };
 
@@ -673,6 +738,7 @@ async function send() {
     if (o.exist && oldEx && !job.toposolids.some(t => t.role === 'existing')) r.results.unshift({ role: 'existing', ok: true, kept: true });
     lastResult = r;
     pendingPlacement = null;
+    resetFor = '';
     const bad = r.results.filter(x => !x.ok);
     api.setStatus(bad.length ? `Sent with ${bad.length} problem${bad.length === 1 ? '' : 's'} — see Send to Revit.` : 'Sent to Revit.', !!bad.length);
     if (o.folder == null) { const oo = loadOpts(); oo.folder = r.folder; saveOpts(oo); }
@@ -774,12 +840,13 @@ function mockHost() {
   let shared = null;
   const mockShared = () => shared || { ew: 0, ns: 0, elev: 0, angle: 0 };
   const reply = (id, ok, result, error) => Promise.resolve().then(() => listeners.forEach(f => f({ data: { type: 'reply', id, ok, result, error } }))); // no timers: hidden tabs throttle them
-  window.c2rMock = { jobs, elements, stored, fireDocChanged: () => listeners.forEach(f => f({ data: { type: 'event', event: 'documentChanged' } })) };
+  // c2rMock.move(role, { a, dx, dy, dz }) simulates moving that element in Revit since the last send.
+  window.c2rMock = { jobs, elements, stored, move: (role, d) => { for (const e of elements) if (e.role === role) e.drift = { a: 0, dx: 0, dy: 0, dz: 0, ...d, k: 'pose' }; }, fireDocChanged: () => listeners.forEach(f => f({ data: { type: 'event', event: 'documentChanged' } })) };
   return {
     addEventListener: (t, f) => { if (t === 'message') listeners.push(f); },
     postMessage(m) {
       const { id, type } = m;
-      if (type === 'hello') return reply(id, true, { host: 'mock', version: '0.0.1', revit: '2026 (mock)', features: ['drape', 'masses', 'shapes', 'building'], compatibleRendering: false, update: { current: '0.0.1', state: 'idle', auto: true } });
+      if (type === 'hello') return reply(id, true, { host: 'mock', version: '0.0.1', revit: '2026 (mock)', features: ['drape', 'masses', 'shapes', 'building', 'adjust'], compatibleRendering: false, update: { current: '0.0.1', state: 'idle', auto: true } });
       if (type === 'checkUpdate') return reply(id, true, { current: '0.0.1', latest: '0.3.0', available: !window.c2rMock.installed, pending: window.c2rMock.installed || null, state: 'idle' });
       if (type === 'installUpdate') { window.c2rMock.installed = '0.3.0'; return reply(id, true, { current: '0.0.1', latest: '0.3.0', available: false, pending: '0.3.0', state: 'installed' }); }
       if (type === 'setRendering') return reply(id, true, { compatibleRendering: m.compatible, restart: true });
@@ -817,6 +884,7 @@ function mockHost() {
         if (m.shapes) { window.c2rMock.shapes = m.shapes; results.push({ role: 'shapes', ok: true, made: Object.fromEntries(m.shapes.groups.map(g => [g.role, g.items.length])), failed: 0, removed: 0 }); }
         if (m.drape) results.push({ role: 'drape', ok: true, material: m.drape.name, painted: elements.filter(e => m.drape.roles.includes(e.role)).length, faces: 1 });
         for (const d of m.dxfs) put(d.role, d.meta, { reloaded: false });
+        for (const e of elements) if (POSED.includes(e.role)) e.drift = { a: 0, dx: 0, dy: 0, dz: 0, k: 'pose' };   // poses recorded
         if (m.state) { stored.placement = m.state.placement; stored.snapshot = m.state.snapshot; stored.folder = m.folder; results.push({ role: 'state', ok: true }); }
         return reply(id, true, { results, warnings: [], folder: m.folder });
       }

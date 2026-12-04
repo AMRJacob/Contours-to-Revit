@@ -20,6 +20,7 @@ namespace ContoursToRevit
             if (old.Count > 0) { try { doc.Delete(old); } catch (Exception ex) { warnings.Add("Couldn't remove the previous building masses: " + ex.Message); } }
 
             var cat = new ElementId(BuiltInCategory.OST_Mass);
+            var created = new List<ElementId>();
             var phase = m.Id("phaseCreated");
             int made = 0, failed = 0, faces = 0;
             foreach (var b in m.Arr("buildings"))
@@ -51,6 +52,7 @@ namespace ContoursToRevit
                     ds.ApplicationId = "ContoursToRevit";
                     ds.ApplicationDataId = b.Str("id") ?? "";
                     ds.SetShape(geo);
+                    created.Add(ds.Id);
                     ds.Name = b.Str("name") ?? "Existing building";
                     var c = b.Str("comment");
                     if (!string.IsNullOrEmpty(c)) ds.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.Set(c);
@@ -70,6 +72,7 @@ namespace ContoursToRevit
                 }
                 catch (Exception ex) { failed++; if (failed <= 3) warnings.Add("A building mass couldn't be made: " + ex.Message); }
             }
+            Adjust.Apply(doc, created);
             Importer.Commit(t, warnings);
             return new Dictionary<string, object> { ["made"] = made, ["failed"] = failed, ["faces"] = faces, ["removed"] = old.Count };
         }

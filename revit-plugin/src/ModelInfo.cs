@@ -52,6 +52,7 @@ namespace ContoursToRevit
                 ["category"] = t.Element.Category?.Name,
                 ["name"] = t.Element.Name,
                 ["viewId"] = t.Element.OwnerViewId?.Value ?? -1,
+                ["drift"] = Adjust.Drift(t.Element, t.Meta, p),
             }).ToList();
 
             var lengthUnit = doc.GetUnits().GetFormatOptions(SpecTypeId.Length).GetUnitTypeId();

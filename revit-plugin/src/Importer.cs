@@ -27,6 +27,7 @@ namespace ContoursToRevit
             if (string.IsNullOrWhiteSpace(folder)) folder = ModelInfo.DefaultFolder(doc);
             var prefix = ModelInfo.SafeName(job.Str("prefix") ?? "site");
 
+            Adjust.Load(doc, job);
             using var tg = new TransactionGroup(doc, "Contours to Revit");
             tg.Start();
             try
@@ -62,6 +63,8 @@ namespace ContoursToRevit
                     var role = d.Str("role");
                     results.Add(Step(role, warnings, () => Dxf(doc, uidoc, d, files, folder, warnings)));
                 }
+                // Remember where everything sits now, so a later move in Revit can be measured and followed.
+                try { Adjust.RecordPoses(doc, warnings); } catch (Exception ex) { warnings.Add("Couldn't record the site position: " + ex.Message); }
                 if (job.Has("state"))
                 {
                     var st = job.Obj("state");
@@ -210,6 +213,8 @@ namespace ContoursToRevit
                 var diff = want - bb.Max.Z;
                 if (Math.Abs(diff) > 0.01) { ElementTransformUtils.MoveElement(doc, ts.Id, new XYZ(0, 0, diff)); moved = diff; }
             }
+            // Where the site sits in Revit now (moved / rotated there since it was first placed).
+            Adjust.Apply(doc, new List<ElementId> { ts.Id });
 
             var replaced = Replace(doc, t.Id("replaceId"), ts.Id, warnings);
             var id = ts.Id.Value;
@@ -263,13 +268,15 @@ namespace ContoursToRevit
 
             var view = doc.GetElement(im.Id("viewId")) as View;
             if (view == null || !ImageInstance.IsValidView(view)) throw new InvalidOperationException("choose a plan view for the aerial");
-            var center = new XYZ(im.Num("cx", 0), im.Num("cy", 0), 0);
+            var center = Adjust.Point(new XYZ(im.Num("cx", 0), im.Num("cy", 0), 0));
             double w = im.Num("w", 0), h = im.Num("h", 0);
 
             using var t = Begin(doc, "Contours to Revit - aerial", warnings);
             var inst = doc.GetElement(im.Id("replaceId")) as ImageInstance;
             var reused = false;
-            if (inst != null && inst.OwnerViewId == view.Id && doc.GetElement(inst.GetTypeId()) is ImageType it)
+            // An image can't report its rotation, so it is only reused when the rotation it was placed with still applies.
+            var sameTurn = inst != null && Math.Abs(StoredAngle(inst) - Adjust.Angle) < 1e-7;
+            if (inst != null && sameTurn && inst.OwnerViewId == view.Id && doc.GetElement(inst.GetTypeId()) is ImageType it)
             {
                 try { it.ReloadFrom(new ImageTypeOptions(path, false, ImageTypeSource.Link)); reused = true; }
                 catch (Exception ex) { warnings.Add("Couldn't reload the aerial in place (" + ex.Message + "); placed a new one."); }
@@ -280,12 +287,18 @@ namespace ContoursToRevit
                 var type = ImageType.Create(doc, new ImageTypeOptions(path, false, ImageTypeSource.Link));
                 inst = ImageInstance.Create(doc, view, type.Id, new ImagePlacementOptions(center, BoxPlacement.Center));
             }
+            var turn = !reused && Math.Abs(Adjust.Angle) > 1e-9;
             inst.LockProportions = false;
             if (w > 0) inst.Width = w;
             if (h > 0) inst.Height = h;
             inst.LockProportions = true;
             inst.SetLocation(center, BoxPlacement.Center);
             try { inst.DrawLayer = DrawLayer.Background; } catch { /* ignore */ }
+            if (turn)
+            {
+                try { ElementTransformUtils.RotateElement(doc, inst.Id, Line.CreateBound(center, center + XYZ.BasisZ), Adjust.Angle); }
+                catch (Exception ex) { warnings.Add("The aerial image couldn't be rotated with the site (" + ex.Message + ")."); }
+            }
             Storage.Tag(inst, "aerial", im.Str("meta"));
             Commit(t, warnings);
             return new Dictionary<string, object> { ["id"] = inst.Id.Value, ["path"] = path, ["reloaded"] = reused, ["view"] = view.Name };
@@ -300,7 +313,7 @@ namespace ContoursToRevit
             var name = ModelInfo.SafeName(d.Str("file") ?? (role + ".dxf"));
             var path = Path.Combine(folder, name);
             File.Copy(files.Get(d.Str("fid")), path, true);
-            var target = new XYZ(d.Num("ox", 0), d.Num("oy", 0), d.Num("oz", 0));
+            var target = Adjust.Point(new XYZ(d.Num("ox", 0), d.Num("oy", 0), d.Num("oz", 0)));
 
             using var t = Begin(doc, "Contours to Revit - " + name, warnings);
             var inst = doc.GetElement(d.Id("replaceId")) as ImportInstance;
@@ -326,20 +339,31 @@ namespace ContoursToRevit
                 if (!doc.Link(path, opt, view, out var id) || id == null || id == ElementId.InvalidElementId) throw new InvalidOperationException("Revit couldn't link " + name);
                 inst = doc.GetElement(id) as ImportInstance ?? throw new InvalidOperationException("link created but not found");
             }
-            // Origin of the DXF at the Project Base Point.
-            var now = inst.GetTotalTransform().Origin;
-            var delta = target - now;
-            if (delta.GetLength() > 1e-6)
-            {
-                var wasPinned = inst.Pinned;
-                if (wasPinned) inst.Pinned = false;
-                ElementTransformUtils.MoveElement(doc, inst.Id, delta);
-                inst.Pinned = true;
-            }
-            else inst.Pinned = true;
+            // Origin of the DXF at the Project Base Point (moved / rotated with the site when it was moved in Revit).
+            var tr = inst.GetTotalTransform();
+            var turnBy = Adjust.Angle - Math.Atan2(tr.BasisX.Y, tr.BasisX.X);
+            turnBy = Math.Atan2(Math.Sin(turnBy), Math.Cos(turnBy));
+            if (inst.Pinned) inst.Pinned = false;
+            if (Math.Abs(turnBy) > 1e-9)
+                ElementTransformUtils.RotateElement(doc, inst.Id, Line.CreateBound(tr.Origin, tr.Origin + XYZ.BasisZ), turnBy);
+            var delta = target - inst.GetTotalTransform().Origin;
+            if (delta.GetLength() > 1e-6) ElementTransformUtils.MoveElement(doc, inst.Id, delta);
+            inst.Pinned = true;
             Storage.Tag(inst, role, d.Str("meta"));
             Commit(t, warnings);
             return new Dictionary<string, object> { ["id"] = inst.Id.Value, ["path"] = path, ["reloaded"] = reloaded };
+        }
+
+        private static double StoredAngle(Element e)
+        {
+            try
+            {
+                var tg = Storage.FindTagged(e.Document).FirstOrDefault(x => x.Element.Id == e.Id);
+                if (tg == null || string.IsNullOrWhiteSpace(tg.Meta)) return 0;
+                using var d = JsonDocument.Parse(tg.Meta);
+                return d.RootElement.TryGetProperty("pose", out var p) ? p.Num("a", 0) : 0;
+            }
+            catch { return 0; }
         }
 
         private static View DxfView(Document doc, UIDocument uidoc)

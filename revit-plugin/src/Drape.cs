@@ -26,6 +26,9 @@ namespace ContoursToRevit
             if (!(w > 0 && h > 0)) throw new InvalidOperationException("no image size");
             // Texture offset: by default the image's lower-left corner (web app may override).
             double ox = d.Num("ox", d.Num("x0", 0)), oy = d.Num("oy", d.Num("y0", 0)), ang = d.Num("angle", 0);
+            // Follow the site when it was moved / rotated in Revit. (Texture rotation sign and pivot not yet checked in Revit.)
+            var o2 = Adjust.Point(new XYZ(ox, oy, 0));
+            ox = o2.X; oy = o2.Y; ang += Adjust.Angle * 180 / Math.PI;
             var roles = d.Arr("roles").Select(x => x.GetString()).ToHashSet();
 
             using var t = Importer.Begin(doc, "Contours to Revit - aerial material", warnings);

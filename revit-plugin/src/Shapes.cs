@@ -20,6 +20,7 @@ namespace ContoursToRevit
             var mats = job.Arr("materials").Select(m => MaterialFor(doc, m, warnings)).ToList();
             var tagged = Storage.FindTagged(doc);
             var made = new Dictionary<string, int>();
+            var created = new List<ElementId>();
             int failed = 0, removed = 0;
             foreach (var g in job.Arr("groups"))
             {
@@ -41,6 +42,7 @@ namespace ContoursToRevit
                         ds.ApplicationId = "ContoursToRevit";
                         ds.ApplicationDataId = it.Str("id") ?? "";
                         ds.SetShape(geo);
+                        created.Add(ds.Id);
                         ds.Name = it.Str("name") ?? role;
                         var c = it.Str("comment");
                         if (!string.IsNullOrEmpty(c)) ds.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.Set(c);
@@ -61,6 +63,7 @@ namespace ContoursToRevit
                 }
                 made[role] = n;
             }
+            Adjust.Apply(doc, created);
             Importer.Commit(t, warnings);
             return new Dictionary<string, object> { ["made"] = made, ["failed"] = failed, ["removed"] = removed };
         }
