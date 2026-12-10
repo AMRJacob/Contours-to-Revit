@@ -5190,7 +5190,7 @@ async function presSave() {
     setStatus(`The image could not be made: ${e.message}`, true);
   } finally { btn.disabled = false; btn.textContent = 'Save image'; }
 }
-$('dl-3dimg').addEventListener('click', () => presOpen(true));
+$('dg-3dimg').addEventListener('click', () => presOpen(true));
 $('v3-img').addEventListener('click', () => presOpen(!pres.open));
 $('pres-close').addEventListener('click', () => presOpen(false));
 $('pres-save').addEventListener('click', presSave);
