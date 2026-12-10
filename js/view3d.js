@@ -88,18 +88,13 @@ export class SiteView3D {
       geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
       geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-      const uv = new Float32Array(n * 2), idx = [];
+      const uv = new Float32Array(n * 2);
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         const i = c * step, j = r * step, x = g.x0 + i * g.s, y = g.y0 + j * g.s, q = r * cols + c;
         uv[q * 2] = (x - b.xmin) / (b.xmax - b.xmin);
         uv[q * 2 + 1] = 1 - (y - b.ymin) / (b.ymax - b.ymin);
-        if (r < rows - 1 && c < cols - 1) {
-          const a = q, bq = q + 1, cq = q + cols, d = q + cols + 1;
-          idx.push(a, cq, bq, bq, cq, d);
-        }
       }
       geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      geo.setIndex(idx);
       this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
       this.mesh = new THREE.Mesh(geo, this.mat);
       this.mesh.userData = { cols, rows };
@@ -118,10 +113,13 @@ export class SiteView3D {
     const pos = geo.attributes.position.array, col = geo.attributes.color.array;
     const D = opts.delta, sc = opts.cutFillScale || 5;
     const fallback = zmin;
+    // Where there is no ground (outside a polygon boundary) nothing is drawn: no flat shelf with the aerial on it
+    // and no cliff down to it.
+    const hole = new Uint8Array(n); let holes = 0;
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const i = c * step, j = r * step, gi = j * g.nx + i, q = r * cols + c;
       let zz = z[gi];
-      if (Number.isNaN(zz)) zz = fallback;
+      if (Number.isNaN(zz)) { zz = fallback; hole[q] = 1; holes++; }
       pos[q * 3] = (g.x0 + i * g.s - this.cx) * k;
       pos[q * 3 + 1] = (zz - this.z0) * this.ex;
       pos[q * 3 + 2] = -(g.y0 + j * g.s - this.cy) * k;
@@ -133,6 +131,16 @@ export class SiteView3D {
       }
       if (!this.mat.map) { const h = (zz - zmin) / Math.max(1e-6, zmax - zmin); R *= 0.45 + h * 0.4; G *= 0.55 + h * 0.3; B *= 0.4 + h * 0.2; }
       col[q * 3] = R; col[q * 3 + 1] = G; col[q * 3 + 2] = B;
+    }
+    if (fresh || holes || this._holes) {
+      const idx = [];
+      for (let r = 0; r < rows - 1; r++) for (let c = 0; c < cols - 1; c++) {
+        const a = r * cols + c, bq = a + 1, cq = a + cols, d = cq + 1;
+        if (!hole[a] && !hole[cq] && !hole[bq]) idx.push(a, cq, bq);
+        if (!hole[bq] && !hole[cq] && !hole[d]) idx.push(bq, cq, d);
+      }
+      geo.setIndex(idx);
+      this._holes = holes;
     }
     geo.attributes.position.needsUpdate = true;
     geo.attributes.color.needsUpdate = true;
