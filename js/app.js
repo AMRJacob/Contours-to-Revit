@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.72.0';
-import { fetchElevation, sample } from './dem.js?v=0.72.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.72.0';
-import { Dxf } from './dxf.js?v=0.72.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.72.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.72.0';
-import { Flow } from './flow.js?v=0.72.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.72.1';
+import { fetchElevation, sample } from './dem.js?v=0.72.1';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.72.1';
+import { Dxf } from './dxf.js?v=0.72.1';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.72.1';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.72.1';
+import { Flow } from './flow.js?v=0.72.1';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.72.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.72.0';
-import { initGps } from './gps.js?v=0.72.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.72.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.72.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.72.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.72.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.72.0';
-import { findTrees } from './trees.js?v=0.72.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.72.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.72.0';
+import { createSketch } from './sketch.js?v=0.72.1';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.72.1';
+import { initGps } from './gps.js?v=0.72.1';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.72.1';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.72.1';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.72.1';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.72.1';
+import { loadLidar, applyLidar } from './lidar.js?v=0.72.1';
+import { findTrees } from './trees.js?v=0.72.1';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.72.1';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.72.1';
 
-const VERSION = '0.72.0';
+const VERSION = '0.72.1';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -1123,12 +1123,13 @@ const LAYERS = [
   { key: 'parcels', label: 'Parcels', swatch: '#ff4fd8' },
   { key: 'parcelLabels', label: 'Parcel numbers', swatch: '#ffd1f5', sub: 'parcels' },   // labels of the parcels layer: only with it on
   { key: 'flood', label: 'Flood zones', swatch: '#3b82f6' },
+  { key: 'floodLabels', label: 'Flood zone labels', swatch: '#cfe0ff', sub: 'flood' },
   { key: 'labels', label: 'Labels', swatch: '#ffffff', note: 'preview · PNG · DXF' },
   { key: 'imageFrame', label: 'Aerial image frame', swatch: '#93c5fd', note: 'DXF only' },
   { key: 'points', label: 'Grid points', swatch: '#7bd88f', note: 'DXF only' },
 ];
 const visibility = (() => {
-  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, parcelLabels: true, flood: true, labels: true, points: false };
+  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, parcelLabels: true, flood: true, floodLabels: true, labels: true, points: false };
   try { Object.assign(v, JSON.parse(localStorage.getItem('c2r-layers') || '{}')); } catch { /* ignore */ }
   return v;
 })();
@@ -1139,7 +1140,7 @@ const LAYER_GROUPS = [
   { key: 'bldg', label: 'Buildings', icon: '<path d="M4 20V9l6-4 6 4v11M16 20V12h4v8M8 20v-5h4v5"/>', keys: BUILDING_SOURCES.map(b => b.key), pick: true },
   { key: 'roads', label: 'Roads & paving', icon: '<path d="M7 21L10 3M17 21L14 3M12 6v2M12 11v2M12 16v2"/>', keys: ['roads', 'roadWidths', 'roadEdges', 'streetAreas', 'parking', 'sidewalks'] },
   { key: 'trees', label: 'Trees', icon: '<path d="M12 21v-6"/><circle cx="12" cy="10" r="6"/>', keys: ['trees'] },
-  { key: 'property', label: 'Property & flood', icon: '<path d="M4 6l8-3 8 3v7c0 4-4 7-8 8-4-1-8-4-8-8z"/>', keys: ['parcels', 'parcelLabels', 'flood'] },
+  { key: 'property', label: 'Property & flood', icon: '<path d="M4 6l8-3 8 3v7c0 4-4 7-8 8-4-1-8-4-8-8z"/>', keys: ['parcels', 'parcelLabels', 'flood', 'floodLabels'] },
   { key: 'labels', label: 'Labels', icon: '<path d="M5 6h14M12 6v13"/>', keys: ['labels'] },
 ];
 const lpOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem('c2r-lp-open') || '[]')); } catch { return new Set(); } })();
@@ -1238,6 +1239,7 @@ function updateLayerCounts(site) {
     parcelLabels: c ? (!site.ctxInclude.p ? 'AR only' : String(c.parcels.filter(pc => pc.label && pc.id).length)) : '',
     trees: c ? (c.treeInfo?.error ? 'failed' : c.trees ? String(c.trees.length) : 'off') : '',
     flood: c ? (site.floodFailed ? 'failed' : c.floodZones.length ? String(c.floodZones.length) : 'none') : '',
+    floodLabels: c ? String(c.floodZones.filter(z => (z.sfha || z.shadedX) && z.label).length + (c.bfes || []).length) : '',
     points: site ? `${fmt(site.pts.nx * site.pts.ny - site.pStats.missing, 0)} · DXF only` : 'DXF only',
     labels: 'preview · PNG · DXF',
     siteImage: site ? (site.imagery ? (site.imagerySrc?.label || 'yes').replace(/ —.*$/, '') : 'none') : '',
@@ -1496,7 +1498,7 @@ function contextLabels(site, v) {
     const b = dxfBox(x, y, w, hh); boxes.push(b); items.push({ lines, x, y, z, ax: x, ay: y });
   };
   if (site.context) {
-    if (site.ctxInclude.f && v.flood) {
+    if (site.ctxInclude.f && v.flood && v.floodLabels !== false) {
       for (const z of site.context.floodZones) {
         if (!z.label || !Number.isFinite(z.label.z)) continue;
         const [x, y] = outXY(site, z.label.x, z.label.y);
@@ -1675,7 +1677,7 @@ function addContext(d, site, v, labels) {
   if (v.roadWidths && v.labels !== false && (site.context.widths || []).length) d.layer('C-ROAD-WDTH', 2);
   if (site.ctxInclude.f && v.flood) {
     d.layer('C-FLOD-ZONE', 5).layer('C-FLOD-PATT', 5).layer('C-FLOD-BFE', 4);
-    if (v.labels !== false) d.layer('C-FLOD-TEXT', 5);
+    if (v.labels !== false && v.floodLabels !== false) d.layer('C-FLOD-TEXT', 5);
     for (const z of site.context.floodZones) for (const l of z.hatch3d || []) d.polyline3d('C-FLOD-PATT', l.map(([x, y, zz]) => P(x, y, zz)));
     for (const z of site.context.floodZones) {
       for (const l of z.lines) d.polyline3d('C-FLOD-ZONE', l.map(([x, y, zz]) => P(x, y, zz)));
@@ -1837,7 +1839,7 @@ function makeReadme(site, v = vis()) {
     ...(v.roadWidths && v.labels !== false ? ['                 C-ROAD-WDTH  ArDOT lanes / widths labels'] : []),
     ...(v.parcels && site.ctxInclude.p ? [`                 C-PROP-LINE  parcel lines draped on terrain${v.labels !== false && v.parcelLabels !== false ? '; C-PROP-TEXT parcel ID / owner' : ''}`] : []),
     ...(v.trees && site.context?.trees?.length ? ['                 L-PLNT-TREE  existing trees from lidar: crown outline at the ground + trunk point; L-PLNT-TEXT height (estimate, not a tree survey)'] : []),
-    ...(v.flood ? ['                 C-FLOD-ZONE  flood zone boundaries draped; C-FLOD-PATT hatch (floodway cross-hatched,', '                 SFHA single hatch, shaded X sparse); C-FLOD-TEXT labels; C-FLOD-BFE lines AT the BFE'] : []),
+    ...(v.flood ? ['                 C-FLOD-ZONE  flood zone boundaries draped; C-FLOD-PATT hatch (floodway cross-hatched,', '                 SFHA single hatch, shaded X sparse); C-FLOD-BFE lines AT the BFE' + (v.labels !== false && v.floodLabels !== false ? '; C-FLOD-TEXT labels' : '')] : []),
     `                 REVIT: Insert > Link CAD (or Import CAD) > set "Import units" to ${u === 'm' ? 'METERS' : 'FEET'} — do not rely on`,
     '                 Auto-Detect (older DXF readers default to inches). Positioning: "Auto - Origin to Origin"',
     '                 unless you have set up shared coordinates.',
