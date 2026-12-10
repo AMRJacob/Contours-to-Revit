@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.72.2';
-import { fetchElevation, sample } from './dem.js?v=0.72.2';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.72.2';
-import { Dxf } from './dxf.js?v=0.72.2';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.72.2';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.72.2';
-import { Flow } from './flow.js?v=0.72.2';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.72.3';
+import { fetchElevation, sample } from './dem.js?v=0.72.3';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.72.3';
+import { Dxf } from './dxf.js?v=0.72.3';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.72.3';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.72.3';
+import { Flow } from './flow.js?v=0.72.3';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.72.2';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.72.2';
-import { initGps } from './gps.js?v=0.72.2';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.72.2';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.72.2';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.72.2';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.72.2';
-import { loadLidar, applyLidar } from './lidar.js?v=0.72.2';
-import { findTrees } from './trees.js?v=0.72.2';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.72.2';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.72.2';
+import { createSketch } from './sketch.js?v=0.72.3';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.72.3';
+import { initGps } from './gps.js?v=0.72.3';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.72.3';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.72.3';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.72.3';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.72.3';
+import { loadLidar, applyLidar } from './lidar.js?v=0.72.3';
+import { findTrees } from './trees.js?v=0.72.3';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.72.3';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.72.3';
 
-const VERSION = '0.72.2';
+const VERSION = '0.72.3';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -5393,7 +5393,7 @@ function v3Build(resetView = false) {
   presUi();
   const dgC = sketch.dgColors();
   // Lidar trees (the ones the design removes: gone in Proposed, ghosted red in Both) + trees planted in Sketch.
-  const lid = visibility.trees ? site.context?.trees || [] : [], rm = prop ? treesRemoved() : TREE_EMPTY, ghost = both && dz.params.treeShow !== false;
+  const lid = (visibility.trees ? site.context?.trees || [] : []).filter(t => siteInside(site, t.x, t.y)), rm = prop ? treesRemoved() : TREE_EMPTY, ghost = both && dz.params.treeShow !== false;
   const allTrees = [...(rm.size ? lid.flatMap(t => (!rm.has(treeKey(t)) ? [t] : ghost ? [{ ...t, ghost: true }] : [])) : lid), ...sketch.trees3d()];
   v3.setTrees(allTrees.length ? allTrees : null, { base: dgC.tree, paint: t => dgC.painted('t', treeKey(t)) });
   v3.setNotes(sketch.notes3d());
@@ -5444,6 +5444,24 @@ function v3Texture(site) {
   return c;
 }
 
+/** Is native (x, y) inside the surveyed boundary? Always true for a rectangle (no polygon mask). */
+function siteInside(site, x, y) {
+  const R = site.mask; if (!R) return true;
+  let inside = false;
+  for (let a = 0, k = R.length - 1; a < R.length; k = a++) {
+    const [ax, ay] = R[a], [bx, by] = R[k];
+    if ((ay > y) !== (by > y) && x < ax + (y - ay) / (by - ay) * (bx - ax)) inside = !inside;
+  }
+  return inside;
+}
+/** A building belongs to the 3D model when the middle of its footprint is inside the surveyed boundary. */
+function bldgInside(site, b) {
+  if (!site.mask) return true;
+  const R = b.wall?.ring || b.ring || b.mass?.v; if (!R?.length) return true;
+  let x = 0, y = 0; for (const p of R) { x += p[0]; y += p[1]; }
+  return siteInside(site, x / R.length, y / R.length);
+}
+
 /** Massing of the building layers shown on the map, as triangles (lidar roofs where measured). Heights are kept at
  *  true scale on the exaggerated ground, so the vertical exaggeration doesn't stretch the buildings. */
 function v3Buildings(site, exOverride) {
@@ -5455,6 +5473,7 @@ function v3Buildings(site, exOverride) {
     if (!visibility[src.key]) continue;
     const list = src.key === 'buildings' ? site.context?.buildings : site.context?.[src.key];
     for (const b of list || []) {
+      if (!bldgInside(site, b)) continue;                    // outside a polygon boundary: no ground under it in 3D
       const n0 = out.length;
       if (b.mass) {
         for (const fc of b.mass.f) for (let t = 1; t + 1 < fc.length; t++) out.push(...b.mass.v[fc[0]], ...b.mass.v[fc[t]], ...b.mass.v[fc[t + 1]]);
