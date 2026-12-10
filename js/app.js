@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.71.0';
-import { fetchElevation, sample } from './dem.js?v=0.71.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.71.0';
-import { Dxf } from './dxf.js?v=0.71.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.71.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.71.0';
-import { Flow } from './flow.js?v=0.71.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.71.1';
+import { fetchElevation, sample } from './dem.js?v=0.71.1';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.71.1';
+import { Dxf } from './dxf.js?v=0.71.1';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.71.1';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.71.1';
+import { Flow } from './flow.js?v=0.71.1';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.71.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.71.0';
-import { initGps } from './gps.js?v=0.71.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.71.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.71.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.71.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.71.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.71.0';
-import { findTrees } from './trees.js?v=0.71.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.71.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.71.0';
+import { createSketch } from './sketch.js?v=0.71.1';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.71.1';
+import { initGps } from './gps.js?v=0.71.1';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.71.1';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.71.1';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.71.1';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.71.1';
+import { loadLidar, applyLidar } from './lidar.js?v=0.71.1';
+import { findTrees } from './trees.js?v=0.71.1';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.71.1';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.71.1';
 
-const VERSION = '0.71.0';
+const VERSION = '0.71.1';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -1121,13 +1121,14 @@ const LAYERS = [
   { key: 'sidewalks', label: 'Sidewalks · OSM', swatch: '#f8fafc' },
   { key: 'trees', label: 'Trees · lidar', swatch: '#16a34a' },
   { key: 'parcels', label: 'Parcels', swatch: '#ff4fd8' },
+  { key: 'parcelLabels', label: 'Parcel numbers', swatch: '#ffd1f5', sub: 'parcels' },   // labels of the parcels layer: only with it on
   { key: 'flood', label: 'Flood zones', swatch: '#3b82f6' },
   { key: 'labels', label: 'Labels', swatch: '#ffffff', note: 'preview · PNG · DXF' },
   { key: 'imageFrame', label: 'Aerial image frame', swatch: '#93c5fd', note: 'DXF only' },
   { key: 'points', label: 'Grid points', swatch: '#7bd88f', note: 'DXF only' },
 ];
 const visibility = (() => {
-  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, flood: true, labels: true, points: false };
+  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, parcelLabels: true, flood: true, labels: true, points: false };
   try { Object.assign(v, JSON.parse(localStorage.getItem('c2r-layers') || '{}')); } catch { /* ignore */ }
   return v;
 })();
@@ -1138,7 +1139,7 @@ const LAYER_GROUPS = [
   { key: 'bldg', label: 'Buildings', icon: '<path d="M4 20V9l6-4 6 4v11M16 20V12h4v8M8 20v-5h4v5"/>', keys: BUILDING_SOURCES.map(b => b.key), pick: true },
   { key: 'roads', label: 'Roads & paving', icon: '<path d="M7 21L10 3M17 21L14 3M12 6v2M12 11v2M12 16v2"/>', keys: ['roads', 'roadWidths', 'roadEdges', 'streetAreas', 'parking', 'sidewalks'] },
   { key: 'trees', label: 'Trees', icon: '<path d="M12 21v-6"/><circle cx="12" cy="10" r="6"/>', keys: ['trees'] },
-  { key: 'property', label: 'Property & flood', icon: '<path d="M4 6l8-3 8 3v7c0 4-4 7-8 8-4-1-8-4-8-8z"/>', keys: ['parcels', 'flood'] },
+  { key: 'property', label: 'Property & flood', icon: '<path d="M4 6l8-3 8 3v7c0 4-4 7-8 8-4-1-8-4-8-8z"/>', keys: ['parcels', 'parcelLabels', 'flood'] },
   { key: 'labels', label: 'Labels', icon: '<path d="M5 6h14M12 6v13"/>', keys: ['labels'] },
 ];
 const lpOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem('c2r-lp-open') || '[]')); } catch { return new Set(); } })();
@@ -1153,7 +1154,7 @@ const LayersControl = L.Control.extend({
     if (matchMedia('(max-width: 820px)').matches) el.classList.add('lp-folded');
     el.addEventListener('click', e => { if (e.target.closest('.lp-title')) el.classList.toggle('lp-folded'); });
     const row = l => `
-      <label class="lp-row" data-key="${l.key}">
+      <label class="lp-row${l.sub ? ' lp-sub' : ''}" data-key="${l.key}"${l.sub ? ` data-sub="${l.sub}"` : ''}>
         <input type="checkbox" ${visibility[l.key] ? 'checked' : ''}>
         <span class="lp-sw" style="background:${l.swatch}"></span>
         <span class="lp-name">${l.label}</span>
@@ -1205,9 +1206,11 @@ setTimeout(() => lpSync());
 /** Group switches (all / some / none on), short summaries, and groups with nothing on this site hidden. */
 function lpSync() {
   const el = document.querySelector('.layers-panel'); if (!el) return;
+  // A sub-layer (parcel numbers) follows its parent: greyed out while the parent is off.
+  el.querySelectorAll('.lp-row[data-sub]').forEach(r => { const off = !visibility[r.dataset.sub]; r.classList.toggle('lp-off', off); r.querySelector('input').disabled = off; });
   el.querySelectorAll('.lp-group').forEach(gEl => {
     const rows = [...gEl.querySelectorAll('.lp-row')].filter(r => !r.hidden);
-    const on = rows.filter(r => visibility[r.dataset.key]);
+    const on = rows.filter(r => visibility[r.dataset.key] && (!r.dataset.sub || visibility[r.dataset.sub]));
     gEl.hidden = !rows.length;
     const chk = gEl.querySelector('.lp-gchk');
     chk.checked = on.length > 0; chk.indeterminate = on.length > 0 && on.length < rows.length && gEl.dataset.group !== 'bldg';
@@ -1232,6 +1235,7 @@ function updateLayerCounts(site) {
     sidewalks: c ? (site.areasFailed ? 'failed' : String((c.sidewalks || []).length)) : '',
     roadEdges: c ? (!site.ctxInclude.p ? 'AR only' : site.widthsFailed ? 'failed' : String((c.widths || []).length)) : '',
     parcels: c ? (!site.ctxInclude.p ? 'AR only' : site.parcelsFailed ? 'failed' : String(c.parcels.length)) : '',
+    parcelLabels: c ? (!site.ctxInclude.p ? 'AR only' : String(c.parcels.filter(pc => pc.label && pc.id).length)) : '',
     trees: c ? (c.treeInfo?.error ? 'failed' : c.trees ? String(c.trees.length) : 'off') : '',
     flood: c ? (site.floodFailed ? 'failed' : c.floodZones.length ? String(c.floodZones.length) : 'none') : '',
     points: site ? `${fmt(site.pts.nx * site.pts.ny - site.pStats.missing, 0)} · DXF only` : 'DXF only',
@@ -1512,7 +1516,7 @@ function contextLabels(site, v) {
         place([{ text: w.text, size: h * 0.6, layer: 'C-ROAD-WDTH' }], x, y, m[2], true);
       }
     }
-    if (site.ctxInclude.p && v.parcels) {
+    if (site.ctxInclude.p && v.parcels && v.parcelLabels !== false) {
       for (const pc of site.context.parcels) {
         if (!pc.label || !Number.isFinite(pc.label.z)) continue;
         const [x, y] = outXY(site, pc.label.x, pc.label.y);
@@ -1663,7 +1667,7 @@ function addContext(d, site, v, labels) {
   const h = labelHeight(site);
   if (site.ctxInclude.p && v.parcels) {
     d.layer('C-PROP-LINE', 6);
-    if (v.labels !== false) d.layer('C-PROP-TEXT', 6);
+    if (v.labels !== false && v.parcelLabels !== false) d.layer('C-PROP-TEXT', 6);
     for (const pc of site.context.parcels) {
       for (const l of pc.lines) d.polyline3d('C-PROP-LINE', l.map(([x, y, z]) => P(x, y, z)));
     }
@@ -1820,7 +1824,7 @@ function makeReadme(site, v = vis()) {
     '',
     'FILES',
     '-----',
-    `Layers included in the DXF and PNG (as shown in the app's Layers panel): ${LAYERS.filter(l => v[l.key] && (l.key !== 'points')).map(l => l.label).join(', ') || 'none'}${v.points ? ', Grid points (DXF only)' : ''}${v.labels === false ? ' (labels off)' : ''}.`,
+    `Layers included in the DXF and PNG (as shown in the app's Layers panel): ${LAYERS.filter(l => v[l.key] && (!l.sub || v[l.sub]) && (l.key !== 'points')).map(l => l.label).join(', ') || 'none'}${v.points ? ', Grid points (DXF only)' : ''}${v.labels === false ? ' (labels off)' : ''}.`,
     '*_points.csv     X,Y,Z, comma-delimited, no header. Revit: Massing & Site > Toposolid >',
     '                 Create from Import > Specify Points File (Toposurface in Revit 2023 and',
     '                 earlier). Choose the same units as this file when prompted. Always the full terrain grid.',
@@ -1831,7 +1835,7 @@ function makeReadme(site, v = vis()) {
     ...(v.roads ? ['                 C-ROAD-CNTR  road centerlines (OSM/TIGER), draped; C-WALK-CNTR paths'] : []),
     ...(v.roadEdges ? ['                 C-ROAD-EDGE-ARDOT / C-ROAD-PAVE-ARDOT  edges from ArDOT RECORDED widths (traveled way / paved), draped'] : []),
     ...(v.roadWidths && v.labels !== false ? ['                 C-ROAD-WDTH  ArDOT lanes / widths labels'] : []),
-    ...(v.parcels && site.ctxInclude.p ? ['                 C-PROP-LINE  parcel lines draped on terrain; C-PROP-TEXT parcel ID / owner'] : []),
+    ...(v.parcels && site.ctxInclude.p ? [`                 C-PROP-LINE  parcel lines draped on terrain${v.labels !== false && v.parcelLabels !== false ? '; C-PROP-TEXT parcel ID / owner' : ''}`] : []),
     ...(v.trees && site.context?.trees?.length ? ['                 L-PLNT-TREE  existing trees from lidar: crown outline at the ground + trunk point; L-PLNT-TEXT height (estimate, not a tree survey)'] : []),
     ...(v.flood ? ['                 C-FLOD-ZONE  flood zone boundaries draped; C-FLOD-PATT hatch (floodway cross-hatched,', '                 SFHA single hatch, shaded X sparse); C-FLOD-TEXT labels; C-FLOD-BFE lines AT the BFE'] : []),
     `                 REVIT: Insert > Link CAD (or Import CAD) > set "Import units" to ${u === 'm' ? 'METERS' : 'FEET'} — do not rely on`,

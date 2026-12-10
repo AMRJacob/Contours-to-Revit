@@ -200,6 +200,8 @@ input[type="search"]:focus, select:focus { outline: 2px solid var(--accent); out
 .lp-group.open .lp-items { display: block; }
 .lp-single .lp-items { display: none !important; }
 .lp-items .lp-row { font-size: 12px; padding: 2px 0; }
+.lp-items .lp-row.lp-sub { padding-left: 18px; }
+.lp-row.lp-off { opacity: .45; cursor: default; }
 .lp-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 10.5px; color: #8f999e; max-width: 190px; }
 
 .check-first { margin-top: 0; }

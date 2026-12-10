@@ -1,6 +1,6 @@
 // Canvas rendering for the on-screen preview and the printable PNG contour map.
-import { BUILDING_SOURCES } from './context.js?v=0.71.0';
-import { labelPositions, isMajor } from './contours.js?v=0.71.0';
+import { BUILDING_SOURCES } from './context.js?v=0.71.1';
+import { labelPositions, isMajor } from './contours.js?v=0.71.1';
 
 /** Hillshade (0..1) for a grid; azimuth 315°, altitude 45°. */
 export function hillshade(g, zFactor = 1) {
@@ -252,7 +252,7 @@ export function drawMap(canvas, site, mode = 'preview') {
       const m = w.center[Math.floor(w.center.length / 2)];
       if (m) tags.push({ text: w.text, x: m[0], y: m[1], fg: '#fde68a', size: print ? 10 : 9, lead: '#fde68a', optional: true });
     }
-    for (const pc of v.parcels ? site.context.parcels || [] : none) if (pc.label && pc.id) tags.push({ text: pc.id, x: pc.label.x, y: pc.label.y, fg: '#ffd1f5', size: print ? 10 : 9, lead: '#ff9ce8', optional: true });
+    for (const pc of v.parcels && v.parcelLabels !== false ? site.context.parcels || [] : none) if (pc.label && pc.id) tags.push({ text: pc.id, x: pc.label.x, y: pc.label.y, fg: '#ffd1f5', size: print ? 10 : 9, lead: '#ff9ce8', optional: true });
     for (const t of tags) {
       ctx.font = `600 ${Math.round(t.size * px)}px "IBM Plex Sans", system-ui, sans-serif`;
       const w = ctx.measureText(t.text).width, h = t.size * px * 1.25;
