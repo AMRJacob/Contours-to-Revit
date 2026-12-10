@@ -447,6 +447,16 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 .v3-ex input { width: 100px; }
 .v3-ex output { min-width: 22px; }
 .v3-btn { color: #e7e4dd; background: rgba(28,34,38,0.8); border-color: rgba(255,255,255,0.2); }
+/* Property data on hover */
+.parcel-tip { position: fixed; z-index: 4000; pointer-events: none; width: max-content; max-width: 280px; background: rgba(28,34,38,0.94); color: #e7e4dd; border: 1px solid #ff9ce8; border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.35; box-shadow: 0 3px 14px rgba(0,0,0,.4); }
+.parcel-tip strong { display: block; font-size: 13px; }
+.parcel-tip .pt-addr { display: block; color: #c8cdd1; }
+.parcel-tip dl { margin: 6px 0 4px; display: grid; gap: 1px; }
+.parcel-tip dl div { display: flex; justify-content: space-between; gap: 14px; }
+.parcel-tip dt { color: #aab3b9; }
+.parcel-tip dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.parcel-tip .pt-na { color: #aab3b9; font-style: italic; }
+.parcel-tip small { display: block; color: #8f989e; font-size: 10.5px; }
 /* Presentation image (3D): card, see-through background preview, zone tracing */
 #dg-3dimg { margin-top: 6px; }
 .v3-btn[aria-pressed="true"] { background: #e7e4dd; color: #1c2226; }

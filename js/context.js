@@ -367,7 +367,9 @@ const pick = (a, re) => {
   return k ? a[k] : '';
 };
 
-/** Arkansas parcels. Returns [{rings, id, owner, acres, attrs}]. */
+const str = v => (v === null || v === undefined ? '' : String(v).trim());
+const num = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+/** Arkansas parcels. Returns [{rings, id, owner, acres, info}]. */
 export async function fetchParcels(bbox) {
   let feats;
   try {
@@ -383,6 +385,13 @@ export async function fetchParcels(bbox) {
       id: String(pick(a, /^(parcel_?id|parcelid|parcel_?num|pin|parcelno)$/i) || pick(a, /parcel/i) || ''),
       owner: String(pick(a, /owner/i) || ''),
       acres: Number.isFinite(acres) ? acres : null,
+      // County assessor (CAMA) data as published in the state parcel layer, for the hover card.
+      info: {
+        address: str(pick(a, /^adrlabel$/i)), city: str(pick(a, /^adrcity$/i)), county: str(pick(a, /^county$/i)),
+        total: num(pick(a, /^totalvalue$/i)), land: num(pick(a, /^landvalue$/i)), imp: num(pick(a, /^impvalue$/i)), assessed: num(pick(a, /^assessvalue$/i)),
+        type: str(pick(a, /^parceltype$/i)), subdivision: str(pick(a, /^subdivision$/i)), str: str(pick(a, /^str$/i)), legal: str(pick(a, /^parcellgl$/i)),
+        dataDate: num(pick(a, /^camadate$/i)) || num(pick(a, /^pubdate$/i)),
+      },
     };
   });
 }
@@ -509,7 +518,14 @@ export function prepareOverlays({ parcels = [], flood = null }, { fwd, box, zAt,
     const lines = outline(rings);
     if (!lines.length && !rings.some(r => r.some(([x, y]) => x >= box.xmin && x <= box.xmax && y >= box.ymin && y <= box.ymax))) continue;
     const lp = labelPoint(rings, box);
-    outP.push({ rings, lines, id: p.id, owner: p.owner, acres: p.acres, label: lp && { ...lp, z: zAt(lp.x, lp.y) } });
+    // Acres from the shape when the layer has no acreage (whole parcel, not just the part on the site).
+    let acres = p.acres;
+    if (acres == null && rings.length) {
+      const area = R => { let t = 0; for (let i = 0, k = R.length - 1; i < R.length; k = i++) t += (R[k][0] + R[i][0]) * (R[k][1] - R[i][1]); return Math.abs(t) / 2; };
+      const sorted = rings.map(area).sort((u, w) => w - u);
+      acres = Math.max(0, sorted[0] - sorted.slice(1).reduce((u, w) => u + w, 0)) / (nativePerM * nativePerM) / 4046.8564;
+    }
+    outP.push({ rings, lines, id: p.id, owner: p.owner, acres, info: p.info || null, label: lp && { ...lp, z: zAt(lp.x, lp.y) } });
   }
   const outZ = [], outBfe = [];
   if (flood) {

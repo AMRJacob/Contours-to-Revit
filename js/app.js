@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.72.3';
-import { fetchElevation, sample } from './dem.js?v=0.72.3';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.72.3';
-import { Dxf } from './dxf.js?v=0.72.3';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.72.3';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.72.3';
-import { Flow } from './flow.js?v=0.72.3';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.73.0';
+import { fetchElevation, sample } from './dem.js?v=0.73.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.73.0';
+import { Dxf } from './dxf.js?v=0.73.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.73.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.73.0';
+import { Flow } from './flow.js?v=0.73.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.72.3';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.72.3';
-import { initGps } from './gps.js?v=0.72.3';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.72.3';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.72.3';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.72.3';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.72.3';
-import { loadLidar, applyLidar } from './lidar.js?v=0.72.3';
-import { findTrees } from './trees.js?v=0.72.3';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.72.3';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.72.3';
+import { createSketch } from './sketch.js?v=0.73.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.73.0';
+import { initGps } from './gps.js?v=0.73.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.73.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.73.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.73.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.73.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.73.0';
+import { findTrees } from './trees.js?v=0.73.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.73.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.73.0';
 
-const VERSION = '0.72.3';
+const VERSION = '0.73.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -1122,6 +1122,7 @@ const LAYERS = [
   { key: 'trees', label: 'Trees · lidar', swatch: '#16a34a' },
   { key: 'parcels', label: 'Parcels', swatch: '#ff4fd8' },
   { key: 'parcelLabels', label: 'Parcel numbers', swatch: '#ffd1f5', sub: 'parcels' },   // labels of the parcels layer: only with it on
+  { key: 'parcelInfo', label: 'Property data on hover', swatch: '#ff9ce8', sub: 'parcels', screen: true },   // owner, value… under the cursor (map and 3D only)
   { key: 'flood', label: 'Flood zones', swatch: '#3b82f6' },
   { key: 'floodLabels', label: 'Flood zone labels', swatch: '#cfe0ff', sub: 'flood' },
   { key: 'labels', label: 'Labels', swatch: '#ffffff', note: 'preview · PNG · DXF' },
@@ -1129,7 +1130,7 @@ const LAYERS = [
   { key: 'points', label: 'Grid points', swatch: '#7bd88f', note: 'DXF only' },
 ];
 const visibility = (() => {
-  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, parcelLabels: true, flood: true, floodLabels: true, labels: true, points: false };
+  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, parcelLabels: true, parcelInfo: true, flood: true, floodLabels: true, labels: true, points: false };
   try { Object.assign(v, JSON.parse(localStorage.getItem('c2r-layers') || '{}')); } catch { /* ignore */ }
   return v;
 })();
@@ -1140,7 +1141,7 @@ const LAYER_GROUPS = [
   { key: 'bldg', label: 'Buildings', icon: '<path d="M4 20V9l6-4 6 4v11M16 20V12h4v8M8 20v-5h4v5"/>', keys: BUILDING_SOURCES.map(b => b.key), pick: true },
   { key: 'roads', label: 'Roads & paving', icon: '<path d="M7 21L10 3M17 21L14 3M12 6v2M12 11v2M12 16v2"/>', keys: ['roads', 'roadWidths', 'roadEdges', 'streetAreas', 'parking', 'sidewalks'] },
   { key: 'trees', label: 'Trees', icon: '<path d="M12 21v-6"/><circle cx="12" cy="10" r="6"/>', keys: ['trees'] },
-  { key: 'property', label: 'Property & flood', icon: '<path d="M4 6l8-3 8 3v7c0 4-4 7-8 8-4-1-8-4-8-8z"/>', keys: ['parcels', 'parcelLabels', 'flood', 'floodLabels'] },
+  { key: 'property', label: 'Property & flood', icon: '<path d="M4 6l8-3 8 3v7c0 4-4 7-8 8-4-1-8-4-8-8z"/>', keys: ['parcels', 'parcelLabels', 'parcelInfo', 'flood', 'floodLabels'] },
   { key: 'labels', label: 'Labels', icon: '<path d="M5 6h14M12 6v13"/>', keys: ['labels'] },
 ];
 const lpOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem('c2r-lp-open') || '[]')); } catch { return new Set(); } })();
@@ -1237,6 +1238,7 @@ function updateLayerCounts(site) {
     roadEdges: c ? (!site.ctxInclude.p ? 'AR only' : site.widthsFailed ? 'failed' : String((c.widths || []).length)) : '',
     parcels: c ? (!site.ctxInclude.p ? 'AR only' : site.parcelsFailed ? 'failed' : String(c.parcels.length)) : '',
     parcelLabels: c ? (!site.ctxInclude.p ? 'AR only' : String(c.parcels.filter(pc => pc.label && pc.id).length)) : '',
+    parcelInfo: c ? (!site.ctxInclude.p ? 'AR only' : c.parcels.length ? 'map · 3D' : '0') : '',
     trees: c ? (c.treeInfo?.error ? 'failed' : c.trees ? String(c.trees.length) : 'off') : '',
     flood: c ? (site.floodFailed ? 'failed' : c.floodZones.length ? String(c.floodZones.length) : 'none') : '',
     floodLabels: c ? String(c.floodZones.filter(z => (z.sfha || z.shadedX) && z.label).length + (c.bfes || []).length) : '',
@@ -1826,7 +1828,7 @@ function makeReadme(site, v = vis()) {
     '',
     'FILES',
     '-----',
-    `Layers included in the DXF and PNG (as shown in the app's Layers panel): ${LAYERS.filter(l => v[l.key] && (!l.sub || v[l.sub]) && (l.key !== 'points')).map(l => l.label).join(', ') || 'none'}${v.points ? ', Grid points (DXF only)' : ''}${v.labels === false ? ' (labels off)' : ''}.`,
+    `Layers included in the DXF and PNG (as shown in the app's Layers panel): ${LAYERS.filter(l => v[l.key] && !l.screen && (!l.sub || v[l.sub]) && (l.key !== 'points')).map(l => l.label).join(', ') || 'none'}${v.points ? ', Grid points (DXF only)' : ''}${v.labels === false ? ' (labels off)' : ''}.`,
     '*_points.csv     X,Y,Z, comma-delimited, no header. Revit: Massing & Site > Toposolid >',
     '                 Create from Import > Specify Points File (Toposurface in Revit 2023 and',
     '                 earlier). Choose the same units as this file when prompted. Always the full terrain grid.',
@@ -5053,6 +5055,82 @@ $('img-custom').addEventListener('change', e => {
   refreshImagery();
 });
 imgUi();
+
+// ---------- Property data on hover: the county assessor's record for the parcel under the cursor (map and 3D) ----------
+var parcelTip = document.createElement('div');
+parcelTip.className = 'parcel-tip'; parcelTip.hidden = true;
+document.body.appendChild(parcelTip);
+var parcelHov = { pc: null, hi: null, raf: 0 };
+const parcelInfoOn = () => !!(state.result?.context?.parcels?.length && visibility.parcels && visibility.parcelInfo);
+/** The parcel containing native (x, y): the smallest one when they overlap. */
+function parcelAt(site, x, y) {
+  let best = null;
+  for (const pc of site.context.parcels) {
+    let inside = false;
+    for (const R of pc.rings) for (let a = 0, k = R.length - 1; a < R.length; k = a++) {
+      const [ax, ay] = R[a], [bx, by] = R[k];
+      if ((ay > y) !== (by > y) && x < ax + (y - ay) / (by - ay) * (bx - ax)) inside = !inside;
+    }
+    if (inside && (!best || (pc.acres ?? Infinity) < (best.acres ?? Infinity))) best = pc;
+  }
+  return best;
+}
+function parcelTipHtml(pc) {
+  const i = pc.info || {}, money = v => (v === null || v === undefined ? '' : `$${fmt(v, 0)}`);
+  const row = (k, v) => (v ? `<div><dt>${k}</dt><dd>${escapeHtml(String(v))}</dd></div>` : '');
+  const date = i.dataDate > 1e11 ? new Date(i.dataDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short' }) : '';
+  return `<strong>${escapeHtml(pc.owner || 'Owner not listed')}</strong>
+    ${i.address ? `<span class="pt-addr">${escapeHtml(i.address)}${i.city ? `, ${escapeHtml(i.city)}` : ''}</span>` : ''}
+    <dl>${row('Parcel', pc.id)}${row('Area', Number.isFinite(pc.acres) ? `${fmt(pc.acres, pc.acres < 10 ? 2 : 1)} ac` : '')}
+    ${row('Total value', money(i.total))}${row('Land', money(i.land))}${row('Improvements', money(i.imp))}${row('Assessed', money(i.assessed))}
+    ${row('Type', i.type)}${row('Subdivision', i.subdivision)}${row('S-T-R', i.str)}
+    <div><dt>Zoning</dt><dd class="pt-na">not in the county data</dd></div></dl>
+    <small>County assessor data${i.county ? ` · ${escapeHtml(i.county)} County` : ''}${date ? ` · ${date}` : ''}, via the Arkansas GIS Office</small>`;
+}
+function parcelTipHide() {
+  if (!parcelHov.pc && parcelTip.hidden) return;
+  parcelHov.pc = null; parcelTip.hidden = true;
+  if (parcelHov.hi) { map.removeLayer(parcelHov.hi); parcelHov.hi = null; }
+}
+/** Show the record for the parcel at native (x, y) beside the cursor (page px); null hides it. */
+function parcelTipAt(xy, cx, cy, onMap) {
+  const site = state.result;
+  const pc = xy && site && parcelInfoOn() ? parcelAt(site, xy[0], xy[1]) : null;
+  if (!pc) { parcelTipHide(); return; }
+  if (pc !== parcelHov.pc) {
+    parcelHov.pc = pc;
+    parcelTip.innerHTML = parcelTipHtml(pc);
+    if (parcelHov.hi) { map.removeLayer(parcelHov.hi); parcelHov.hi = null; }
+    if (onMap) {
+      const p = projector(site.zone);
+      parcelHov.hi = L.polygon(pc.rings.map(R => R.map(([x, y]) => { const [lon, lat] = p.inv([x, y]); return [lat, lon]; })), { color: '#ffffff', weight: 2.5, fillColor: '#ff4fd8', fillOpacity: 0.14, interactive: false }).addTo(map);
+    }
+  }
+  parcelTip.hidden = false;
+  const w = parcelTip.offsetWidth, h = parcelTip.offsetHeight, m = 14;
+  parcelTip.style.left = `${Math.max(6, cx + m + w > innerWidth - 6 ? cx - m - w : cx + m)}px`;
+  parcelTip.style.top = `${Math.max(6, Math.min(innerHeight - h - 6, cy + m))}px`;
+}
+{
+  const later = fn => { cancelAnimationFrame(parcelHov.raf); parcelHov.raf = requestAnimationFrame(fn); };
+  const mapEv = e => {
+    const site = state.result, oe = e.originalEvent;
+    if (!site || !parcelInfoOn() || oe?.buttons) { parcelTipHide(); return; }
+    const xy = projector(site.zone).fwd([e.latlng.lng, e.latlng.lat]);
+    later(() => parcelTipAt(xy, oe.clientX, oe.clientY, true));
+  };
+  map.on('mousemove', mapEv);
+  map.on('click', e => { if (e.originalEvent?.pointerType === 'touch' || matchMedia('(pointer: coarse)').matches) mapEv(e); });   // phones: tap a parcel
+  map.on('mouseout movestart zoomstart', parcelTipHide);
+  const stage = $('v3-stage');
+  stage.addEventListener('pointermove', e => {
+    if (!v3 || !parcelInfoOn() || e.buttons || pres.trace || pres.edit || e.target.tagName !== 'CANVAS') { parcelTipHide(); return; }
+    const r = stage.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, cx = e.clientX, cy = e.clientY;
+    later(() => { const p = v3.pickGround(sx, sy); parcelTipAt(p, cx, cy, false); });
+  });
+  stage.addEventListener('pointerleave', parcelTipHide);
+  document.querySelectorAll('.tab[data-view]').forEach(t => t.addEventListener('click', parcelTipHide));
+}
 
 // ---------- Presentation image: the 3D view saved as a picture, with a background choice, a ground fade and a
 // traced project zone that keeps its own fade level ----------
