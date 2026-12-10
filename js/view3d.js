@@ -9,7 +9,7 @@ const MAX_SIDE = 360; // mesh vertices along the longer side
 export class SiteView3D {
   constructor(container) {
     this.el = container;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });   // alpha: images with a see-through background
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setClearColor(0x1c2226);
     container.appendChild(this.renderer.domElement);
@@ -563,13 +563,62 @@ export class SiteView3D {
   /** Diagram look: light background, pale buildings with crisp outlines. */
   setDiagram(on) {
     this.diagram = on;
-    const bg = on ? 0xf6f6f3 : 0x1c2226;
-    this.renderer.setClearColor(bg); this.scene.fog.color.set(bg);
+    this._applyBg();
     this._hemi = this._hemi || this.scene.children.find(o => o.isHemisphereLight);
     if (this._hemi) this._hemi.intensity = on ? 1.15 : 0.85;
     this._bldgStyle();
     if (this._treeList && this._treeDg !== on) { this._treeDg = on; this.setTrees(this._treeList, this._treeOpt); }
   }
+  /** Background for presentation images: null = the normal look, 'transparent', or a CSS colour. Shown live. */
+  setBackdrop(bg) { this._backdrop = bg || null; this._applyBg(); }
+  _applyBg() {
+    const base = this.diagram ? 0xf6f6f3 : 0x1c2226, b = this._backdrop, fog = this.scene.fog;
+    const clear = b === 'transparent';
+    if (clear) this.renderer.setClearColor(0x000000, 0);
+    else { this.renderer.setClearColor(b || base, 1); fog.color.set(b || base); }
+    // Distance haze blends toward the background colour, so there is none over a see-through background.
+    const nf = this._fogNF || [1e6, 2e6];
+    fog.near = clear ? 1e12 : nf[0]; fog.far = clear ? 2e12 : nf[1];
+    this.el.classList.toggle('v3-clear', clear);
+  }
+  /**
+   * The current view as an image at any size: a 2D canvas `width` px wide (same shape as the view), with the
+   * backdrop set by setBackdrop. Capped at what the graphics card can draw.
+   */
+  renderImage(width) {
+    const r = this.renderer, el = r.domElement, gl = r.getContext();
+    const cap = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096, gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096, 8192);
+    const asp = el.height / el.width;
+    let W = Math.max(16, Math.round(width || el.width)), H = Math.round(W * asp);
+    const f = Math.min(1, cap / W, cap / H); W = Math.round(W * f); H = Math.round(H * f);
+    const pr = r.getPixelRatio(), draft = this.draft?.visible;
+    if (this.draft) this.draft.visible = false;
+    r.setPixelRatio(1); r.setSize(W, H, false);
+    this.controls.update();
+    for (const fr of Object.values(this.frames)) fr();
+    r.render(this.scene, this.camera);
+    const out = document.createElement('canvas'); out.width = W; out.height = H;
+    out.getContext('2d').drawImage(el, 0, 0, W, H);
+    if (this.draft) this.draft.visible = draft;
+    r.setPixelRatio(pr); this.resize();
+    r.render(this.scene, this.camera);
+    return out;
+  }
+  /** A line being traced on the ground (native XY + output Z points), drawn over everything; null clears it. */
+  setDraft(pts, closed = false) {
+    if (this.draft) { this.scene.remove(this.draft); this.draft.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.draft = null; }
+    if (!pts?.length) return;
+    const a = new Float32Array(pts.length * 3);
+    pts.forEach((p, i) => { const v = this.world(p[0], p[1], p[2]); a[i * 3] = v.x; a[i * 3 + 1] = v.y; a[i * 3 + 2] = v.z; });
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(a, 3));
+    const grp = new THREE.Group();
+    const line = new (closed ? THREE.LineLoop : THREE.Line)(geo, new THREE.LineBasicMaterial({ color: 0xe8913f, depthTest: false, transparent: true }));
+    const dots = new THREE.Points(geo.clone(), new THREE.PointsMaterial({ color: 0xffffff, size: 7, sizeAttenuation: false, depthTest: false, transparent: true }));
+    line.renderOrder = 998; dots.renderOrder = 999;
+    grp.add(line, dots);
+    this.draft = grp; this.scene.add(grp);
+  }
+
   _bldgStyle() {
     if (!this.bldg) return;
     const cols = this.diagram && this._bldgOpt?.colors, geo = this.bldg.geometry;
@@ -956,7 +1005,7 @@ export class SiteView3D {
     this.controls.target.set(0, mid, 0);
     this.controls.minDistance = size * 0.03; this.controls.maxDistance = size * 4;
     this.camera.near = size / 500; this.camera.far = size * 20;
-    this.scene.fog.near = size * 2.5; this.scene.fog.far = size * 6;
+    this._fogNF = [size * 2.5, size * 6]; this._applyBg();
     this.camera.position.set(-size * 0.55, size * 0.6 + mid, size * 0.85);
     this.camera.updateProjectionMatrix();
     this.controls.update();

@@ -17,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
   <link rel="stylesheet" href="lib/leaflet-draw/leaflet.draw.css">
-  <link rel="stylesheet" href="css/app.css?v=0.70.1">
+  <link rel="stylesheet" href="css/app.css?v=0.71.0">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231c2226'/%3E%3Cpath d='M5 22c5-6 9 2 14-4s8-2 8-2M5 15c5-5 9 2 14-3s8-3 8-3' stroke='%23e08a2e' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -201,6 +201,7 @@
               <button class="dl" data-out="jpg"><span class="dl-name">Aerial</span><span class="dl-desc">JPG + underlay, world files</span></button>
               <button class="dl" data-out="png"><span class="dl-name">PNG map</span><span class="dl-desc">Printable, north &amp; scale</span></button>
             </div>
+            <button type="button" class="dl dl-wide" id="dl-3dimg"><span class="dl-name">3D image</span><span class="dl-desc">The 3D view as a picture for presentations — PNG, transparent background</span></button>
             <button class="dl dl-all" data-out="zip"><span class="dl-name">Download all</span><span class="dl-desc">Every file above, plus the Revit coordinates</span></button>
             <p class="hint dl-note" id="dxf-units-note">In Revit, set <strong>Import units: Feet</strong> when linking the DXF (don't use Auto-Detect).</p>
             <button type="button" class="more-link" data-settings="export">Export options — aerial resolution, underlay, project folder, data sources ›</button>
@@ -719,7 +720,45 @@
             <label data-tip-text="The proposed ground with the original ground ghosted where it changes, its contours, and removed trees"><input type="radio" name="v3s" value="both"><span>Both</span></label>
           </div>
           <button type="button" class="btn btn-quiet v3-btn" id="v3-reset">Reset view</button>
+          <button type="button" class="btn btn-quiet v3-btn" id="v3-img" aria-pressed="false" title="Save this view as a picture for presentations: background, size, ground fade and a traced project zone">Image…</button>
         </div>
+        <section class="env-panel pres-card" id="pres-card" hidden aria-label="Presentation image">
+          <div class="env-h"><span>Presentation image</span><button type="button" class="pres-x" id="pres-close" aria-label="Close">✕</button></div>
+          <div class="env-row">
+            <label class="env-lbl" for="pres-bg">Background</label>
+            <select id="pres-bg"><option value="transparent">Transparent</option><option value="white">White</option><option value="view">As shown in the app</option><option value="custom">Colour…</option></select>
+            <input type="color" id="pres-color" value="#ffffff" aria-label="Background colour" hidden>
+          </div>
+          <div class="env-row">
+            <label class="env-lbl" for="pres-size">Size</label>
+            <select id="pres-size"><option value="1">As shown</option><option value="2">2× as shown</option><option value="4k">4K wide</option></select>
+            <select id="pres-fmt" aria-label="File type"><option value="png">PNG</option><option value="jpg">JPG</option></select>
+          </div>
+          <p class="env-note" id="pres-px"></p>
+          <div class="env-row">
+            <label class="env-lbl" for="pres-fade">Fade the ground</label>
+            <input type="range" id="pres-fade" min="0" max="100" step="5" value="0"><output id="pres-fade-v">0%</output>
+          </div>
+          <div class="pres-zone">
+            <div class="env-row">
+              <span class="env-lbl pres-zt">Project zone</span>
+              <button type="button" class="pres-b" id="pres-trace">Trace on the ground</button>
+              <button type="button" class="pres-b" id="pres-clear" hidden>Remove</button>
+            </div>
+            <div id="pres-zone-opts" hidden>
+              <div class="env-row">
+                <label class="env-lbl" for="pres-zfade">Fade inside it</label>
+                <input type="range" id="pres-zfade" min="0" max="100" step="5" value="0"><output id="pres-zfade-v">0%</output>
+              </div>
+              <div class="env-row">
+                <label class="env-inline"><input type="checkbox" id="pres-line" checked> Outline</label>
+                <input type="color" id="pres-linec" value="#e8913f" aria-label="Outline colour">
+              </div>
+            </div>
+            <p class="env-note" id="pres-hint"></p>
+          </div>
+          <button type="button" class="pres-save" id="pres-save">Save image</button>
+        </section>
         <div class="v3-stage" id="v3-stage"></div>
         <p class="v3-hint">Wheel-drag to pan · Shift+wheel-drag to orbit · wheel to zoom (left-drag also orbits, right-drag pans)</p>
         <p class="v3-msg" id="v3-msg" hidden></p>
@@ -732,6 +771,6 @@
   <script src="lib/proj4.js"></script>
   <script src="lib/geotiff.js"></script>
   <script src="lib/jszip.min.js"></script>
-  <script type="module" src="js/app.js?v=0.70.1"></script>
+  <script type="module" src="js/app.js?v=0.71.0"></script>
 </body>
 </html>

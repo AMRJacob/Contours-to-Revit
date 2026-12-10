@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.70.1';
-import { fetchElevation, sample } from './dem.js?v=0.70.1';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.70.1';
-import { Dxf } from './dxf.js?v=0.70.1';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.70.1';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.70.1';
-import { Flow } from './flow.js?v=0.70.1';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.71.0';
+import { fetchElevation, sample } from './dem.js?v=0.71.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.71.0';
+import { Dxf } from './dxf.js?v=0.71.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.71.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.71.0';
+import { Flow } from './flow.js?v=0.71.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.70.1';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.70.1';
-import { initGps } from './gps.js?v=0.70.1';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.70.1';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.70.1';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.70.1';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.70.1';
-import { loadLidar, applyLidar } from './lidar.js?v=0.70.1';
-import { findTrees } from './trees.js?v=0.70.1';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.70.1';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.70.1';
+import { createSketch } from './sketch.js?v=0.71.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.71.0';
+import { initGps } from './gps.js?v=0.71.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.71.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.71.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.71.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.71.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.71.0';
+import { findTrees } from './trees.js?v=0.71.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.71.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.71.0';
 
-const VERSION = '0.70.1';
+const VERSION = '0.71.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -2069,7 +2069,7 @@ function anchorSave(blob, name) {
 
 document.querySelectorAll('.dl, .dl-link').forEach(b => b.addEventListener('click', async () => {
   const site = state.result;
-  if (!site) return;
+  if (!site || !b.dataset.out) return;
   const kind = b.dataset.out;
   const label = (b.querySelector('.dl-name') || b).textContent.replace(/ only$/, '');
   const v = vis();
@@ -4447,6 +4447,7 @@ function projSnapshot() {
     design: des && des.edited ? des.serialize() : null,
     summary: des ? { features: des.features.length } : null,
     sketch: JSON.parse(JSON.stringify(sketch.model)),
+    present: pres.zone ? { zone: JSON.parse(JSON.stringify(pres.zone)) } : null,
   };
 }
 
@@ -4529,6 +4530,7 @@ async function projOpen(id) {
     if (pick.active) stopPick();
     if (dz.mode === 'design' || dz.mode === 'sketch' || dz.mode === 'diagram') setMode('existing');
     sketchPending = snap.sketch || null;
+    pres.zone = snap.present?.zone || null; presUi();
     // Design: stored under its key, and kept as "pending" so it can be fitted to a slightly different grid.
     PROJ.pending = snap.designKey && snap.design ? { key: snap.designKey, design: snap.design } : null;
     if (PROJ.pending) await idb.set(snap.designKey, snap.design);
@@ -4731,6 +4733,7 @@ $('proj-new').addEventListener('click', async () => {
   projDetach();
   if (dz.mode === 'design' || dz.mode === 'sketch' || dz.mode === 'diagram') setMode('existing');
   clearAll();
+  pres.zone = null; presUi();
   PROJ.dirty = false; projRender();
   setStatus('Started a new blank project. Draw a site boundary to begin.');
 });
@@ -5043,6 +5046,171 @@ $('img-custom').addEventListener('change', e => {
 });
 imgUi();
 
+// ---------- Presentation image: the 3D view saved as a picture, with a background choice, a ground fade and a
+// traced project zone that keeps its own fade level ----------
+var pres = { open: false, bg: 'transparent', color: '#ffffff', size: '1', fmt: 'png', fade: 0, zoneFade: 0, line: true, lineColor: '#e8913f', zone: null, trace: null };
+try { const o = JSON.parse(localStorage.getItem('c2r-present') || 'null'); if (o) for (const k of ['bg', 'color', 'size', 'fmt', 'fade', 'zoneFade', 'line', 'lineColor']) if (typeof o[k] === typeof pres[k]) pres[k] = o[k]; } catch { /* ignore */ }
+function presStore() { try { const { bg, color, size, fmt, fade, zoneFade, line, lineColor } = pres; localStorage.setItem('c2r-present', JSON.stringify({ bg, color, size, fmt, fade, zoneFade, line, lineColor })); } catch { /* ignore */ } }
+const presBg = () => (pres.bg === 'transparent' ? 'transparent' : pres.bg === 'white' ? '#ffffff' : pres.bg === 'custom' ? pres.color : null);
+/** The zone's corners for this site (native XY), or null: it belongs to the coordinate system it was traced in. */
+const presZone = site => (pres.zone && pres.zone.pts?.length >= 3 && String(pres.zone.epsg) === String(site.zone.code) ? pres.zone.pts : null);
+/** How the 3D ground is shown: the fades and zone apply while the image card is open, and in Diagram. In Diagram
+ *  the main fade is the Diagram one (same slider). */
+function presLook(site) {
+  const dgm = dz.mode === 'diagram', on = pres.open || dgm;
+  const zone = on ? presZone(site) : null;
+  return { fade: dgm ? dg.fade : pres.open ? pres.fade : 0, zone, zoneFade: zone ? pres.zoneFade : 0, line: zone && pres.line ? pres.lineColor : null };
+}
+function presSizePx() {
+  const el = v3?.renderer.domElement; if (!el?.width) return null;
+  const w = pres.size === '4k' ? 3840 : el.width * (Number(pres.size) || 1);
+  return [Math.round(w), Math.round(w * el.height / el.width)];
+}
+function presUi() {
+  const card = $('pres-card'); if (!card) return;
+  card.hidden = !pres.open;
+  $('v3-img').setAttribute('aria-pressed', String(pres.open));
+  $('pres-bg').value = pres.bg; $('pres-color').value = pres.color; $('pres-color').hidden = pres.bg !== 'custom';
+  $('pres-size').value = pres.size; $('pres-fmt').value = pres.fmt;
+  const fade = dz.mode === 'diagram' ? dg.fade : pres.fade;
+  $('pres-fade').value = String(Math.round(fade * 100)); $('pres-fade-v').textContent = `${Math.round(fade * 100)}%`;
+  $('pres-zfade').value = String(Math.round(pres.zoneFade * 100)); $('pres-zfade-v').textContent = `${Math.round(pres.zoneFade * 100)}%`;
+  $('pres-line').checked = pres.line; $('pres-linec').value = pres.lineColor; $('pres-linec').hidden = !pres.line;
+  const site = state.result, has = !!(site && presZone(site)), tr = !!pres.trace;
+  $('pres-zone-opts').hidden = !has || tr; $('pres-clear').hidden = !has || tr;
+  $('pres-trace').textContent = tr ? 'Cancel' : has ? 'Trace again' : 'Trace on the ground';
+  $('pres-trace').setAttribute('aria-pressed', String(tr));
+  $('pres-hint').textContent = tr ? (pres.trace.pts.length < 3 ? 'Click points around the project on the ground. Right-drag orbits, wheel-drag pans.' : 'Double-click, press Enter or click the first point to finish. Backspace removes the last point.')
+    : has ? '' : 'Trace a border on the ground; inside it the ground keeps its own fade level.';
+  const px = presSizePx(), jpgClear = pres.fmt === 'jpg' && pres.bg === 'transparent';
+  $('pres-px').textContent = (px ? `${px[0].toLocaleString()} × ${px[1].toLocaleString()} px` : '') + (jpgClear ? ' · JPG has no transparency: white is used' : '');
+}
+function presOpen(on) {
+  if (on && !state.result) return;
+  if (!on && pres.trace) presTraceEnd(false);
+  pres.open = on;
+  presUi();
+  if (on && curView() !== '3d') { document.querySelector('.tab[data-view="3d"]').click(); return; }   // v3Open builds with the look
+  if (v3 && curView() === '3d') v3Build();
+}
+function presChanged(rebuild = true) { presStore(); presUi(); if (rebuild) v3Dirty(); }
+
+// Tracing: left clicks on the 3D ground add corners (left-drag stops orbiting meanwhile; right-drag orbits).
+function presTraceStart() {
+  if (!v3 || !state.result) return;
+  pres.trace = { pts: [], down: null, hover: null, nav: v3.controls.mouseButtons.LEFT === -1 };
+  v3.sketchNav(true);
+  $('v3-stage').classList.add('pres-tracing');
+  presUi();
+}
+function presTraceEnd(keep) {
+  const tr = pres.trace; if (!tr) return;
+  pres.trace = null;
+  v3?.setDraft(null);
+  v3?.sketchNav(tr.nav);
+  $('v3-stage').classList.remove('pres-tracing');
+  if (keep && tr.pts.length >= 3 && state.result) {
+    const first = !pres.zone;
+    pres.zone = { epsg: state.result.zone.code, pts: tr.pts.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]) };
+    // A zone with the same fade inside and out shows nothing but its outline: start with the surroundings faded.
+    if (first && dz.mode !== 'diagram' && pres.fade <= pres.zoneFade) { pres.fade = 0.6; pres.zoneFade = 0; presStore(); }
+    projTouch();
+  }
+  presUi(); v3Dirty();
+}
+function presTraceDraw() {
+  const tr = pres.trace; if (!tr || !v3) return;
+  const pts = tr.hover ? [...tr.pts, tr.hover] : tr.pts;
+  v3.setDraft(pts.length ? pts : null, pts.length >= 3);
+}
+function presTracePick(e) {
+  const r = $('v3-stage').getBoundingClientRect();
+  return { sx: e.clientX - r.left, sy: e.clientY - r.top, p: v3.pickGround(e.clientX - r.left, e.clientY - r.top) };
+}
+{
+  const stage = $('v3-stage'), onCanvas = e => e.target.tagName === 'CANVAS';
+  stage.addEventListener('pointerdown', e => {
+    if (!pres.trace || e.button !== 0 || !onCanvas(e)) return;
+    e.stopPropagation();                                          // not the sketch / grading tools, not the orbit
+    pres.trace.down = [e.clientX, e.clientY];
+  }, true);
+  stage.addEventListener('pointermove', e => {
+    const tr = pres.trace; if (!tr || !onCanvas(e) || e.buttons & 6) return;
+    tr.hover = presTracePick(e).p; presTraceDraw();
+  }, true);
+  stage.addEventListener('pointerup', e => {
+    const tr = pres.trace; if (!tr || e.button !== 0 || !tr.down) return;
+    e.stopPropagation();
+    const moved = Math.hypot(e.clientX - tr.down[0], e.clientY - tr.down[1]); tr.down = null;
+    if (moved > 6) return;
+    const { sx, sy, p } = presTracePick(e); if (!p) return;
+    if (tr.pts.length >= 3) {                                     // clicking the first point closes the zone
+      const f = v3.project(...tr.pts[0]);
+      if (f && Math.hypot(f[0] - sx, f[1] - sy) < 12) { presTraceEnd(true); return; }
+    }
+    const last = tr.pts.at(-1), q = last && v3.project(...last);
+    if (q && Math.hypot(q[0] - sx, q[1] - sy) < 4) return;        // the second click of a double-click
+    tr.pts.push(p); tr.hover = null; presTraceDraw(); presUi();
+  }, true);
+  for (const ev of ['click', 'mousedown', 'mouseup']) stage.addEventListener(ev, e => { if (pres.trace && e.button === 0 && onCanvas(e)) e.stopPropagation(); }, true);
+  stage.addEventListener('dblclick', e => { if (!pres.trace) return; e.stopPropagation(); e.preventDefault(); if (pres.trace.pts.length >= 3) presTraceEnd(true); }, true);
+  window.addEventListener('keydown', e => {
+    const tr = pres.trace; if (!tr || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (e.key === 'Escape') presTraceEnd(false);
+    else if (e.key === 'Enter') { if (tr.pts.length >= 3) presTraceEnd(true); }
+    else if (e.key === 'Backspace') { tr.pts.pop(); presTraceDraw(); presUi(); }
+    else return;
+    e.stopPropagation(); e.preventDefault();
+  }, true);
+}
+
+/** Save the 3D view as shown, at the chosen size, background and file type. */
+async function presSave() {
+  const site = state.result; if (!v3 || !site || curView() !== '3d') return;
+  if (pres.trace) presTraceEnd(false);
+  const btn = $('pres-save'); btn.disabled = true; btn.textContent = 'Rendering…';
+  await tick();
+  try {
+    const jpg = pres.fmt === 'jpg', px = presSizePx();
+    let img = v3.renderImage(px?.[0]);
+    if (dz.mode === 'diagram') img.getContext('2d').drawImage(sketch.overlay(), 0, 0, img.width, img.height);   // block and parking labels
+    if (jpg && pres.bg === 'transparent') {
+      const flat = document.createElement('canvas'); flat.width = img.width; flat.height = img.height;
+      const g = flat.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, flat.width, flat.height); g.drawImage(img, 0, 0);
+      img = flat;
+    }
+    const type = jpg ? 'image/jpeg' : 'image/png';
+    const blob = await new Promise(res => img.toBlob(res, type, 0.92));
+    if (!blob) throw new Error('image too large for this browser');
+    const name = (PROJ.list.find(p => p.id === PROJ.current)?.name || folder.prefix || 'site').replace(/[^\w-]+/g, '_');
+    saveBlob(`${name}_3d.${jpg ? 'jpg' : 'png'}`, blob, type);
+    setStatus(`Saved the 3D view — ${img.width.toLocaleString()} × ${img.height.toLocaleString()} px${!jpg && pres.bg === 'transparent' ? ', transparent background' : ''}.`);
+  } catch (e) {
+    console.error(e);
+    setStatus(`The image could not be made: ${e.message}`, true);
+  } finally { btn.disabled = false; btn.textContent = 'Save image'; }
+}
+$('dl-3dimg').addEventListener('click', () => presOpen(true));
+$('v3-img').addEventListener('click', () => presOpen(!pres.open));
+$('pres-close').addEventListener('click', () => presOpen(false));
+$('pres-save').addEventListener('click', presSave);
+$('pres-bg').addEventListener('change', e => { pres.bg = e.target.value; presChanged(false); v3?.setBackdrop(presBg()); });
+$('pres-color').addEventListener('input', e => { pres.color = e.target.value; presChanged(false); v3?.setBackdrop(presBg()); });
+$('pres-size').addEventListener('change', e => { pres.size = e.target.value; presChanged(false); });
+$('pres-fmt').addEventListener('change', e => { pres.fmt = e.target.value; presChanged(false); });
+$('pres-fade').addEventListener('input', e => {
+  const v = Number(e.target.value) / 100;
+  if (dz.mode === 'diagram') { dg.fade = v; dgFade(); try { localStorage.setItem('c2r-dgfade', String(v)); } catch { /* ignore */ } } else pres.fade = v;
+  presChanged();
+});
+$('pres-zfade').addEventListener('input', e => { pres.zoneFade = Number(e.target.value) / 100; presChanged(); });
+$('pres-line').addEventListener('change', e => { pres.line = e.target.checked; presChanged(); });
+$('pres-linec').addEventListener('input', e => { pres.lineColor = e.target.value; presChanged(); });
+$('pres-trace').addEventListener('click', () => (pres.trace ? presTraceEnd(false) : presTraceStart()));
+$('pres-clear').addEventListener('click', () => { pres.zone = null; projTouch(); presUi(); v3Dirty(); });
+window.addEventListener('resize', () => { if (pres.open) presUi(); });
+presUi();
+
 // ---------- 3D view ----------
 // three.js is only downloaded the first time the 3D tab is opened.
 var v3 = null, v3Loading = null, v3Timer = 0, v3ExistSegs = null;
@@ -5111,6 +5279,8 @@ function v3Build(resetView = false) {
   v3.setDemoBuildings?.(vb.demo);
   v3.setSketch(sketch.tris(v3.ex || 1), sketch.parking3d());
   v3.setDiagram(dz.mode === 'diagram');
+  v3.setBackdrop(pres.open ? presBg() : null);
+  presUi();
   const dgC = sketch.dgColors();
   // Lidar trees (the ones the design removes: gone in Proposed, ghosted red in Both) + trees planted in Sketch.
   const lid = visibility.trees ? site.context?.trees || [] : [], rm = prop ? treesRemoved() : TREE_EMPTY, ghost = both && dz.params.treeShow !== false;
@@ -5123,22 +5293,42 @@ function v3Build(resetView = false) {
 }
 
 /** Ground image for the 3D view: the aerial plus the map layers that are switched on (cached per site + layers). */
-let v3Tex = null;
+let v3Tex = null, v3TexBase = null;
 function v3Texture(site) {
   if (!site.imagery) return null;
-  const fade = dz.mode === 'diagram' ? dg.fade : 0;
+  const look = presLook(site);
   const wImg = windS.on && $('wind-ground').checked && windS.flow && windS.site === site ? windGroundImage() : null;
-  const key = JSON.stringify([vis(), fade, wImg ? windS.gKey : '']);
+  const bkey = JSON.stringify(vis());
+  const key = JSON.stringify([bkey, look, wImg ? windS.gKey : '']);
   if (v3Tex && v3Tex.site === site && v3Tex.key === key) return v3Tex.canvas;
-  const c = document.createElement('canvas');
-  c.width = site.imagery.width; c.height = site.imagery.height;
-  drawMap(c, { ...site, tinted: false, vis: vis() }, 'texture');
-  if (fade) { const g = c.getContext('2d'); g.fillStyle = `rgba(250,250,247,${fade})`; g.fillRect(0, 0, c.width, c.height); }   // diagram: fade toward white
-  if (wImg) {                                                   // ground wind map on the 3D ground
-    const g = c.getContext('2d'), F = windS.flow, b = site.box, sx = c.width / (b.xmax - b.xmin), sy = c.height / (b.ymax - b.ymin);
-    g.save(); g.globalAlpha = 0.62; g.imageSmoothingEnabled = true;
-    g.drawImage(wImg, (F.x0 - b.xmin) * sx, (b.ymax - (F.y0 + F.ny * F.c)) * sy, F.nx * F.c * sx, F.ny * F.c * sy);
-    g.restore();
+  // The aerial and map layers are drawn once per layer set; fades, the project zone and the wind map go on a copy.
+  if (!v3TexBase || v3TexBase.site !== site || v3TexBase.key !== bkey) {
+    const bc = document.createElement('canvas');
+    bc.width = site.imagery.width; bc.height = site.imagery.height;
+    drawMap(bc, { ...site, tinted: false, vis: vis() }, 'texture');
+    v3TexBase = { site, key: bkey, canvas: bc };
+  }
+  const plain = !look.fade && !look.zone && !wImg;
+  const c = plain ? v3TexBase.canvas : document.createElement('canvas');
+  if (!plain) {
+    c.width = v3TexBase.canvas.width; c.height = v3TexBase.canvas.height;
+    const g = c.getContext('2d'), b = site.box, sx = c.width / (b.xmax - b.xmin), sy = c.height / (b.ymax - b.ymin);
+    g.drawImage(v3TexBase.canvas, 0, 0);
+    const white = a => `rgba(250,250,247,${a})`;
+    if (look.zone) {                                              // one fade outside the traced zone, another inside
+      const ring = new Path2D();
+      look.zone.forEach(([x, y], i) => { const px = (x - b.xmin) * sx, py = (b.ymax - y) * sy; if (i) ring.lineTo(px, py); else ring.moveTo(px, py); });
+      ring.closePath();
+      if (look.fade) { const out = new Path2D(); out.rect(0, 0, c.width, c.height); out.addPath(ring); g.fillStyle = white(look.fade); g.fill(out, 'evenodd'); }
+      if (look.zoneFade) { g.fillStyle = white(look.zoneFade); g.fill(ring); }
+      if (look.line) { g.strokeStyle = look.line; g.lineWidth = Math.max(3, Math.max(c.width, c.height) / 500); g.lineJoin = 'round'; g.stroke(ring); }
+    } else if (look.fade) { g.fillStyle = white(look.fade); g.fillRect(0, 0, c.width, c.height); }   // fade toward white
+    if (wImg) {                                                   // ground wind map on the 3D ground
+      const F = windS.flow;
+      g.save(); g.globalAlpha = 0.62; g.imageSmoothingEnabled = true;
+      g.drawImage(wImg, (F.x0 - b.xmin) * sx, (b.ymax - (F.y0 + F.ny * F.c)) * sy, F.nx * F.c * sx, F.ny * F.c * sy);
+      g.restore();
+    }
   }
   v3Tex = { site, key, canvas: c, wind: !!wImg };
   return c;
