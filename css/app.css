@@ -452,6 +452,9 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 .v3-btn[aria-pressed="true"] { background: #e7e4dd; color: #1c2226; }
 .v3-stage.v3-clear { background: repeating-conic-gradient(#2a3136 0% 25%, #343c42 0% 50%) 0 0 / 22px 22px; }
 .v3-stage.pres-tracing canvas { cursor: crosshair; }
+.v3-stage.pres-grab canvas { cursor: grab; }
+.pres-b:disabled { opacity: .45; cursor: default; }
+.pres-zone .env-row { flex-wrap: wrap; }
 .pres-card { position: absolute; z-index: 3; top: 108px; left: 80px; width: min(290px, calc(100% - 92px)); max-height: calc(100% - 150px); overflow: auto; }   /* clear of the sketch / grading toolbar on the left */
 .pres-card .env-lbl { min-width: 84px; }
 .pres-card select { flex: 1; min-width: 0; background: #2b3338; color: #e7e4dd; border: 1px solid #3c464c; border-radius: 4px; font-size: 12px; padding: 2px 4px; }

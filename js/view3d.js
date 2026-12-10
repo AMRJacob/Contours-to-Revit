@@ -604,19 +604,30 @@ export class SiteView3D {
     r.render(this.scene, this.camera);
     return out;
   }
-  /** A line being traced on the ground (native XY + output Z points), drawn over everything; null clears it. */
-  setDraft(pts, closed = false) {
+  /** A line being traced or edited on the ground (native XY + output Z points), drawn over everything; null clears
+   *  it. opt.mids: smaller dots (where a point can be added); opt.sel: index of the highlighted point. */
+  setDraft(pts, closed = false, opt = {}) {
     if (this.draft) { this.scene.remove(this.draft); this.draft.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.draft = null; }
     if (!pts?.length) return;
-    const a = new Float32Array(pts.length * 3);
-    pts.forEach((p, i) => { const v = this.world(p[0], p[1], p[2]); a[i * 3] = v.x; a[i * 3 + 1] = v.y; a[i * 3 + 2] = v.z; });
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(a, 3));
+    const geoOf = list => {
+      const a = new Float32Array(list.length * 3);
+      list.forEach((p, i) => { const v = this.world(p[0], p[1], p[2]); a[i * 3] = v.x; a[i * 3 + 1] = v.y; a[i * 3 + 2] = v.z; });
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); return g;
+    };
+    const dots = (list, color, size, order) => { const o = new THREE.Points(geoOf(list), new THREE.PointsMaterial({ color, size, sizeAttenuation: false, depthTest: false, transparent: true })); o.renderOrder = order; return o; };
     const grp = new THREE.Group();
-    const line = new (closed ? THREE.LineLoop : THREE.Line)(geo, new THREE.LineBasicMaterial({ color: 0xe8913f, depthTest: false, transparent: true }));
-    const dots = new THREE.Points(geo.clone(), new THREE.PointsMaterial({ color: 0xffffff, size: 7, sizeAttenuation: false, depthTest: false, transparent: true }));
-    line.renderOrder = 998; dots.renderOrder = 999;
-    grp.add(line, dots);
+    const line = new (closed ? THREE.LineLoop : THREE.Line)(geoOf(pts), new THREE.LineBasicMaterial({ color: 0xe8913f, depthTest: false, transparent: true }));
+    line.renderOrder = 996;
+    grp.add(line);
+    if (opt.mids?.length) grp.add(dots(opt.mids, 0xe8913f, 6, 997));
+    grp.add(dots(pts, 0xffffff, opt.mids ? 10 : 7, 998));
+    if (opt.sel != null && pts[opt.sel]) grp.add(dots([pts[opt.sel]], 0xe8913f, 14, 999));
     this.draft = grp; this.scene.add(grp);
+  }
+  /** Ground elevation (output units, as displayed) at native XY; the model's base where there is no ground. */
+  groundAt(x, y) {
+    const Y = this.groundY((x - this.cx) * this.k, -(y - this.cy) * this.k);
+    return Number.isNaN(Y) ? this.z0 : Y / this.ex + this.z0;
   }
 
   _bldgStyle() {
