@@ -396,6 +396,42 @@ export async function fetchParcels(bbox) {
   });
 }
 
+// ---------- Zoning (city layers, only where one is published as a map service) ----------
+// extent: [w, s, e, n] lon/lat. colors: the layer's own map colours per district. asOf: when the data was last
+// edited on the server — a city's official map may be newer.
+export const ZONING_SOURCES = [
+  {
+    key: 'searcy', city: 'Searcy', field: 'Zone', extent: [-91.828, 35.188, -91.6258, 35.279], asOf: 'Mar 2018',
+    url: 'https://services6.arcgis.com/eNPJk90aMrXNOKF8/arcgis/rest/services/Zoning_Map/FeatureServer/0',
+    credit: 'Searcy zoning layer on ArcGIS Online (published by Garver; data last edited Mar 2018). Not the official zoning map.',
+    colors: { 'C-1': '#a80000', 'C-2': '#ff0000', 'C-3': '#ff7f7f', 'C-4': '#f05da7', 'I-1': '#b2b2b2', 'I-2': '#686868', PUD: '#004c73', 'R-1': '#734c00', 'R-2': '#ffaa00', 'R-3': '#ffff73', 'R-4': '#ffffbe', 'R-5': '#d3ffbe', 'R-AH': '#3f3f46', 'U-T': '#73ffdf' },
+  },
+];
+const ZONE_FALLBACK = ['#8dd3c7', '#fb8072', '#80b1d3', '#fdb462', '#b3de69', '#fccde5', '#bc80bd', '#ffed6f', '#bebada', '#ccebc5'];
+/** Colour of a district: the source's own, else a steady pick from a spare palette. */
+export function zoneColor(src, zone) {
+  if (src?.colors?.[zone]) return src.colors[zone];
+  let h = 0; for (const ch of String(zone)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return ZONE_FALLBACK[h % ZONE_FALLBACK.length];
+}
+export const zoningSourceFor = ([w, s_, e, n]) => ZONING_SOURCES.find(z => w < z.extent[2] && e > z.extent[0] && s_ < z.extent[3] && n > z.extent[1]) || null;
+/** Zoning districts touching the box, or null where no city layer covers it. → { src, zones: [{ rings, zone, ord, old }] } */
+export async function fetchZoning(bbox) {
+  const src = zoningSourceFor(bbox);
+  if (!src) return null;
+  let feats;
+  try { feats = await arcgisQueryAll(src.url, bbox, '*', 1000); } catch (err) {
+    throw new Error(`${src.city} zoning layer unavailable: ${err.message === 'Failed to fetch' ? 'no response' : err.message}`);
+  }
+  return {
+    src,
+    zones: feats.filter(f => f.geometry?.rings?.length).map(f => {
+      const a = f.attributes;
+      return { rings: f.geometry.rings, zone: str(a[src.field] ?? pick(a, /^zon/i)) || '?', ord: str(pick(a, /^ord_text$/i)), old: str(pick(a, /^old_zone$/i)) };
+    }),
+  };
+}
+
 // ---------- FEMA National Flood Hazard Layer ----------
 const NFHL = 'https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer';
 
@@ -507,7 +543,7 @@ export function labelPoint(rings, box) {
  * Project parcels and flood data into the zone; boundary lines are clipped to the site and draped.
  * Returns { parcels: [{lines, label, rings}], floodZones: [{lines, rings, label, zone, sfha, floodway}], bfes: [{lines, elev}] }.
  */
-export function prepareOverlays({ parcels = [], flood = null }, { fwd, box, zAt, nativePerM, bfeToOut }) {
+export function prepareOverlays({ parcels = [], flood = null, zoning = null }, { fwd, box, zAt, nativePerM, bfeToOut }) {
   const step = 1.5 * nativePerM;
   const drape = pts => pts.map(([x, y]) => [x, y, zAt(x, y)]).filter(q => Number.isFinite(q[2]));
   const outline = rings => rings.flatMap(r => clipPolyline(densify([...r, r[0]], step), box).map(drape)).filter(l => l.length > 1);
@@ -546,7 +582,16 @@ export function prepareOverlays({ parcels = [], flood = null }, { fwd, box, zAt,
       }
     }
   }
-  return { parcels: outP, floodZones: outZ, bfes: outBfe };
+  // Zoning districts: outline draped on the ground, the part inside the site for colour fills, a label point.
+  const outZon = [];
+  for (const z of zoning?.zones || []) {
+    const rings = proj(z.rings);
+    const lp = labelPoint(rings, box);
+    if (!lp) continue;
+    const fill = rings.map(r => clipRing(r, box)).filter(r => r.length > 2);
+    outZon.push({ rings, fill, lines: outline(rings), zone: z.zone, ord: z.ord, old: z.old, color: zoneColor(zoning.src, z.zone), label: { ...lp, z: zAt(lp.x, lp.y) } });
+  }
+  return { parcels: outP, floodZones: outZ, bfes: outBfe, zoning: outZon };
 }
 
 /**

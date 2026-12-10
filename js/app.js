@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.73.0';
-import { fetchElevation, sample } from './dem.js?v=0.73.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.73.0';
-import { Dxf } from './dxf.js?v=0.73.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.73.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.73.0';
-import { Flow } from './flow.js?v=0.73.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.74.0';
+import { fetchElevation, sample } from './dem.js?v=0.74.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.74.0';
+import { Dxf } from './dxf.js?v=0.74.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.74.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.74.0';
+import { Flow } from './flow.js?v=0.74.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.73.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.73.0';
-import { initGps } from './gps.js?v=0.73.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.73.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.73.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.73.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.73.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.73.0';
-import { findTrees } from './trees.js?v=0.73.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.73.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.73.0';
+import { createSketch } from './sketch.js?v=0.74.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.74.0';
+import { initGps } from './gps.js?v=0.74.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.74.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.74.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.74.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.74.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.74.0';
+import { findTrees } from './trees.js?v=0.74.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.74.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.74.0';
 
-const VERSION = '0.73.0';
+const VERSION = '0.74.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -532,6 +532,8 @@ async function generate() {
       fetchOsmAreas(bbox),
     ])
     : null;
+  // City zoning, where a city publishes a layer (Searcy so far); null elsewhere.
+  const zonFetch = ctxFetch ? fetchZoning(bbox).then(v => ({ value: v }), e => ({ error: e })) : null;
   const dem = await fetchElevation(bbox, 1, msg => setStatus(msg));
 
   setStatus('Building point grid…');
@@ -561,7 +563,7 @@ async function generate() {
   let contours = contourLines(cgrid, levels);
 
   let context = null;
-  let floodFailed = false, parcelsFailed = false, bldgFailed = {}, widthsFailed = false, areasFailed = false;
+  let floodFailed = false, parcelsFailed = false, zoningFailed = false, bldgFailed = {}, widthsFailed = false, areasFailed = false;
   let roadsSource = '';
   const contextNotes = [];
   if (!inArkansas) contextNotes.push('Parcels are only available for sites in Arkansas (statewide data from the Arkansas GIS Office).');
@@ -598,9 +600,13 @@ async function generate() {
       const meters = /met/i.test(unit) ? v : v * 1200 / 3937;
       return meters * zPerM;
     };
+    const zRes = await zonFetch;
+    if (zRes.error) contextNotes.push(zRes.error.message || String(zRes.error));
+    zoningFailed = !!zRes.error;
     Object.assign(context, prepareOverlays(
-      { parcels: pRes.status === 'fulfilled' ? pRes.value : [], flood: fRes.status === 'fulfilled' ? fRes.value : null },
+      { parcels: pRes.status === 'fulfilled' ? pRes.value : [], flood: fRes.status === 'fulfilled' ? fRes.value : null, zoning: zRes.value || null },
       { fwd: p.fwd, box, zAt, nativePerM, bfeToOut }));
+    context.zoningSrc = zRes.value?.src || (zRes.error ? { failed: true } : null);
     // Flood-zone hatching as real linework: floodway cross-hatched, other SFHA zones single hatch,
     // shaded X (0.2% chance) sparse. Spacing scales with the site so the pattern reads at any size.
     const hs = Math.max(Math.max(box.xmax - box.xmin, box.ymax - box.ymin) / 70, 4 * nativePerM / 3.2808);
@@ -714,7 +720,7 @@ async function generate() {
   const now = new Date();
   const site = {
     zone, units: u, toOut, zPerM, spacingOut, interval, box, pts, pStats, grid: cgrid, stats: cStats, shade,
-    contours, context, contextNotes, roadsSource, lidar: lidarInfo, ctxInclude: { b: wantB, r: wantR, p: wantP, f: wantF }, floodFailed, parcelsFailed, bldgFailed, widthsFailed, areasFailed, imagery, imageryCredit, imagerySrc, imageryHow, imageryNotes, imageryProbe, bldgSurface, mask, maskedPts, convergence: conv, outUnit: u, dem, base, center: c, generated: now, bbox,
+    contours, context, contextNotes, roadsSource, lidar: lidarInfo, ctxInclude: { b: wantB, r: wantR, p: wantP, f: wantF }, floodFailed, parcelsFailed, zoningFailed, bldgFailed, widthsFailed, areasFailed, imagery, imageryCredit, imagerySrc, imageryHow, imageryNotes, imageryProbe, bldgSurface, mask, maskedPts, convergence: conv, outUnit: u, dem, base, center: c, generated: now, bbox,
     tinted: false,
   };
   site.meta = buildMeta(site);
@@ -1123,6 +1129,9 @@ const LAYERS = [
   { key: 'parcels', label: 'Parcels', swatch: '#ff4fd8' },
   { key: 'parcelLabels', label: 'Parcel numbers', swatch: '#ffd1f5', sub: 'parcels' },   // labels of the parcels layer: only with it on
   { key: 'parcelInfo', label: 'Property data on hover', swatch: '#ff9ce8', sub: 'parcels', screen: true },   // owner, value… under the cursor (map and 3D only)
+  { key: 'zoning', label: 'Zoning', swatch: '#b794f6' },
+  { key: 'zoningFill', label: 'Zoning colours', swatch: 'linear-gradient(135deg,#ffaa00,#ff7f7f,#73ffdf)', sub: 'zoning' },
+  { key: 'zoningLabels', label: 'Zoning labels', swatch: '#e9d5ff', sub: 'zoning' },
   { key: 'flood', label: 'Flood zones', swatch: '#3b82f6' },
   { key: 'floodLabels', label: 'Flood zone labels', swatch: '#cfe0ff', sub: 'flood' },
   { key: 'labels', label: 'Labels', swatch: '#ffffff', note: 'preview · PNG · DXF' },
@@ -1130,7 +1139,7 @@ const LAYERS = [
   { key: 'points', label: 'Grid points', swatch: '#7bd88f', note: 'DXF only' },
 ];
 const visibility = (() => {
-  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, parcelLabels: true, parcelInfo: true, flood: true, floodLabels: true, labels: true, points: false };
+  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, parcelLabels: true, parcelInfo: true, zoning: true, zoningFill: false, zoningLabels: true, flood: true, floodLabels: true, labels: true, points: false };
   try { Object.assign(v, JSON.parse(localStorage.getItem('c2r-layers') || '{}')); } catch { /* ignore */ }
   return v;
 })();
@@ -1141,7 +1150,7 @@ const LAYER_GROUPS = [
   { key: 'bldg', label: 'Buildings', icon: '<path d="M4 20V9l6-4 6 4v11M16 20V12h4v8M8 20v-5h4v5"/>', keys: BUILDING_SOURCES.map(b => b.key), pick: true },
   { key: 'roads', label: 'Roads & paving', icon: '<path d="M7 21L10 3M17 21L14 3M12 6v2M12 11v2M12 16v2"/>', keys: ['roads', 'roadWidths', 'roadEdges', 'streetAreas', 'parking', 'sidewalks'] },
   { key: 'trees', label: 'Trees', icon: '<path d="M12 21v-6"/><circle cx="12" cy="10" r="6"/>', keys: ['trees'] },
-  { key: 'property', label: 'Property & flood', icon: '<path d="M4 6l8-3 8 3v7c0 4-4 7-8 8-4-1-8-4-8-8z"/>', keys: ['parcels', 'parcelLabels', 'parcelInfo', 'flood', 'floodLabels'] },
+  { key: 'property', label: 'Property & flood', icon: '<path d="M4 6l8-3 8 3v7c0 4-4 7-8 8-4-1-8-4-8-8z"/>', keys: ['parcels', 'parcelLabels', 'parcelInfo', 'zoning', 'zoningFill', 'zoningLabels', 'flood', 'floodLabels'] },
   { key: 'labels', label: 'Labels', icon: '<path d="M5 6h14M12 6v13"/>', keys: ['labels'] },
 ];
 const lpOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem('c2r-lp-open') || '[]')); } catch { return new Set(); } })();
@@ -1240,6 +1249,9 @@ function updateLayerCounts(site) {
     parcelLabels: c ? (!site.ctxInclude.p ? 'AR only' : String(c.parcels.filter(pc => pc.label && pc.id).length)) : '',
     parcelInfo: c ? (!site.ctxInclude.p ? 'AR only' : c.parcels.length ? 'map · 3D' : '0') : '',
     trees: c ? (c.treeInfo?.error ? 'failed' : c.trees ? String(c.trees.length) : 'off') : '',
+    zoning: c ? (site.zoningFailed ? 'failed' : String((c.zoning || []).length)) : '',
+    zoningFill: c ? String((c.zoning || []).length) : '',
+    zoningLabels: c ? String((c.zoning || []).length) : '',
     flood: c ? (site.floodFailed ? 'failed' : c.floodZones.length ? String(c.floodZones.length) : 'none') : '',
     floodLabels: c ? String(c.floodZones.filter(z => (z.sfha || z.shadedX) && z.label).length + (c.bfes || []).length) : '',
     points: site ? `${fmt(site.pts.nx * site.pts.ny - site.pStats.missing, 0)} · DXF only` : 'DXF only',
@@ -1277,7 +1289,8 @@ let layerDefaultsFor = null;
 function applyVisibility() {
   for (const [key, group] of Object.entries(state.mapGroups || {})) {
     const designOwns = key === 'contours' && $('panel').classList.contains('mode-design');
-    if (visibility[key] && !designOwns) group.addTo(map); else map.removeLayer(group);
+    const sub = LAYERS.find(l => l.key === key)?.sub;
+    if (visibility[key] && (!sub || visibility[sub]) && !designOwns) group.addTo(map); else map.removeLayer(group);
   }
   if (!$('preview').hidden) renderPreview();
 }
@@ -1341,7 +1354,7 @@ function drawContoursOnMap(site) {
   const renderer = L.canvas({ padding: 0.3 });
   const ll = ([x, y]) => { const [lon, lat] = p.inv([x, y]); return [lat, lon]; };
   dgRefs = { trees: [], bldgs: [] };
-  const groups = { contours: L.layerGroup(), roads: L.layerGroup(), roadWidths: L.layerGroup(), roadEdges: L.layerGroup(), streetAreas: L.layerGroup(), parking: L.layerGroup(), sidewalks: L.layerGroup(), parcels: L.layerGroup(), flood: L.layerGroup(), trees: L.layerGroup() };
+  const groups = { contours: L.layerGroup(), roads: L.layerGroup(), roadWidths: L.layerGroup(), roadEdges: L.layerGroup(), streetAreas: L.layerGroup(), parking: L.layerGroup(), sidewalks: L.layerGroup(), parcels: L.layerGroup(), zoning: L.layerGroup(), zoningFill: L.layerGroup(), zoningLabels: L.layerGroup(), flood: L.layerGroup(), trees: L.layerGroup() };
   for (const src of BUILDING_SOURCES) groups[src.key] = L.layerGroup();
   for (const c of site.contours) {
     const major = isMajor(c.level, site.interval);
@@ -1357,6 +1370,11 @@ function drawContoursOnMap(site) {
     }
     for (const pc of site.context.parcels || []) {
       for (const l of pc.lines) L.polyline(l.map(ll), { renderer, color: '#ff4fd8', weight: 1.4, interactive: false }).addTo(groups.parcels);
+    }
+    for (const z of site.context.zoning || []) {
+      if (z.fill.length) L.polygon(z.fill.map(r => r.map(ll)), { renderer, stroke: false, fillColor: z.color, fillOpacity: 0.4, interactive: false }).addTo(groups.zoningFill);
+      for (const l of z.lines) L.polyline(l.map(ll), { renderer, color: '#b794f6', weight: 1.8, interactive: false }).addTo(groups.zoning);
+      L.marker(ll([z.label.x, z.label.y]), { interactive: false, keyboard: false, icon: L.divIcon({ className: 'zone-tag', html: `<span>${escapeHtml(z.zone)}</span>`, iconSize: [0, 0] }) }).addTo(groups.zoningLabels);
     }
     for (const r of site.context.roads) {
       // Centerlines dashed; edges (solid) only if a source ever provides real ones.
@@ -1500,6 +1518,13 @@ function contextLabels(site, v) {
     const b = dxfBox(x, y, w, hh); boxes.push(b); items.push({ lines, x, y, z, ax: x, ay: y });
   };
   if (site.context) {
+    if (v.zoning && v.zoningLabels !== false) {
+      for (const z of site.context.zoning || []) {
+        if (!Number.isFinite(z.label.z)) continue;
+        const [x, y] = outXY(site, z.label.x, z.label.y);
+        place([{ text: z.zone, size: h, layer: 'C-ZONE-TEXT' }], x, y, z.label.z);
+      }
+    }
     if (site.ctxInclude.f && v.flood && v.floodLabels !== false) {
       for (const z of site.context.floodZones) {
         if (!z.label || !Number.isFinite(z.label.z)) continue;
@@ -1669,6 +1694,11 @@ function addContext(d, site, v, labels) {
     addBuildings(d, site.context[src.key] || [], otln, mass, P);
   }
   const h = labelHeight(site);
+  if (v.zoning && (site.context.zoning || []).length) {
+    d.layer('C-ZONE-LINE', 200);
+    if (v.labels !== false && v.zoningLabels !== false) d.layer('C-ZONE-TEXT', 200);
+    for (const z of site.context.zoning) for (const l of z.lines) d.polyline3d('C-ZONE-LINE', l.map(([x, y, zz]) => P(x, y, zz)));
+  }
   if (site.ctxInclude.p && v.parcels) {
     d.layer('C-PROP-LINE', 6);
     if (v.labels !== false && v.parcelLabels !== false) d.layer('C-PROP-TEXT', 6);
@@ -1935,6 +1965,11 @@ function makeReadme(site, v = vis()) {
     if (v.parcels && site.ctxInclude.p) {
       L_(`Parcels:              ${site.context.parcels.length} from the Arkansas GIS Office statewide parcel layer (CAMP / county assessor data).`,
         '                      Assessor parcel lines are NOT boundary survey lines; offsets of several feet are common.');
+    }
+    if (v.zoning && site.context.zoningSrc?.city) {
+      const zs = site.context.zoning || [];
+      L_(`Zoning:               ${zs.length ? [...new Set(zs.map(z => z.zone))].sort().join(', ') : 'none mapped on this site'} — ${site.context.zoningSrc.credit}`,
+        '                      Confirm the district with the city before relying on it.');
     }
     if (v.flood) {
       const fz = site.context.floodZones;
@@ -5075,7 +5110,11 @@ function parcelAt(site, x, y) {
   }
   return best;
 }
-function parcelTipHtml(pc) {
+function parcelTipHtml(pc, xy) {
+  const c = state.result?.context, zsrc = c?.zoningSrc, zone = zsrc?.city && xy ? zoneAt(c, xy[0], xy[1]) : null;
+  const zoneRow = zone ? `<div><dt>Zoning</dt><dd><i class="pt-sw" style="background:${zone.color}"></i>${escapeHtml(zone.zone)}</dd></div>`
+    : `<div><dt>Zoning</dt><dd class="pt-na">${zsrc?.city ? 'none mapped here' : zsrc?.failed ? 'layer did not respond' : 'no city layer here'}</dd></div>`;
+  const zoneNote = zone ? ` Zoning: ${escapeHtml(zsrc.city)} layer, ${escapeHtml(zsrc.asOf)} — not the official map.` : '';
   const i = pc.info || {}, money = v => (v === null || v === undefined ? '' : `$${fmt(v, 0)}`);
   const row = (k, v) => (v ? `<div><dt>${k}</dt><dd>${escapeHtml(String(v))}</dd></div>` : '');
   const date = i.dataDate > 1e11 ? new Date(i.dataDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short' }) : '';
@@ -5084,8 +5123,20 @@ function parcelTipHtml(pc) {
     <dl>${row('Parcel', pc.id)}${row('Area', Number.isFinite(pc.acres) ? `${fmt(pc.acres, pc.acres < 10 ? 2 : 1)} ac` : '')}
     ${row('Total value', money(i.total))}${row('Land', money(i.land))}${row('Improvements', money(i.imp))}${row('Assessed', money(i.assessed))}
     ${row('Type', i.type)}${row('Subdivision', i.subdivision)}${row('S-T-R', i.str)}
-    <div><dt>Zoning</dt><dd class="pt-na">not in the county data</dd></div></dl>
-    <small>County assessor data${i.county ? ` · ${escapeHtml(i.county)} County` : ''}${date ? ` · ${date}` : ''}, via the Arkansas GIS Office</small>`;
+    ${zoneRow}</dl>
+    <small>County assessor data${i.county ? ` · ${escapeHtml(i.county)} County` : ''}${date ? ` · ${date}` : ''}, via the Arkansas GIS Office.${zoneNote}</small>`;
+}
+/** The zoning district containing native (x, y), or null. */
+function zoneAt(c, x, y) {
+  for (const z of c.zoning || []) {
+    let inside = false;
+    for (const R of z.rings) for (let a = 0, k = R.length - 1; a < R.length; k = a++) {
+      const [ax, ay] = R[a], [bx, by] = R[k];
+      if ((ay > y) !== (by > y) && x < ax + (y - ay) / (by - ay) * (bx - ax)) inside = !inside;
+    }
+    if (inside) return z;
+  }
+  return null;
 }
 function parcelTipHide() {
   if (!parcelHov.pc && parcelTip.hidden) return;
@@ -5097,9 +5148,13 @@ function parcelTipAt(xy, cx, cy, onMap) {
   const site = state.result;
   const pc = xy && site && parcelInfoOn() ? parcelAt(site, xy[0], xy[1]) : null;
   if (!pc) { parcelTipHide(); return; }
+  const zk = site.context.zoningSrc?.city ? zoneAt(site.context, xy[0], xy[1]) : null;   // a parcel can span two districts
+  if (pc !== parcelHov.pc || zk !== parcelHov.zone) {
+    parcelHov.zone = zk;
+    parcelTip.innerHTML = parcelTipHtml(pc, xy);
+  }
   if (pc !== parcelHov.pc) {
     parcelHov.pc = pc;
-    parcelTip.innerHTML = parcelTipHtml(pc);
     if (parcelHov.hi) { map.removeLayer(parcelHov.hi); parcelHov.hi = null; }
     if (onMap) {
       const p = projector(site.zone);
@@ -5181,7 +5236,7 @@ function presUi() {
   $('pres-delpt').hidden = !ed;
   $('pres-delpt').disabled = !ed || pres.edit.sel == null || pres.zone.pts.length <= 3;
   $('pres-hint').textContent = tr ? (pres.trace.pts.length < 3 ? 'Click points around the project on the ground. Right-drag orbits, wheel-drag pans.' : 'Double-click, press Enter or click the first point to finish. Backspace removes the last point.')
-    : ed ? 'Drag a point to move it. Drag a small dot on an edge to add a point there. Click a point, then Delete (or double-click it) to remove it. Right-drag orbits.'
+    : ed ? 'Drag a point to move it. Right-click to add a point there (or drag a small dot on an edge). Click a point, then Delete (or double-click it) to remove it. Right-drag orbits.'
     : has ? '' : 'Trace a border on the ground; inside it the ground keeps its own fade level.';
   const px = presSizePx(), jpgClear = pres.fmt === 'jpg' && pres.bg === 'transparent';
   $('pres-px').textContent = (px ? `${px[0].toLocaleString()} × ${px[1].toLocaleString()} px` : '') + (jpgClear ? ' · JPG has no transparency: white is used' : '');
@@ -5303,6 +5358,27 @@ function presEditRemove(i) {
     const tr = pres.trace; if (!tr || !onCanvas(e) || e.buttons & 6) return;
     tr.hover = presTracePick(e).p; presTraceDraw();
   }, true);
+  /** Right-click while editing: a new corner there, on the nearest edge of the border. */
+  const editAddAt = e => {
+    const { p } = presTracePick(e), P = pres.zone?.pts; if (!p || !P) return;
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+      const d = Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+      if (d < bd) { bd = d; best = i; }
+    }
+    P.splice(best + 1, 0, [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]);
+    pres.edit.sel = best + 1;
+    presEditDraw(); presUi(); presEditChanged();
+  };
+  stage.addEventListener('pointerdown', e => { if (pres.edit && e.button === 2 && onCanvas(e)) pres.edit.rdown = [e.clientX, e.clientY]; }, true);
+  stage.addEventListener('pointerup', e => {
+    const ed = pres.edit; if (!ed || e.button !== 2 || !ed.rdown) return;
+    const still = Math.hypot(e.clientX - ed.rdown[0], e.clientY - ed.rdown[1]) < 5; ed.rdown = null;
+    if (still && onCanvas(e)) editAddAt(e);                       // a right-drag still orbits
+  }, true);
+  stage.addEventListener('contextmenu', e => { if (pres.edit) e.preventDefault(); }, true);
   const editUp = e => {
     const ed = pres.edit; if (!ed?.drag) return;
     try { stage.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
