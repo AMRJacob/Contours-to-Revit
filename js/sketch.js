@@ -8,13 +8,13 @@
 // rows · R roof form (shape presets) · [ ] turn parking rows · Enter / double-click finish · Alt+drag duplicate ·
 // Alt+click a corner removes it · Ctrl+drag (Select tool) moves a point, edge or face; add Shift to move it up/down ·
 // Shift: square corners, snap rotation, free (unsnapped) push/pull.
-import { layoutLot, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.74.0';
-import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.74.0';
-import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.74.0';
-import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.74.0';
-import * as SO from './solid.js?v=0.74.0';
-import { noteGeom, WIDTHS } from './notes.js?v=0.74.0';
-import { booleanSolids } from './bool.js?v=0.74.0';
+import { layoutLot, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.75.0';
+import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.75.0';
+import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.75.0';
+import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.75.0';
+import * as SO from './solid.js?v=0.75.0';
+import { noteGeom, WIDTHS } from './notes.js?v=0.75.0';
+import { booleanSolids } from './bool.js?v=0.75.0';
 import { CODES, codeFor, spacesFor } from './parking-codes.js?v=0.51.1';
 
 const TOOLS = [
@@ -2515,6 +2515,21 @@ export function createSketch(ctx) {
   }
   return {
     trees3d, exportShapes, revit3d, pavedAreas,
+    /** What the sketch shows, for an image legend: [{ label, color }]. */
+    legendItems() {
+      const d = dgs(), S = scheme(), out = [], M = sk.model;
+      const used = [...new Set(M.masses.map(m => m.use))];
+      if (used.length) {
+        if (diagramOn() && d.mass && d.mass !== 'use') out.push({ label: 'New buildings', color: d.mass });
+        else for (const u of used) out.push({ label: S.uses.find(x => x.key === u)?.label || u, color: colorOf(S, u) });
+      }
+      if (M.rvbs.length) out.push({ label: 'Building from Revit', color: '#94a3b8' });
+      if (M.lots.length || M.drives.length) out.push({ label: 'Parking and drives', color: colorOf(S, 'lot') });
+      if (M.walks.length) out.push({ label: 'Sidewalks / hardscape', color: colorOf(S, 'plaza') });
+      if (M.islands.length || M.plants.length) out.push({ label: 'Planting / green space', color: colorOf(S, 'green') });
+      if (M.trees.length) out.push({ label: 'New trees', color: '#3f8a4a' });
+      return out;
+    },
     /** A building from Revit replaces the one sent before (one per site for now). */
     setRevitBuilding(o) { before(); const prev = sk.model.rvbs[0]; if (prev) o.use = prev.use || o.use; sk.model.rvbs = [o]; sk.rvCache?.clear(); sk.sel = { kind: 'revit', id: o.id }; changed(); },
     get version() { return sk.ver; },

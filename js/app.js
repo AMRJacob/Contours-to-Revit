@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.74.0';
-import { fetchElevation, sample } from './dem.js?v=0.74.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.74.0';
-import { Dxf } from './dxf.js?v=0.74.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.74.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.74.0';
-import { Flow } from './flow.js?v=0.74.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.75.0';
+import { fetchElevation, sample } from './dem.js?v=0.75.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.75.0';
+import { Dxf } from './dxf.js?v=0.75.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.75.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.75.0';
+import { Flow } from './flow.js?v=0.75.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.74.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.74.0';
-import { initGps } from './gps.js?v=0.74.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.74.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.74.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.74.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.74.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.74.0';
-import { findTrees } from './trees.js?v=0.74.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.74.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.74.0';
+import { createSketch } from './sketch.js?v=0.75.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.75.0';
+import { initGps } from './gps.js?v=0.75.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.75.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.75.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.75.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.75.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.75.0';
+import { findTrees } from './trees.js?v=0.75.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.75.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.75.0';
 
-const VERSION = '0.74.0';
+const VERSION = '0.75.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -607,6 +607,12 @@ async function generate() {
       { parcels: pRes.status === 'fulfilled' ? pRes.value : [], flood: fRes.status === 'fulfilled' ? fRes.value : null, zoning: zRes.value || null },
       { fwd: p.fwd, box, zAt, nativePerM, bfeToOut }));
     context.zoningSrc = zRes.value?.src || (zRes.error ? { failed: true } : null);
+    // Each parcel takes the district at a point inside it (its label point, else the middle of its outline).
+    if (context.zoning.length) for (const pc of context.parcels) {
+      let q = pc.label;
+      if (!q && pc.rings[0]?.length) { let x = 0, y = 0; for (const c of pc.rings[0]) { x += c[0]; y += c[1]; } q = { x: x / pc.rings[0].length, y: y / pc.rings[0].length }; }
+      pc.zone = q ? zoneAt(context, q.x, q.y) : null;
+    }
     // Flood-zone hatching as real linework: floodway cross-hatched, other SFHA zones single hatch,
     // shaded X (0.2% chance) sparse. Spacing scales with the site so the pattern reads at any size.
     const hs = Math.max(Math.max(box.xmax - box.xmin, box.ymax - box.ymin) / 70, 4 * nativePerM / 3.2808);
@@ -1131,6 +1137,7 @@ const LAYERS = [
   { key: 'parcelInfo', label: 'Property data on hover', swatch: '#ff9ce8', sub: 'parcels', screen: true },   // owner, value… under the cursor (map and 3D only)
   { key: 'zoning', label: 'Zoning', swatch: '#b794f6' },
   { key: 'zoningFill', label: 'Zoning colours', swatch: 'linear-gradient(135deg,#ffaa00,#ff7f7f,#73ffdf)', sub: 'zoning' },
+  { key: 'zoningParcels', label: 'Colour parcels by zoning', swatch: 'linear-gradient(135deg,#ffbf00,#ff00ff,#00ff00)', sub: 'zoning' },
   { key: 'zoningLabels', label: 'Zoning labels', swatch: '#e9d5ff', sub: 'zoning' },
   { key: 'flood', label: 'Flood zones', swatch: '#3b82f6' },
   { key: 'floodLabels', label: 'Flood zone labels', swatch: '#cfe0ff', sub: 'flood' },
@@ -1139,7 +1146,7 @@ const LAYERS = [
   { key: 'points', label: 'Grid points', swatch: '#7bd88f', note: 'DXF only' },
 ];
 const visibility = (() => {
-  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, parcelLabels: true, parcelInfo: true, zoning: true, zoningFill: false, zoningLabels: true, flood: true, floodLabels: true, labels: true, points: false };
+  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, parcelLabels: true, parcelInfo: true, zoning: true, zoningFill: false, zoningParcels: false, zoningLabels: true, flood: true, floodLabels: true, labels: true, points: false };
   try { Object.assign(v, JSON.parse(localStorage.getItem('c2r-layers') || '{}')); } catch { /* ignore */ }
   return v;
 })();
@@ -1150,7 +1157,7 @@ const LAYER_GROUPS = [
   { key: 'bldg', label: 'Buildings', icon: '<path d="M4 20V9l6-4 6 4v11M16 20V12h4v8M8 20v-5h4v5"/>', keys: BUILDING_SOURCES.map(b => b.key), pick: true },
   { key: 'roads', label: 'Roads & paving', icon: '<path d="M7 21L10 3M17 21L14 3M12 6v2M12 11v2M12 16v2"/>', keys: ['roads', 'roadWidths', 'roadEdges', 'streetAreas', 'parking', 'sidewalks'] },
   { key: 'trees', label: 'Trees', icon: '<path d="M12 21v-6"/><circle cx="12" cy="10" r="6"/>', keys: ['trees'] },
-  { key: 'property', label: 'Property & flood', icon: '<path d="M4 6l8-3 8 3v7c0 4-4 7-8 8-4-1-8-4-8-8z"/>', keys: ['parcels', 'parcelLabels', 'parcelInfo', 'zoning', 'zoningFill', 'zoningLabels', 'flood', 'floodLabels'] },
+  { key: 'property', label: 'Property & flood', icon: '<path d="M4 6l8-3 8 3v7c0 4-4 7-8 8-4-1-8-4-8-8z"/>', keys: ['parcels', 'parcelLabels', 'parcelInfo', 'zoning', 'zoningFill', 'zoningParcels', 'zoningLabels', 'flood', 'floodLabels'] },
   { key: 'labels', label: 'Labels', icon: '<path d="M5 6h14M12 6v13"/>', keys: ['labels'] },
 ];
 const lpOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem('c2r-lp-open') || '[]')); } catch { return new Set(); } })();
@@ -1252,6 +1259,7 @@ function updateLayerCounts(site) {
     zoning: c ? (site.zoningFailed ? 'failed' : String((c.zoning || []).length)) : '',
     zoningFill: c ? String((c.zoning || []).length) : '',
     zoningLabels: c ? String((c.zoning || []).length) : '',
+    zoningParcels: c ? String((c.parcels || []).filter(pc => pc.zone).length) : '',
     flood: c ? (site.floodFailed ? 'failed' : c.floodZones.length ? String(c.floodZones.length) : 'none') : '',
     floodLabels: c ? String(c.floodZones.filter(z => (z.sfha || z.shadedX) && z.label).length + (c.bfes || []).length) : '',
     points: site ? `${fmt(site.pts.nx * site.pts.ny - site.pStats.missing, 0)} · DXF only` : 'DXF only',
@@ -1354,7 +1362,7 @@ function drawContoursOnMap(site) {
   const renderer = L.canvas({ padding: 0.3 });
   const ll = ([x, y]) => { const [lon, lat] = p.inv([x, y]); return [lat, lon]; };
   dgRefs = { trees: [], bldgs: [] };
-  const groups = { contours: L.layerGroup(), roads: L.layerGroup(), roadWidths: L.layerGroup(), roadEdges: L.layerGroup(), streetAreas: L.layerGroup(), parking: L.layerGroup(), sidewalks: L.layerGroup(), parcels: L.layerGroup(), zoning: L.layerGroup(), zoningFill: L.layerGroup(), zoningLabels: L.layerGroup(), flood: L.layerGroup(), trees: L.layerGroup() };
+  const groups = { contours: L.layerGroup(), roads: L.layerGroup(), roadWidths: L.layerGroup(), roadEdges: L.layerGroup(), streetAreas: L.layerGroup(), parking: L.layerGroup(), sidewalks: L.layerGroup(), parcels: L.layerGroup(), zoning: L.layerGroup(), zoningFill: L.layerGroup(), zoningParcels: L.layerGroup(), zoningLabels: L.layerGroup(), flood: L.layerGroup(), trees: L.layerGroup() };
   for (const src of BUILDING_SOURCES) groups[src.key] = L.layerGroup();
   for (const c of site.contours) {
     const major = isMajor(c.level, site.interval);
@@ -1371,9 +1379,12 @@ function drawContoursOnMap(site) {
     for (const pc of site.context.parcels || []) {
       for (const l of pc.lines) L.polyline(l.map(ll), { renderer, color: '#ff4fd8', weight: 1.4, interactive: false }).addTo(groups.parcels);
     }
+    for (const pc of site.context.parcels || []) {
+      if (pc.zone) L.polygon(pc.rings.map(r => r.map(ll)), { renderer, stroke: false, fillColor: pc.zone.color, fillOpacity: 0.5, interactive: false }).addTo(groups.zoningParcels);
+    }
     for (const z of site.context.zoning || []) {
-      if (z.fill.length) L.polygon(z.fill.map(r => r.map(ll)), { renderer, stroke: false, fillColor: z.color, fillOpacity: 0.4, interactive: false }).addTo(groups.zoningFill);
-      for (const l of z.lines) L.polyline(l.map(ll), { renderer, color: '#b794f6', weight: 1.8, interactive: false }).addTo(groups.zoning);
+      if (z.fill.length && !z.overlay) L.polygon(z.fill.map(r => r.map(ll)), { renderer, stroke: false, fillColor: z.color, fillOpacity: 0.4, interactive: false }).addTo(groups.zoningFill);
+      for (const l of z.lines) L.polyline(l.map(ll), { renderer, color: z.overlay ? z.color : '#b794f6', weight: z.overlay ? 2.4 : 1.8, dashArray: z.overlay ? '8 5' : null, interactive: false }).addTo(groups.zoning);
       L.marker(ll([z.label.x, z.label.y]), { interactive: false, keyboard: false, icon: L.divIcon({ className: 'zone-tag', html: `<span>${escapeHtml(z.zone)}</span>`, iconSize: [0, 0] }) }).addTo(groups.zoningLabels);
     }
     for (const r of site.context.roads) {
@@ -2689,6 +2700,7 @@ async function dgExport() {
     g.globalAlpha = 1;
     g.drawImage(sketch.overlay(), 0, 0, W, H);
   }
+  if (pres.legend) drawLegend(out, legendGroups(site, view === '3d'));
   const a = document.createElement('a');
   a.download = `${(PROJ.list.find(p => p.id === PROJ.current)?.name || 'site').replace(/[^\w-]+/g, '_')}_diagram.png`;
   a.href = out.toDataURL('image/png');
@@ -5111,10 +5123,12 @@ function parcelAt(site, x, y) {
   return best;
 }
 function parcelTipHtml(pc, xy) {
-  const c = state.result?.context, zsrc = c?.zoningSrc, zone = zsrc?.city && xy ? zoneAt(c, xy[0], xy[1]) : null;
-  const zoneRow = zone ? `<div><dt>Zoning</dt><dd><i class="pt-sw" style="background:${zone.color}"></i>${escapeHtml(zone.zone)}</dd></div>`
+  const c = state.result?.context, zsrc = c?.zoningSrc, here = zsrc?.city && xy ? zoneAt(c, xy[0], xy[1]) : null;
+  const zone = pc.zone || here, split = pc.zone && here && here.zone !== pc.zone.zone ? here : null;   // a parcel can span two districts
+  const over = zone || zsrc?.city ? (xy ? zoneAt(c, xy[0], xy[1], true) : null) : null;
+  const zoneRow = zone ? `<div><dt>Zoning</dt><dd><i class="pt-sw" style="background:${zone.color}"></i>${escapeHtml(zone.zone)}${over ? ` + ${escapeHtml(over.zone)}` : ''}${split ? ` <span class="pt-na">(${escapeHtml(split.zone)} at the cursor)</span>` : ''}</dd></div>${zone.name ? `<div class="pt-zn">${escapeHtml(zone.name)}${over?.name ? ` · ${escapeHtml(over.name)}` : ''}</div>` : ''}`
     : `<div><dt>Zoning</dt><dd class="pt-na">${zsrc?.city ? 'none mapped here' : zsrc?.failed ? 'layer did not respond' : 'no city layer here'}</dd></div>`;
-  const zoneNote = zone ? ` Zoning: ${escapeHtml(zsrc.city)} layer, ${escapeHtml(zsrc.asOf)} — not the official map.` : '';
+  const zoneNote = zone ? ` Zoning: ${escapeHtml(zsrc.city)} zoning map, ${escapeHtml(zsrc.asOf)}.` : '';
   const i = pc.info || {}, money = v => (v === null || v === undefined ? '' : `$${fmt(v, 0)}`);
   const row = (k, v) => (v ? `<div><dt>${k}</dt><dd>${escapeHtml(String(v))}</dd></div>` : '');
   const date = i.dataDate > 1e11 ? new Date(i.dataDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short' }) : '';
@@ -5127,8 +5141,9 @@ function parcelTipHtml(pc, xy) {
     <small>County assessor data${i.county ? ` · ${escapeHtml(i.county)} County` : ''}${date ? ` · ${date}` : ''}, via the Arkansas GIS Office.${zoneNote}</small>`;
 }
 /** The zoning district containing native (x, y), or null. */
-function zoneAt(c, x, y) {
+function zoneAt(c, x, y, overlay = false) {
   for (const z of c.zoning || []) {
+    if (!!z.overlay !== overlay) continue;
     let inside = false;
     for (const R of z.rings) for (let a = 0, k = R.length - 1; a < R.length; k = a++) {
       const [ax, ay] = R[a], [bx, by] = R[k];
@@ -5189,12 +5204,12 @@ function parcelTipAt(xy, cx, cy, onMap) {
 
 // ---------- Presentation image: the 3D view saved as a picture, with a background choice, a ground fade and a
 // traced project zone that keeps its own fade level ----------
-var pres = { open: false, bg: 'transparent', color: '#ffffff', size: '1', fmt: 'png', fade: 0, zoneFade: 0, line: true, lineColor: '#e8913f', zone: null, trace: null, edit: null };
-try { const o = JSON.parse(localStorage.getItem('c2r-present') || 'null'); if (o) for (const k of ['bg', 'color', 'size', 'fmt', 'fade', 'zoneFade', 'line', 'lineColor']) if (typeof o[k] === typeof pres[k]) pres[k] = o[k]; } catch { /* ignore */ }
+var pres = { open: false, bg: 'transparent', color: '#ffffff', size: '1', fmt: 'png', fade: 0, zoneFade: 0, line: true, lineColor: '#e8913f', legend: false, zone: null, trace: null, edit: null };
+try { const o = JSON.parse(localStorage.getItem('c2r-present') || 'null'); if (o) for (const k of ['bg', 'color', 'size', 'fmt', 'fade', 'zoneFade', 'line', 'lineColor', 'legend']) if (typeof o[k] === typeof pres[k]) pres[k] = o[k]; } catch { /* ignore */ }
 try { const z = JSON.parse(localStorage.getItem('c2r-preszone') || 'null'); if (z?.pts?.length >= 3) pres.zone = z; } catch { /* ignore */ }   // the last border, for work not saved as a project
 /** The border changed (traced, edited, removed, or a project brought its own): keep it for this browser too. */
 function presZoneStore() { try { if (pres.zone) localStorage.setItem('c2r-preszone', JSON.stringify(pres.zone)); else localStorage.removeItem('c2r-preszone'); } catch { /* ignore */ } }
-function presStore() { try { const { bg, color, size, fmt, fade, zoneFade, line, lineColor } = pres; localStorage.setItem('c2r-present', JSON.stringify({ bg, color, size, fmt, fade, zoneFade, line, lineColor })); } catch { /* ignore */ } }
+function presStore() { try { const { bg, color, size, fmt, fade, zoneFade, line, lineColor, legend } = pres; localStorage.setItem('c2r-present', JSON.stringify({ bg, color, size, fmt, fade, zoneFade, line, lineColor, legend })); } catch { /* ignore */ } }
 const presBg = () => (pres.bg === 'transparent' ? 'transparent' : pres.bg === 'white' ? '#ffffff' : pres.bg === 'custom' ? pres.color : null);
 /** The zone's corners for this site (native XY), or null: it belongs to the coordinate system it was traced in. */
 const presZone = site => {
@@ -5224,6 +5239,7 @@ function presUi() {
   const fade = dz.mode === 'diagram' ? dg.fade : pres.fade;
   $('pres-fade').value = String(Math.round(fade * 100)); $('pres-fade-v').textContent = `${Math.round(fade * 100)}%`;
   $('pres-zfade').value = String(Math.round(pres.zoneFade * 100)); $('pres-zfade-v').textContent = `${Math.round(pres.zoneFade * 100)}%`;
+  $('pres-legend').checked = pres.legend; $('dg-legend').checked = pres.legend;
   $('pres-line').checked = pres.line; $('pres-linec').value = pres.lineColor; $('pres-linec').hidden = !pres.line;
   const site = state.result, has = !!(site && presZone(site)), tr = !!pres.trace, ed = !!pres.edit;
   $('pres-zone-opts').hidden = !has || tr; $('pres-clear').hidden = !has || tr || ed;
@@ -5425,6 +5441,84 @@ function presEditRemove(i) {
   }, true);
 }
 
+/** What the picture shows, for the legend: [{ title, items: [{ label, color, kind: 'fill' | 'line' | 'dash' | 'hatch' }] }]. */
+function legendGroups(site, in3d) {
+  const v = vis(), c = site.context, groups = [];
+  if (c && v.zoning && (c.zoning || []).length) {
+    const src = c.zoningSrc, base = c.zoning.filter(z => !z.overlay), items = [];
+    const coloured = v.zoningFill || v.zoningParcels;
+    // Districts actually coloured: all on the site, or only those some parcel carries when colouring by parcel.
+    const codes = v.zoningFill ? new Set(base.map(z => z.zone)) : v.zoningParcels ? new Set(c.parcels.map(pc => pc.zone?.zone).filter(Boolean)) : new Set();
+    for (const code of [...codes].sort()) { const z = base.find(q => q.zone === code); items.push({ label: z.name ? `${code}  ${z.name}` : code, color: z.color, kind: 'fill' }); }
+    if (!coloured) items.push({ label: 'Zoning district boundary', color: '#b794f6', kind: 'line' });
+    for (const z of c.zoning.filter(q => q.overlay).filter((q, i, a) => a.findIndex(w => w.zone === q.zone) === i)) items.push({ label: z.name ? `${z.zone}  ${z.name}` : z.zone, color: z.color, kind: 'dash' });
+    groups.push({ title: `Zoning${src?.city ? ` — ${src.city}, ${src.asOf}` : ''}`, items });
+  }
+  const sk = sketch.legendItems().map(i => ({ ...i, kind: 'fill' }));
+  if (sk.length) groups.push({ title: 'Proposed', items: sk });
+  const site_ = [];
+  const zone = presZone(site);
+  if (in3d && zone && pres.line && (pres.open || dz.mode === 'diagram')) site_.push({ label: 'Project area', color: pres.lineColor, kind: 'line' });
+  if (c && v.parcels && c.parcels.length) site_.push({ label: 'Property lines (county assessor)', color: '#ff4fd8', kind: 'line' });
+  if (c && v.flood && c.floodZones.some(z => z.sfha || z.shadedX)) site_.push({ label: 'FEMA flood zone', color: '#8ec5ff', kind: 'hatch' });
+  if (v.contours && site.contours?.length) site_.push({ label: `Contours${in3d ? ' (index)' : ''}`, color: '#ffb347', kind: 'line' });
+  if (c && v.roads && c.roads?.length) site_.push({ label: 'Road centerlines', color: '#ffe066', kind: 'dash' });
+  if (dz.mode === 'diagram') {
+    const d = sketch.dgColors();
+    if (BUILDING_SOURCES.some(b => v[b.key] && (c?.[b.key] || []).length) && /^#/.test(d.bldg || '')) site_.push({ label: 'Existing buildings', color: d.bldg, kind: 'fill' });
+    if (v.trees && c?.trees?.length && /^#/.test(d.tree || '')) site_.push({ label: 'Existing trees', color: d.tree, kind: 'fill' });
+  }
+  if (site_.length) groups.push({ title: 'Site', items: site_ });
+  return groups;
+}
+/** Draw the legend as a panel in the bottom-left corner of an image canvas (sized to the image). */
+function drawLegend(canvas, groups) {
+  if (!groups.length) return;
+  const g = canvas.getContext('2d'), W = canvas.width, H = canvas.height, u = Math.max(0.7, Math.min(W, H * 1.6) / 1400);
+  const row = 19 * u, pad = 12 * u, sw = 22 * u, gap = 8 * u, head = 22 * u;
+  const fItem = `${Math.round(12.5 * u)}px "IBM Plex Sans", system-ui, sans-serif`, fHead = `600 ${Math.round(12.5 * u)}px "IBM Plex Sans", system-ui, sans-serif`;
+  let w = 0, h = pad * 2 - 4 * u;
+  for (const G of groups) {
+    g.font = fHead; w = Math.max(w, g.measureText(G.title).width);
+    g.font = fItem; for (const it of G.items) w = Math.max(w, sw + gap + g.measureText(it.label).width);
+    h += head + G.items.length * row + 4 * u;
+  }
+  w += pad * 2;
+  const x0 = 16 * u, y0 = H - h - 16 * u;
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,0.25)'; g.shadowBlur = 10 * u; g.shadowOffsetY = 2 * u;
+  g.fillStyle = 'rgba(255,255,255,0.94)'; g.beginPath(); g.roundRect(x0, y0, w, h, 6 * u); g.fill();
+  g.shadowColor = 'transparent'; g.strokeStyle = 'rgba(31,41,55,0.35)'; g.lineWidth = u; g.stroke();
+  let y = y0 + pad;
+  g.textBaseline = 'middle';
+  for (const G of groups) {
+    g.font = fHead; g.fillStyle = '#111827'; g.fillText(G.title, x0 + pad, y + head / 2 - 2 * u); y += head;
+    g.font = fItem;
+    for (const it of G.items) {
+      const cy = y + row / 2, sx = x0 + pad;
+      if (it.kind === 'fill') {
+        g.fillStyle = it.color; g.fillRect(sx, cy - 6.5 * u, sw, 13 * u);
+        g.strokeStyle = 'rgba(31,41,55,0.55)'; g.lineWidth = 0.8 * u; g.strokeRect(sx, cy - 6.5 * u, sw, 13 * u);
+      } else if (it.kind === 'hatch') {
+        g.save(); g.beginPath(); g.rect(sx, cy - 6.5 * u, sw, 13 * u); g.clip();
+        g.strokeStyle = '#1d4ed8'; g.lineWidth = u;
+        for (let k = -2; k < 6; k++) { g.beginPath(); g.moveTo(sx + k * 5 * u, cy + 7 * u); g.lineTo(sx + k * 5 * u + 13 * u, cy - 7 * u); g.stroke(); }
+        g.restore(); g.strokeStyle = '#1d4ed8'; g.lineWidth = 1.2 * u; g.strokeRect(sx, cy - 6.5 * u, sw, 13 * u);
+      } else {
+        // Light line colours are made for the aerial; give them a dark casing so they read on the white panel.
+        g.setLineDash(it.kind === 'dash' ? [6 * u, 4 * u] : []);
+        g.strokeStyle = 'rgba(31,41,55,0.7)'; g.lineWidth = 4.2 * u; g.beginPath(); g.moveTo(sx, cy); g.lineTo(sx + sw, cy); g.stroke();
+        g.strokeStyle = it.color; g.lineWidth = 2.4 * u; g.beginPath(); g.moveTo(sx, cy); g.lineTo(sx + sw, cy); g.stroke();
+        g.setLineDash([]);
+      }
+      g.fillStyle = '#1f2937'; g.fillText(it.label, sx + sw + gap, cy + 0.5 * u);
+      y += row;
+    }
+    y += 4 * u;
+  }
+  g.restore();
+}
+
 /** Save the 3D view as shown, at the chosen size, background and file type. */
 async function presSave() {
   const site = state.result; if (!v3 || !site || curView() !== '3d') return;
@@ -5436,6 +5530,7 @@ async function presSave() {
     const jpg = pres.fmt === 'jpg', px = presSizePx();
     let img = v3.renderImage(px?.[0]);
     if (dz.mode === 'diagram') img.getContext('2d').drawImage(sketch.overlay(), 0, 0, img.width, img.height);   // block and parking labels
+    if (pres.legend) drawLegend(img, legendGroups(site, true));
     if (jpg && pres.bg === 'transparent') {
       const flat = document.createElement('canvas'); flat.width = img.width; flat.height = img.height;
       const g = flat.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, flat.width, flat.height); g.drawImage(img, 0, 0);
@@ -5466,6 +5561,7 @@ $('pres-fade').addEventListener('input', e => {
   presChanged();
 });
 $('pres-zfade').addEventListener('input', e => { pres.zoneFade = Number(e.target.value) / 100; presChanged(); });
+for (const id of ['pres-legend', 'dg-legend']) $(id).addEventListener('change', e => { pres.legend = e.target.checked; presChanged(false); });
 $('pres-line').addEventListener('change', e => { pres.line = e.target.checked; presChanged(); });
 $('pres-linec').addEventListener('input', e => { pres.lineColor = e.target.value; presChanged(); });
 $('pres-trace').addEventListener('click', () => (pres.trace ? presTraceEnd(false) : presTraceStart()));

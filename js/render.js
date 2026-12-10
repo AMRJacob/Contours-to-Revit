@@ -1,6 +1,6 @@
 // Canvas rendering for the on-screen preview and the printable PNG contour map.
-import { BUILDING_SOURCES } from './context.js?v=0.74.0';
-import { labelPositions, isMajor } from './contours.js?v=0.74.0';
+import { BUILDING_SOURCES } from './context.js?v=0.75.0';
+import { labelPositions, isMajor } from './contours.js?v=0.75.0';
 
 /** Hillshade (0..1) for a grid; azimuth 315°, altitude 45°. */
 export function hillshade(g, zFactor = 1) {
@@ -156,14 +156,21 @@ export function drawMap(canvas, site, mode = 'preview') {
     ctx.setLineDash([]);
     // City zoning districts: optional colour fill, violet boundaries.
     for (const z of v.zoning ? site.context.zoning || [] : none) {
-      if (v.zoningFill && z.fill.length) {
+      if (v.zoningFill && z.fill.length && !z.overlay) {
         ctx.beginPath();
         for (const r of z.fill) { r.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)))); ctx.closePath(); }
         ctx.globalAlpha = 0.42; ctx.fillStyle = z.color; ctx.fill('evenodd'); ctx.globalAlpha = 1;
       }
     }
+    // Parcels coloured by their district (streets stay clear).
+    for (const pc of v.zoning && v.zoningParcels ? site.context.parcels || [] : none) {
+      if (!pc.zone) continue;
+      ctx.beginPath();
+      for (const r of pc.rings) { r.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)))); ctx.closePath(); }
+      ctx.globalAlpha = 0.5; ctx.fillStyle = pc.zone.color; ctx.fill('evenodd'); ctx.globalAlpha = 1;
+    }
     for (const z of v.zoning ? site.context.zoning || [] : none) {
-      for (const l of z.lines) { path(l); ctx.lineWidth = 1.8 * px; ctx.strokeStyle = onImagery ? '#b794f6' : '#6d28d9'; ctx.stroke(); }
+      for (const l of z.lines) { path(l); if (z.overlay) ctx.setLineDash([8 * px, 5 * px]); ctx.lineWidth = (z.overlay ? 2.2 : 1.8) * px; ctx.strokeStyle = z.overlay ? z.color : onImagery ? '#b794f6' : '#6d28d9'; ctx.stroke(); ctx.setLineDash([]); }
     }
     // FEMA flood zones: hatched (floodway cross-hatch, SFHA single hatch, shaded X sparse) with a solid boundary.
     const floodCol = onImagery ? '#8ec5ff' : '#1d4ed8';

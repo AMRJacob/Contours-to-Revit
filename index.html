@@ -17,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
   <link rel="stylesheet" href="lib/leaflet-draw/leaflet.draw.css">
-  <link rel="stylesheet" href="css/app.css?v=0.74.0">
+  <link rel="stylesheet" href="css/app.css?v=0.75.0">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231c2226'/%3E%3Cpath d='M5 22c5-6 9 2 14-4s8-2 8-2M5 15c5-5 9 2 14-3s8-3 8-3' stroke='%23e08a2e' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -226,6 +226,7 @@
               <div id="dg-colors" class="dg-colors"></div>
             </div>
             <label class="check"><input type="checkbox" id="dg-labels"> Show block and parking labels</label>
+            <label class="check" title="Adds a key of what is shown — zoning districts, property lines, flood zones, sketch uses — to images saved from Diagram"><input type="checkbox" id="dg-legend"> Legend on saved images</label>
             <button type="button" class="btn" id="dg-export" data-tip="dg-export">Save image (PNG)</button>
             <button type="button" class="btn" id="dg-3dimg" title="Opens the 3D view with the presentation image options: transparent or coloured background, size, ground fade and a traced project zone">3D presentation image…</button>
           </div>
@@ -735,6 +736,7 @@
             <select id="pres-fmt" aria-label="File type"><option value="png">PNG</option><option value="jpg">JPG</option></select>
           </div>
           <p class="env-note" id="pres-px"></p>
+          <div class="env-row"><label class="env-inline" title="Adds a key of what is shown — zoning districts, property lines, flood zones, sketch uses"><input type="checkbox" id="pres-legend"> Legend on the image</label></div>
           <div class="env-row">
             <label class="env-lbl" for="pres-fade">Fade the ground</label>
             <input type="range" id="pres-fade" min="0" max="100" step="5" value="0"><output id="pres-fade-v">0%</output>
@@ -773,6 +775,6 @@
   <script src="lib/proj4.js"></script>
   <script src="lib/geotiff.js"></script>
   <script src="lib/jszip.min.js"></script>
-  <script type="module" src="js/app.js?v=0.74.0"></script>
+  <script type="module" src="js/app.js?v=0.75.0"></script>
 </body>
 </html>

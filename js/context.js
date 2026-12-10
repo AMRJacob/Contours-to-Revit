@@ -401,10 +401,11 @@ export async function fetchParcels(bbox) {
 // edited on the server — a city's official map may be newer.
 export const ZONING_SOURCES = [
   {
-    key: 'searcy', city: 'Searcy', field: 'Zone', extent: [-91.828, 35.188, -91.6258, 35.279], asOf: 'Mar 2018',
-    url: 'https://services6.arcgis.com/eNPJk90aMrXNOKF8/arcgis/rest/services/Zoning_Map/FeatureServer/0',
-    credit: 'Searcy zoning layer on ArcGIS Online (published by Garver; data last edited Mar 2018). Not the official zoning map.',
-    colors: { 'C-1': '#a80000', 'C-2': '#ff0000', 'C-3': '#ff7f7f', 'C-4': '#f05da7', 'I-1': '#b2b2b2', 'I-2': '#686868', PUD: '#004c73', 'R-1': '#734c00', 'R-2': '#ffaa00', 'R-3': '#ffff73', 'R-4': '#ffffbe', 'R-5': '#d3ffbe', 'R-AH': '#3f3f46', 'U-T': '#73ffdf' },
+    // Traced from the city's official zoning map PDF (tools/build_zoning_searcy.py) and hosted with the app.
+    key: 'searcy', city: 'Searcy', extent: [-91.802, 35.194, -91.660, 35.271], asOf: 'rev. Mar 27, 2025',
+    file: '../data/zoning-searcy.json',
+    credit: 'City of Searcy Engineering Dept, Zoning Map 2024 rev 19 (revised per Ord. 2024-35, 3/27/25), traced from the city\'s PDF. The signed map at City Hall governs.',
+    colors: { 'R-AH': '#3f3f46' },
   },
 ];
 const ZONE_FALLBACK = ['#8dd3c7', '#fb8072', '#80b1d3', '#fdb462', '#b3de69', '#fccde5', '#bc80bd', '#ffed6f', '#bebada', '#ccebc5'];
@@ -419,6 +420,19 @@ export const zoningSourceFor = ([w, s_, e, n]) => ZONING_SOURCES.find(z => w < z
 export async function fetchZoning(bbox) {
   const src = zoningSourceFor(bbox);
   if (!src) return null;
+  if (src.file) {                                               // a data file hosted with the app (lon/lat rings)
+    try {
+      const u = new URL(src.file, import.meta.url);
+      src._doc ??= await fetch(u.href + new URL(import.meta.url).search).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+    } catch (err) { throw new Error(`${src.city} zoning data unavailable: ${err.message}`); }
+    const doc = src._doc, [w, s_, e, n] = bbox;
+    src.colors = { ...doc.colors, ...src.colors }; src.names = doc.names || {};
+    return {
+      src,
+      zones: doc.features.filter(f => f.bbox[0] < e && f.bbox[2] > w && f.bbox[1] < n && f.bbox[3] > s_)
+        .map(f => ({ rings: f.rings, zone: f.zone, overlay: !!f.overlay, name: src.names[f.zone] || '', ord: '', old: '' })),
+    };
+  }
   let feats;
   try { feats = await arcgisQueryAll(src.url, bbox, '*', 1000); } catch (err) {
     throw new Error(`${src.city} zoning layer unavailable: ${err.message === 'Failed to fetch' ? 'no response' : err.message}`);
@@ -589,7 +603,7 @@ export function prepareOverlays({ parcels = [], flood = null, zoning = null }, {
     const lp = labelPoint(rings, box);
     if (!lp) continue;
     const fill = rings.map(r => clipRing(r, box)).filter(r => r.length > 2);
-    outZon.push({ rings, fill, lines: outline(rings), zone: z.zone, ord: z.ord, old: z.old, color: zoneColor(zoning.src, z.zone), label: { ...lp, z: zAt(lp.x, lp.y) } });
+    outZon.push({ rings, fill, lines: outline(rings), zone: z.zone, overlay: !!z.overlay, name: z.name || '', ord: z.ord, old: z.old, color: zoneColor(zoning.src, z.zone), label: { ...lp, z: zAt(lp.x, lp.y) } });
   }
   return { parcels: outP, floodZones: outZ, bfes: outBfe, zoning: outZon };
 }
