@@ -447,6 +447,15 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 .v3-ex input { width: 100px; }
 .v3-ex output { min-width: 22px; }
 .v3-btn { color: #e7e4dd; background: rgba(28,34,38,0.8); border-color: rgba(255,255,255,0.2); }
+/* Refresh prompt when a newer version is live */
+.update-pop { position: fixed; z-index: 5000; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 24px)); padding: 10px 12px 10px 14px; background: rgba(24,30,34,0.97); color: #e7e4dd; border: 1px solid #e8b04a; border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.5); font-size: 13px; }
+.update-pop[hidden] { display: none; }
+.update-pop .up-txt { display: grid; gap: 2px; }
+.update-pop .up-txt span { color: #c8cdd1; font-size: 12px; }
+.update-pop button { border-radius: 6px; padding: 7px 12px; font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.update-pop .up-go { background: #e8b04a; color: #1c2226; border: 0; }
+.update-pop .up-later { background: transparent; color: #c8cdd1; border: 1px solid #4a555c; font-weight: 500; }
+@media (max-width: 820px) { .update-pop { bottom: calc(76px + env(safe-area-inset-bottom)); flex-wrap: wrap; } }
 /* Zoning labels on the map */
 .zone-tag { overflow: visible; }
 .zone-tag span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font: 700 11.5px/1 var(--mono, monospace); color: #f3e8ff; background: rgba(46,16,101,0.78); border: 1px solid #b794f6; border-radius: 3px; padding: 2px 4px; }

@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.76.0';
-import { fetchElevation, sample } from './dem.js?v=0.76.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.76.0';
-import { Dxf } from './dxf.js?v=0.76.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.76.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.76.0';
-import { Flow } from './flow.js?v=0.76.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.77.0';
+import { fetchElevation, sample } from './dem.js?v=0.77.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.77.0';
+import { Dxf } from './dxf.js?v=0.77.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.77.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.77.0';
+import { Flow } from './flow.js?v=0.77.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.76.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.76.0';
-import { initGps } from './gps.js?v=0.76.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.76.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.76.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.76.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.76.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.76.0';
-import { findTrees } from './trees.js?v=0.76.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.76.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.76.0';
+import { createSketch } from './sketch.js?v=0.77.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.77.0';
+import { initGps } from './gps.js?v=0.77.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.77.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.77.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.77.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.77.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.77.0';
+import { findTrees } from './trees.js?v=0.77.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.77.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.77.0';
 
-const VERSION = '0.76.0';
+const VERSION = '0.77.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -6640,3 +6640,38 @@ for (const [id, m] of [['sk-hint', 'sketch'], ['dg-hint', 'diagram'], ['tool-hin
   document.addEventListener('click', e => { const b = e.target.closest('[data-settings]'); if (b) openSettings(b.dataset.settings, b.dataset.focus); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !drawer.hidden && !e.defaultPrevented) drawer.hidden = true; });
 }
+
+// ---------- Refresh prompt: an open tab checks version.json and offers to reload when a newer version is live ----------
+{
+  const newer = (a, b) => { const A = String(a).split('.').map(Number), B = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((A[i] || 0) !== (B[i] || 0)) return (A[i] || 0) > (B[i] || 0); } return false; };
+  let shown = null, later = null, busy = false;
+  const pop = document.createElement('div');
+  pop.className = 'update-pop'; pop.hidden = true; pop.setAttribute('role', 'status');
+  document.body.appendChild(pop);
+  const show = v => {
+    shown = v;
+    pop.innerHTML = `<div class="up-txt"><strong>Contours to Revit v${escapeHtml(v)} is ready</strong><span>You are on v${VERSION}. ${PROJ.dirty ? 'Save your project first — unsaved changes are lost on refresh.' : 'Refresh to get the update.'}</span></div>
+      <button type="button" class="up-go">Refresh</button><button type="button" class="up-later" title="Ask again on the next check">Later</button>`;
+    pop.hidden = false;
+    pop.querySelector('.up-go').addEventListener('click', () => {
+      // The page itself can sit in the host's cache for ~10 minutes; a changed address fetches the new one.
+      const u = new URL(location.href); u.searchParams.set('r', v); location.replace(u.href);
+    });
+    pop.querySelector('.up-later').addEventListener('click', () => { later = v; pop.hidden = true; });
+  };
+  const check = async () => {
+    if (busy || document.hidden) return;
+    busy = true;
+    try {
+      const r = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+      const v = r.ok ? (await r.json()).version : null;
+      if (v && newer(v, VERSION) && v !== later && (pop.hidden || v !== shown)) show(v);
+    } catch { /* offline or blocked: try again later */ } finally { busy = false; }
+  };
+  setInterval(check, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  window.addEventListener('focus', check);
+  setTimeout(check, 20 * 1000);
+  window.c2rCheckUpdate = check;
+}
+
