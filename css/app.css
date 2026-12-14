@@ -450,6 +450,7 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 /* Zoning labels on the map */
 .zone-tag { overflow: visible; }
 .zone-tag span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font: 700 11.5px/1 var(--mono, monospace); color: #f3e8ff; background: rgba(46,16,101,0.78); border: 1px solid #b794f6; border-radius: 3px; padding: 2px 4px; }
+.parcel-tip dl.pt-only { margin-top: 0; }
 .parcel-tip .pt-zn { display: block !important; text-align: right; color: #c8cdd1; font-size: 11px; }
 .parcel-tip .pt-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; border: 1px solid rgba(255,255,255,.4); }
 /* Property data on hover */

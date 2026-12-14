@@ -584,7 +584,7 @@ export function prepareOverlays({ parcels = [], flood = null, zoning = null }, {
       const lp = labelPoint(rings, box);
       if (!lp) continue; // zone does not reach into the site
       outZ.push({ rings, lines: outline(rings), zone: z.zone, sfha: z.sfha, floodway: /floodway/i.test(z.subtype), shadedX: /0\.2/.test(z.subtype),
-        text: floodLabel(z), dfirm: z.dfirm, label: { ...lp, z: zAt(lp.x, lp.y) } });
+        text: floodLabel(z), bfe: z.bfe ?? null, bfeUnit: z.unit || '', datum: z.datum || '', subtype: z.subtype || '', dfirm: z.dfirm, label: { ...lp, z: zAt(lp.x, lp.y) } });
     }
     for (const b of flood.bfes) {
       for (const path of b.paths) {
