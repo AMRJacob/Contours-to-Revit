@@ -186,6 +186,12 @@ input[type="search"]:focus, select:focus { outline: 2px solid var(--accent); out
 .lp-row[hidden] { display: none; }
 .lp-sw { width: 12px; height: 4px; border-radius: 2px; flex: none; }
 .lp-name { flex: 1; }
+.lp-name:has(+ .lp-h) { flex: none; }
+.lp-h + .lp-count { margin-left: auto; }
+.lp-h { flex: none; width: 17px; height: 17px; margin-left: 6px; padding: 0; border: 1.5px solid #6b767c; border-radius: 3px; background: transparent; color: #8f999e; font: 700 10.5px/1 var(--mono, monospace); cursor: pointer; }
+.lp-h[aria-pressed="true"] { border-color: #e8b04a; background: rgba(232,176,74,0.16); color: #e8b04a; }
+.lp-h:disabled { opacity: .4; cursor: default; }
+@media (max-width: 820px) { .lp-h { width: 24px; height: 24px; font-size: 12px; } }
 .lp-count { color: #8f999e; font-family: var(--mono); font-size: 11px; }
 .lp-group { border-top: 1px solid rgba(255,255,255,.07); }
 .lp-group:first-of-type { border-top: 0; }

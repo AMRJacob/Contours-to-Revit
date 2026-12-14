@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.77.0';
-import { fetchElevation, sample } from './dem.js?v=0.77.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.77.0';
-import { Dxf } from './dxf.js?v=0.77.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.77.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.77.0';
-import { Flow } from './flow.js?v=0.77.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.78.0';
+import { fetchElevation, sample } from './dem.js?v=0.78.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.78.0';
+import { Dxf } from './dxf.js?v=0.78.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.78.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.78.0';
+import { Flow } from './flow.js?v=0.78.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.77.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.77.0';
-import { initGps } from './gps.js?v=0.77.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.77.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.77.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.77.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.77.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.77.0';
-import { findTrees } from './trees.js?v=0.77.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.77.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.77.0';
+import { createSketch } from './sketch.js?v=0.78.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.78.0';
+import { initGps } from './gps.js?v=0.78.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.78.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.78.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.78.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.78.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.78.0';
+import { findTrees } from './trees.js?v=0.78.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.78.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.78.0';
 
-const VERSION = '0.77.0';
+const VERSION = '0.78.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -1132,17 +1132,14 @@ const LAYERS = [
   { key: 'parking', label: 'Parking lots · OSM', swatch: '#cbd5e1' },
   { key: 'sidewalks', label: 'Sidewalks · OSM', swatch: '#f8fafc' },
   { key: 'trees', label: 'Trees · lidar', swatch: '#16a34a' },
-  { key: 'parcels', label: 'Parcels', swatch: '#ff4fd8' },
+  { key: 'parcels', label: 'Parcels', swatch: '#ff4fd8', hover: 'parcelInfo' },   // hover: the H switch — info card under the cursor (map and 3D)
   { key: 'parcelLabels', label: 'Parcel numbers', swatch: '#ffd1f5', sub: 'parcels' },   // labels of the parcels layer: only with it on
-  { key: 'parcelInfo', label: 'Parcel info on hover', swatch: '#ff9ce8', sub: 'parcels', screen: true },   // owner, value… under the cursor (map and 3D only)
-  { key: 'zoning', label: 'Zoning', swatch: '#b794f6' },
+  { key: 'zoning', label: 'Zoning', swatch: '#b794f6', hover: 'zoningInfo' },
   { key: 'zoningFill', label: 'Zoning colours', swatch: 'linear-gradient(135deg,#ffaa00,#ff7f7f,#73ffdf)', sub: 'zoning' },
   { key: 'zoningParcels', label: 'Colour parcels by zoning', swatch: 'linear-gradient(135deg,#ffbf00,#ff00ff,#00ff00)', sub: 'zoning' },
   { key: 'zoningLabels', label: 'Zoning labels', swatch: '#e9d5ff', sub: 'zoning' },
-  { key: 'zoningInfo', label: 'Zoning info on hover', swatch: '#b794f6', sub: 'zoning', screen: true },
-  { key: 'flood', label: 'Flood zones', swatch: '#3b82f6' },
+  { key: 'flood', label: 'Flood zones', swatch: '#3b82f6', hover: 'floodInfo' },
   { key: 'floodLabels', label: 'Flood zone labels', swatch: '#cfe0ff', sub: 'flood' },
-  { key: 'floodInfo', label: 'Flood zone info on hover', swatch: '#3b82f6', sub: 'flood', screen: true },
   { key: 'labels', label: 'Labels', swatch: '#ffffff', note: 'preview · PNG · DXF' },
   { key: 'imageFrame', label: 'Aerial image frame', swatch: '#93c5fd', note: 'DXF only' },
   { key: 'points', label: 'Grid points', swatch: '#7bd88f', note: 'DXF only' },
@@ -1159,7 +1156,7 @@ const LAYER_GROUPS = [
   { key: 'bldg', label: 'Buildings', icon: '<path d="M4 20V9l6-4 6 4v11M16 20V12h4v8M8 20v-5h4v5"/>', keys: BUILDING_SOURCES.map(b => b.key), pick: true },
   { key: 'roads', label: 'Roads & paving', icon: '<path d="M7 21L10 3M17 21L14 3M12 6v2M12 11v2M12 16v2"/>', keys: ['roads', 'roadWidths', 'roadEdges', 'streetAreas', 'parking', 'sidewalks'] },
   { key: 'trees', label: 'Trees', icon: '<path d="M12 21v-6"/><circle cx="12" cy="10" r="6"/>', keys: ['trees'] },
-  { key: 'property', label: 'Property & flood', icon: '<path d="M4 6l8-3 8 3v7c0 4-4 7-8 8-4-1-8-4-8-8z"/>', keys: ['parcels', 'parcelLabels', 'parcelInfo', 'zoning', 'zoningFill', 'zoningParcels', 'zoningLabels', 'zoningInfo', 'flood', 'floodLabels', 'floodInfo'] },
+  { key: 'property', label: 'Property & flood', icon: '<path d="M4 6l8-3 8 3v7c0 4-4 7-8 8-4-1-8-4-8-8z"/>', keys: ['parcels', 'parcelLabels', 'zoning', 'zoningFill', 'zoningParcels', 'zoningLabels', 'flood', 'floodLabels'] },
   { key: 'labels', label: 'Labels', icon: '<path d="M5 6h14M12 6v13"/>', keys: ['labels'] },
 ];
 const lpOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem('c2r-lp-open') || '[]')); } catch { return new Set(); } })();
@@ -1177,7 +1174,7 @@ const LayersControl = L.Control.extend({
       <label class="lp-row${l.sub ? ' lp-sub' : ''}" data-key="${l.key}"${l.sub ? ` data-sub="${l.sub}"` : ''}>
         <input type="checkbox" ${visibility[l.key] ? 'checked' : ''}>
         <span class="lp-sw" style="background:${l.swatch}"></span>
-        <span class="lp-name">${l.label}</span>
+        <span class="lp-name">${l.label}</span>${l.hover ? `<button type="button" class="lp-h" data-hover="${l.hover}" aria-pressed="${!!visibility[l.hover]}" aria-label="${l.label}: info on hover" title="Info on hover — shows ${l.label.toLowerCase()} details beside the cursor on the map and in 3D">H</button>` : ''}
         <span class="lp-count">${l.note || ''}</span>
       </label>`;
     el.innerHTML = '<div class="lp-title"><span>Layers</span><span class="lp-fold" aria-hidden="true">▾</span></div>' + LAYER_GROUPS.map(g => {
@@ -1190,6 +1187,13 @@ const LayersControl = L.Control.extend({
     }).join('') + '<div class="lp-foot">Shown layers go into the preview, PNG &amp; DXF</div>';
     L.DomEvent.disableClickPropagation(el);
     L.DomEvent.disableScrollPropagation(el);
+    // The H switch beside Parcels / Zoning / Flood zones: info card on hover for that layer.
+    el.querySelectorAll('.lp-h').forEach(b => b.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation();                    // not the row's own checkbox
+      visibility[b.dataset.hover] = !visibility[b.dataset.hover];
+      try { localStorage.setItem('c2r-layers', JSON.stringify(visibility)); } catch { /* ignore */ }
+      projTouch(); parcelTipHide(); lpSync();
+    }));
     el.querySelectorAll('.lp-row').forEach(row => row.querySelector('input').addEventListener('change', e => {
       visibility[row.dataset.key] = e.target.checked;
       try { localStorage.setItem('c2r-layers', JSON.stringify(visibility)); } catch { /* ignore */ }
@@ -1228,6 +1232,7 @@ function lpSync() {
   const el = document.querySelector('.layers-panel'); if (!el) return;
   // A sub-layer (parcel numbers) follows its parent: greyed out while the parent is off.
   el.querySelectorAll('.lp-row[data-sub]').forEach(r => { const off = !visibility[r.dataset.sub]; r.classList.toggle('lp-off', off); r.querySelector('input').disabled = off; });
+  el.querySelectorAll('.lp-h').forEach(b => { b.setAttribute('aria-pressed', String(!!visibility[b.dataset.hover])); b.disabled = !visibility[b.closest('.lp-row').dataset.key]; });
   el.querySelectorAll('.lp-group').forEach(gEl => {
     const rows = [...gEl.querySelectorAll('.lp-row')].filter(r => !r.hidden);
     const on = rows.filter(r => visibility[r.dataset.key] && (!r.dataset.sub || visibility[r.dataset.sub]));
@@ -5230,7 +5235,7 @@ function parcelTipAt(xy, cx, cy, onMap) {
   const later = fn => { cancelAnimationFrame(parcelHov.raf); parcelHov.raf = requestAnimationFrame(fn); };
   const mapEv = e => {
     const site = state.result, oe = e.originalEvent;
-    if (!site || !hovOn() || oe?.buttons) { parcelTipHide(); return; }
+    if (!site || !hovOn() || oe?.buttons || oe?.target?.closest?.('.leaflet-control, .leaflet-top, .leaflet-bottom')) { parcelTipHide(); return; }
     const xy = projector(site.zone).fwd([e.latlng.lng, e.latlng.lat]);
     later(() => parcelTipAt(xy, oe.clientX, oe.clientY, true));
   };
