@@ -1,6 +1,6 @@
 // Canvas rendering for the on-screen preview and the printable PNG contour map.
-import { BUILDING_SOURCES } from './context.js?v=0.78.1';
-import { labelPositions, isMajor } from './contours.js?v=0.78.1';
+import { BUILDING_SOURCES } from './context.js?v=0.79.0';
+import { labelPositions, isMajor } from './contours.js?v=0.79.0';
 
 /** Hillshade (0..1) for a grid; azimuth 315°, altitude 45°. */
 export function hillshade(g, zFactor = 1) {
@@ -154,6 +154,14 @@ export function drawMap(canvas, site, mode = 'preview') {
       if (close) ctx.closePath();
     };
     ctx.setLineDash([]);
+    // Utilities: water blue, sanitary sewer green, storm purple; structures as dots.
+    const UC = { water: ['utilWater', '#38bdf8', 'W'], sewer: ['utilSewer', '#4ade80', 'SS'], storm: ['utilStorm', '#c084fc', 'SD'] };
+    for (const u of site.context.utilities || none) {
+      const [key, col] = UC[u.kind];
+      if (!v[key]) continue;
+      if (u.geom === 'line') { for (const l of u.lines) { path(l); if (u.priv) ctx.setLineDash([5 * px, 4 * px]); ctx.lineWidth = 2.2 * px; ctx.strokeStyle = col; ctx.stroke(); ctx.setLineDash([]); } }
+      else { ctx.beginPath(); ctx.arc(X(u.pt[0]), Y(u.pt[1]), 3.4 * px, 0, 2 * Math.PI); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = px; ctx.strokeStyle = '#0b1220'; ctx.stroke(); }
+    }
     // City zoning districts: optional colour fill, violet boundaries.
     for (const z of v.zoning ? site.context.zoning || [] : none) {
       if (v.zoningFill && z.fill.length && !z.overlay) {
@@ -265,6 +273,13 @@ export function drawMap(canvas, site, mode = 'preview') {
 
   if (site.context && v.labels) {
     const tags = [];
+    if (v.utilLabels) for (const u of site.context.utilities || none) {
+      const UT = { water: ['utilWater', '#bae6fd', 'W'], sewer: ['utilSewer', '#bbf7d0', 'SS'], storm: ['utilStorm', '#e9d5ff', 'SD'] }[u.kind];
+      if (!v[UT[0]] || u.geom !== 'line' || !u.size) continue;
+      const l = u.lines.reduce((a, b) => (b.length > a.length ? b : a), u.lines[0]); if (l.length < 8) continue;   // skip stubs
+      const m = l[l.length >> 1];
+      tags.push({ text: `${u.size % 1 ? u.size.toFixed(1) : u.size}" ${UT[2]}`, x: m[0], y: m[1], fg: UT[1], size: print ? 10 : 9 });
+    }
     for (const z of v.zoning && v.zoningLabels !== false ? site.context.zoning || [] : none) tags.push({ text: z.zone, x: z.label.x, y: z.label.y, fg: '#e9d5ff', size: print ? 12 : 10, lead: '#b794f6' });
     for (const z of v.flood && v.floodLabels !== false ? site.context.floodZones || [] : none) if ((z.sfha || z.shadedX) && z.label) tags.push({ text: z.text, x: z.label.x, y: z.label.y, fg: '#cfe0ff', size: print ? 12 : 10, lead: '#93b4ff' });
     for (const w of v.roadWidths ? site.context.widths || [] : none) {

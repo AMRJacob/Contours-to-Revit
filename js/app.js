@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.78.1';
-import { fetchElevation, sample } from './dem.js?v=0.78.1';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.78.1';
-import { Dxf } from './dxf.js?v=0.78.1';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.78.1';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.78.1';
-import { Flow } from './flow.js?v=0.78.1';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.79.0';
+import { fetchElevation, sample } from './dem.js?v=0.79.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.79.0';
+import { Dxf } from './dxf.js?v=0.79.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.79.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.79.0';
+import { Flow } from './flow.js?v=0.79.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.78.1';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.78.1';
-import { initGps } from './gps.js?v=0.78.1';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.78.1';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.78.1';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.78.1';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.78.1';
-import { loadLidar, applyLidar } from './lidar.js?v=0.78.1';
-import { findTrees } from './trees.js?v=0.78.1';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.78.1';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.78.1';
+import { createSketch } from './sketch.js?v=0.79.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.79.0';
+import { initGps } from './gps.js?v=0.79.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.79.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.79.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.79.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.79.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.79.0';
+import { findTrees } from './trees.js?v=0.79.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.79.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.79.0';
 
-const VERSION = '0.78.1';
+const VERSION = '0.79.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -534,6 +534,8 @@ async function generate() {
     : null;
   // City zoning, where a city publishes a layer (Searcy so far); null elsewhere.
   const zonFetch = ctxFetch ? fetchZoning(bbox).then(v => ({ value: v }), e => ({ error: e })) : null;
+  // Water / sewer / storm where a city or county publishes them (Pulaski County, Fayetteville, Conway so far).
+  const utilFetch = ctxFetch ? fetchUtilities(bbox).then(v => ({ value: v }), e => ({ error: e })) : null;
   const dem = await fetchElevation(bbox, 1, msg => setStatus(msg));
 
   setStatus('Building point grid…');
@@ -563,7 +565,7 @@ async function generate() {
   let contours = contourLines(cgrid, levels);
 
   let context = null;
-  let floodFailed = false, parcelsFailed = false, zoningFailed = false, bldgFailed = {}, widthsFailed = false, areasFailed = false;
+  let floodFailed = false, parcelsFailed = false, zoningFailed = false, utilFailed = false, bldgFailed = {}, widthsFailed = false, areasFailed = false;
   let roadsSource = '';
   const contextNotes = [];
   if (!inArkansas) contextNotes.push('Parcels are only available for sites in Arkansas (statewide data from the Arkansas GIS Office).');
@@ -603,10 +605,15 @@ async function generate() {
     const zRes = await zonFetch;
     if (zRes.error) contextNotes.push(zRes.error.message || String(zRes.error));
     zoningFailed = !!zRes.error;
+    const uRes = await utilFetch;
+    if (uRes.error) contextNotes.push(uRes.error.message || String(uRes.error));
+    else if (uRes.value?.failed.length) contextNotes.push(`${uRes.value.src.area} utilities: no answer for ${uRes.value.failed.join(', ').toLowerCase()} — not shown.`);
+    utilFailed = !!uRes.error;
     Object.assign(context, prepareOverlays(
-      { parcels: pRes.status === 'fulfilled' ? pRes.value : [], flood: fRes.status === 'fulfilled' ? fRes.value : null, zoning: zRes.value || null },
+      { parcels: pRes.status === 'fulfilled' ? pRes.value : [], flood: fRes.status === 'fulfilled' ? fRes.value : null, zoning: zRes.value || null, utilities: uRes.value || null },
       { fwd: p.fwd, box, zAt, nativePerM, bfeToOut }));
     context.zoningSrc = zRes.value?.src || (zRes.error ? { failed: true } : null);
+    context.utilSrc = uRes.value?.src || null;
     // Each parcel takes the district at a point inside it (its label point, else the middle of its outline).
     if (context.zoning.length) for (const pc of context.parcels) {
       let q = pc.label;
@@ -726,7 +733,7 @@ async function generate() {
   const now = new Date();
   const site = {
     zone, units: u, toOut, zPerM, spacingOut, interval, box, pts, pStats, grid: cgrid, stats: cStats, shade,
-    contours, context, contextNotes, roadsSource, lidar: lidarInfo, ctxInclude: { b: wantB, r: wantR, p: wantP, f: wantF }, floodFailed, parcelsFailed, zoningFailed, bldgFailed, widthsFailed, areasFailed, imagery, imageryCredit, imagerySrc, imageryHow, imageryNotes, imageryProbe, bldgSurface, mask, maskedPts, convergence: conv, outUnit: u, dem, base, center: c, generated: now, bbox,
+    contours, context, contextNotes, roadsSource, lidar: lidarInfo, ctxInclude: { b: wantB, r: wantR, p: wantP, f: wantF }, floodFailed, parcelsFailed, zoningFailed, utilFailed, bldgFailed, widthsFailed, areasFailed, imagery, imageryCredit, imagerySrc, imageryHow, imageryNotes, imageryProbe, bldgSurface, mask, maskedPts, convergence: conv, outUnit: u, dem, base, center: c, generated: now, bbox,
     tinted: false,
   };
   site.meta = buildMeta(site);
@@ -1110,6 +1117,7 @@ function showResults(site) {
         ? `<div>${sfha.length ? '<strong style="color:var(--warn)">Site is partly in a FEMA Special Flood Hazard Area.</strong> ' : ''}Flood zones: ${escapeHtml(zones.join(', '))}${site.context.bfes.length ? ` · ${site.context.bfes.length} BFE line${site.context.bfes.length === 1 ? '' : 's'}` : ''} (FEMA NFHL)</div>`
         : '<div>No mapped FEMA flood zones on this site (NFHL) — the area may be unmapped; check the FIRM panel.</div>';
     }
+    if (site.context.utilSrc && (site.context.utilities || []).length) html += `<div>${site.context.utilities.length} utility items (${escapeHtml(site.context.utilSrc.area)}) — schematic records, approximate locations; not a locate.</div>`;
     for (const n of site.contextNotes) html += `<div class="warn" style="margin-top:6px">${escapeHtml(n)}</div>`;
   }
   src.innerHTML = html;
@@ -1139,24 +1147,36 @@ const LAYERS = [
   { key: 'zoningParcels', label: 'Colour parcels by zoning', swatch: 'linear-gradient(135deg,#ffbf00,#ff00ff,#00ff00)', sub: 'zoning' },
   { key: 'zoningLabels', label: 'Zoning labels', swatch: '#e9d5ff', sub: 'zoning' },
   { key: 'flood', label: 'Flood zones', swatch: '#3b82f6', hover: 'floodInfo' },
+  { key: 'utilWater', label: 'Water mains & hydrants', swatch: '#38bdf8', hover: 'utilInfo' },
+  { key: 'utilSewer', label: 'Sanitary sewer', swatch: '#4ade80', hover: 'utilInfo' },
+  { key: 'utilStorm', label: 'Storm drainage', swatch: '#c084fc', hover: 'utilInfo' },
+  { key: 'utilLabels', label: 'Pipe size labels', swatch: '#e2e8f0' },
   { key: 'floodLabels', label: 'Flood zone labels', swatch: '#cfe0ff', sub: 'flood' },
   { key: 'labels', label: 'Labels', swatch: '#ffffff', note: 'preview · PNG · DXF' },
   { key: 'imageFrame', label: 'Aerial image frame', swatch: '#93c5fd', note: 'DXF only' },
   { key: 'points', label: 'Grid points', swatch: '#7bd88f', note: 'DXF only' },
 ];
 const visibility = (() => {
-  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, parcelLabels: true, parcelInfo: true, zoning: true, zoningFill: false, zoningParcels: false, zoningLabels: true, zoningInfo: true, flood: true, floodLabels: true, floodInfo: true, labels: true, points: false };
+  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, parcelLabels: true, parcelInfo: true, zoning: true, zoningFill: false, zoningParcels: false, zoningLabels: true, zoningInfo: true, flood: true, floodLabels: true, floodInfo: true, utilWater: true, utilSewer: true, utilStorm: true, utilLabels: false, utilInfo: true, labels: true, points: false };
   try { Object.assign(v, JSON.parse(localStorage.getItem('c2r-layers') || '{}')); } catch { /* ignore */ }
   return v;
 })();
 function vis() { return { ...visibility }; }
 // The Layers panel groups the layers: one switch per group, the individual layers in a dropdown under it.
+const UTIL = {                              // utility kinds: layer key, colour (APWA-style: water blue, sewer green), DXF layer
+  water: { key: 'utilWater', color: '#38bdf8', dxf: 'C-WATR', tag: 'W' },
+  sewer: { key: 'utilSewer', color: '#4ade80', dxf: 'C-SSWR', tag: 'SS' },
+  storm: { key: 'utilStorm', color: '#c084fc', dxf: 'C-STRM', tag: 'SD' },
+};
+/** Short pipe note: 8" DI. */
+const utilSize = u => (u.size ? `${u.size % 1 ? u.size.toFixed(1) : u.size}"` : '');
 const LAYER_GROUPS = [
   { key: 'ground', label: 'Ground & aerial', icon: '<path d="M2 17l5-7 4 5 3-4 6 6z"/>', keys: ['siteImage', 'contours', 'points', 'imageFrame'] },
   { key: 'bldg', label: 'Buildings', icon: '<path d="M4 20V9l6-4 6 4v11M16 20V12h4v8M8 20v-5h4v5"/>', keys: BUILDING_SOURCES.map(b => b.key), pick: true },
   { key: 'roads', label: 'Roads & paving', icon: '<path d="M7 21L10 3M17 21L14 3M12 6v2M12 11v2M12 16v2"/>', keys: ['roads', 'roadWidths', 'roadEdges', 'streetAreas', 'parking', 'sidewalks'] },
   { key: 'trees', label: 'Trees', icon: '<path d="M12 21v-6"/><circle cx="12" cy="10" r="6"/>', keys: ['trees'] },
   { key: 'property', label: 'Property & flood', icon: '<path d="M4 6l8-3 8 3v7c0 4-4 7-8 8-4-1-8-4-8-8z"/>', keys: ['parcels', 'parcelLabels', 'zoning', 'zoningFill', 'zoningParcels', 'zoningLabels', 'flood', 'floodLabels'] },
+  { key: 'util', label: 'Utilities', icon: '<path d="M3 8h6v8H3zM15 8h6v8h-6zM9 12h6"/>', keys: ['utilWater', 'utilSewer', 'utilStorm', 'utilLabels'] },
   { key: 'labels', label: 'Labels', icon: '<path d="M5 6h14M12 6v13"/>', keys: ['labels'] },
 ];
 const lpOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem('c2r-lp-open') || '[]')); } catch { return new Set(); } })();
@@ -1269,6 +1289,10 @@ function updateLayerCounts(site) {
     zoningFill: c ? String((c.zoning || []).length) : '',
     zoningLabels: c ? String((c.zoning || []).length) : '',
     zoningParcels: c ? String((c.parcels || []).filter(pc => pc.zone).length) : '',
+    utilWater: c ? String((c.utilities || []).filter(u => u.kind === 'water').length) : '',
+    utilSewer: c ? String((c.utilities || []).filter(u => u.kind === 'sewer').length) : '',
+    utilStorm: c ? String((c.utilities || []).filter(u => u.kind === 'storm').length) : '',
+    utilLabels: c ? String((c.utilities || []).filter(u => u.geom === 'line' && u.size).length) : '',
     flood: c ? (site.floodFailed ? 'failed' : c.floodZones.length ? String(c.floodZones.length) : 'none') : '',
     floodLabels: c ? String(c.floodZones.filter(z => (z.sfha || z.shadedX) && z.label).length + (c.bfes || []).length) : '',
     points: site ? `${fmt(site.pts.nx * site.pts.ny - site.pStats.missing, 0)} · DXF only` : 'DXF only',
@@ -1371,7 +1395,7 @@ function drawContoursOnMap(site) {
   const renderer = L.canvas({ padding: 0.3 });
   const ll = ([x, y]) => { const [lon, lat] = p.inv([x, y]); return [lat, lon]; };
   dgRefs = { trees: [], bldgs: [] };
-  const groups = { contours: L.layerGroup(), roads: L.layerGroup(), roadWidths: L.layerGroup(), roadEdges: L.layerGroup(), streetAreas: L.layerGroup(), parking: L.layerGroup(), sidewalks: L.layerGroup(), parcels: L.layerGroup(), zoning: L.layerGroup(), zoningFill: L.layerGroup(), zoningParcels: L.layerGroup(), zoningLabels: L.layerGroup(), flood: L.layerGroup(), trees: L.layerGroup() };
+  const groups = { contours: L.layerGroup(), roads: L.layerGroup(), roadWidths: L.layerGroup(), roadEdges: L.layerGroup(), streetAreas: L.layerGroup(), parking: L.layerGroup(), sidewalks: L.layerGroup(), parcels: L.layerGroup(), utilWater: L.layerGroup(), utilSewer: L.layerGroup(), utilStorm: L.layerGroup(), zoning: L.layerGroup(), zoningFill: L.layerGroup(), zoningParcels: L.layerGroup(), zoningLabels: L.layerGroup(), flood: L.layerGroup(), trees: L.layerGroup() };
   for (const src of BUILDING_SOURCES) groups[src.key] = L.layerGroup();
   for (const c of site.contours) {
     const major = isMajor(c.level, site.interval);
@@ -1390,6 +1414,11 @@ function drawContoursOnMap(site) {
     }
     for (const pc of site.context.parcels || []) {
       if (pc.zone) L.polygon(pc.rings.map(r => r.map(ll)), { renderer, stroke: false, fillColor: pc.zone.color, fillOpacity: 0.5, interactive: false }).addTo(groups.zoningParcels);
+    }
+    for (const u of site.context.utilities || []) {
+      const U = UTIL[u.kind], grp = groups[U.key];
+      if (u.geom === 'line') for (const l of u.lines) L.polyline(l.map(ll), { renderer, color: U.color, weight: 2.4, dashArray: u.priv ? '5 4' : null, interactive: false }).addTo(grp);
+      else L.circleMarker(ll(u.pt), { renderer, radius: 3.6, color: '#0b1220', weight: 1, fillColor: U.color, fillOpacity: 1, interactive: false }).addTo(grp);
     }
     for (const z of site.context.zoning || []) {
       if (z.fill.length && !z.overlay) L.polygon(z.fill.map(r => r.map(ll)), { renderer, stroke: false, fillColor: z.color, fillOpacity: 0.4, interactive: false }).addTo(groups.zoningFill);
@@ -1714,6 +1743,20 @@ function addContext(d, site, v, labels) {
     addBuildings(d, site.context[src.key] || [], otln, mass, P);
   }
   const h = labelHeight(site);
+  for (const [kind, U] of Object.entries(UTIL)) {
+    const us = v[U.key] ? (site.context.utilities || []).filter(u => u.kind === kind) : [];
+    if (!us.length) continue;
+    d.layer(U.dxf, kind === 'water' ? 5 : kind === 'sewer' ? 3 : 6);
+    const lab = v.labels !== false && v.utilLabels && us.some(u => u.geom === 'line' && u.size);
+    if (lab) d.layer(`${U.dxf}-TEXT`, kind === 'water' ? 5 : kind === 'sewer' ? 3 : 6);
+    for (const u of us) {
+      if (u.geom === 'point') { const [x, y] = outXY(site, u.pt[0], u.pt[1]); d.point(U.dxf, x, y, u.pt[2]); continue; }
+      for (const l of u.lines) {
+        d.polyline3d(U.dxf, l.map(([x, y, zz]) => P(x, y, zz)));          // on the ground: the records carry no depth
+        if (lab && u.size && l.length > 3) { const m = l[l.length >> 1], [x, y] = outXY(site, m[0], m[1]); d.text(`${U.dxf}-TEXT`, x, y, m[2], labelHeight(site) * 0.8, `${utilSize(u)} ${U.tag}${u.material ? ` ${u.material}` : ''}`); }
+      }
+    }
+  }
   if (v.zoning && (site.context.zoning || []).length) {
     d.layer('C-ZONE-LINE', 200);
     if (v.labels !== false && v.zoningLabels !== false) d.layer('C-ZONE-TEXT', 200);
@@ -1985,6 +2028,12 @@ function makeReadme(site, v = vis()) {
     if (v.parcels && site.ctxInclude.p) {
       L_(`Parcels:              ${site.context.parcels.length} from the Arkansas GIS Office statewide parcel layer (CAMP / county assessor data).`,
         '                      Assessor parcel lines are NOT boundary survey lines; offsets of several feet are common.');
+    }
+    if (site.context.utilSrc && (site.context.utilities || []).length) {
+      const us = site.context.utilities, n = k => us.filter(u => u.kind === k && v[UTIL[k].key]).length;
+      L_(`Utilities:            ${n('water')} water, ${n('sewer')} sanitary sewer, ${n('storm')} storm items — ${site.context.utilSrc.credit}`,
+        '                      Schematic utility records drawn on the ground surface (no depths). Approximate locations only:',
+        '                      call Arkansas 811 and get the utility\'s as-builts before design or digging.');
     }
     if (v.zoning && site.context.zoningSrc?.city) {
       const zs = site.context.zoning || [];
@@ -5120,8 +5169,9 @@ var parcelHov = { pc: null, hi: null, raf: 0 };
 // Each of the three has its own "info on hover" switch under its layer; the card shows whichever apply at the cursor.
 const hovOn = () => {
   const c = state.result?.context, v = visibility; if (!c) return null;
-  const o = { parcel: !!(c.parcels?.length && v.parcels && v.parcelInfo), zoning: !!((c.zoning || []).length && v.zoning && v.zoningInfo), flood: !!(c.floodZones?.length && v.flood && v.floodInfo) };
-  return o.parcel || o.zoning || o.flood ? o : null;
+  const o = { parcel: !!(c.parcels?.length && v.parcels && v.parcelInfo), zoning: !!((c.zoning || []).length && v.zoning && v.zoningInfo), flood: !!(c.floodZones?.length && v.flood && v.floodInfo),
+    util: !!((c.utilities || []).length && v.utilInfo && (v.utilWater || v.utilSewer || v.utilStorm)) };
+  return o.parcel || o.zoning || o.flood || o.util ? o : null;
 };
 /** The parcel containing native (x, y): the smallest one when they overlap. */
 function parcelAt(site, x, y) {
@@ -5157,6 +5207,13 @@ function hoverHtml(h) {
       + (fz.bfe !== null && fz.bfe !== undefined ? row('Base flood elev.', `${fz.bfe}${fz.bfeUnit ? ` ${String(fz.bfeUnit).toLowerCase() === 'feet' ? 'ft' : fz.bfeUnit}` : ''}${fz.datum ? ` ${fz.datum}` : ''}`) : '');
     notes.push('Flood: FEMA National Flood Hazard Layer.');
   }
+  // Utility: the pipe or structure under the cursor, shown first.
+  if (h.ut) {
+    const u = h.ut, U = UTIL[u.kind];
+    const bits = [utilSize(u), u.material, u.year ? `built ${u.year}` : '', u.priv ? 'private' : ''].filter(Boolean).join(' · ');
+    parts.push(`<div class="pt-ut"><i class="pt-sw" style="background:${U.color}"></i><strong>${escapeHtml(u.what)}</strong>${bits ? `<span>${escapeHtml(bits)}</span>` : ''}${u.id ? `<span class="pt-na">ID ${escapeHtml(u.id)}</span>` : ''}</div>`);
+    notes.push(`Utilities: ${escapeHtml(c.utilSrc?.area || '')} records, approximate — not a locate.`);
+  }
   if (pc) {
     const i = pc.info || {}, money = v => (v === null || v === undefined ? '' : `$${fmt(v, 0)}`);
     const date = i.dataDate > 1e11 ? new Date(i.dataDate).toLocaleDateString(undefined, { year: 'numeric', month: 'short' }) : '';
@@ -5167,7 +5224,7 @@ function hoverHtml(h) {
       ${row('Type', i.type)}${row('Subdivision', i.subdivision)}${row('S-T-R', i.str)}
       ${zoneRow}${floodRows}</dl>`);
     notes.unshift(`County assessor data${i.county ? ` · ${escapeHtml(i.county)} County` : ''}${date ? ` · ${date}` : ''}, via the Arkansas GIS Office.`);
-  } else parts.push(`<dl class="pt-only">${zoneRow}${floodRows}</dl>`);
+  } else if (zoneRow || floodRows) parts.push(`<dl class="pt-only">${zoneRow}${floodRows}</dl>`);
   return `${parts.join('')}<small>${notes.join(' ')}</small>`;
 }
 /** The mapped flood hazard zone containing native (x, y), or null (plain zone X counts as none). */
@@ -5200,13 +5257,32 @@ function zoneAt(c, x, y, overlay = false) {
   }
   return null;
 }
+/** The shown utility line or point nearest native (x, y) within `tol` (native units), or null. */
+function utilAt(c, x, y, tol) {
+  let best = null, bd = tol;
+  for (const u of c.utilities || []) {                          // a hydrant or manhole under the cursor beats the pipe it sits on
+    if (u.geom !== 'point' || !visibility[UTIL[u.kind].key]) continue;
+    const d = Math.hypot(u.pt[0] - x, u.pt[1] - y); if (d < bd) { bd = d; best = u; }
+  }
+  if (best) return best;
+  for (const u of c.utilities || []) {
+    if (u.geom !== 'line' || !visibility[UTIL[u.kind].key]) continue;
+    for (const l of u.lines) for (let i = 1; i < l.length; i++) {
+      const a = l[i - 1], b = l[i], dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+      const d = Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+      if (d < bd) { bd = d; best = u; }
+    }
+  }
+  return best;
+}
 function parcelTipHide() {
   if (!parcelHov.key && parcelTip.hidden) return;
   parcelHov.pc = null; parcelHov.key = null; parcelTip.hidden = true;
   if (parcelHov.hi) { map.removeLayer(parcelHov.hi); parcelHov.hi = null; }
 }
 /** Show the record for the parcel at native (x, y) beside the cursor (page px); null hides it. */
-function parcelTipAt(xy, cx, cy, onMap) {
+function parcelTipAt(xy, cx, cy, onMap, tol = 8) {
   const site = state.result, on = site && xy ? hovOn() : null;
   if (!on) { parcelTipHide(); return; }
   const c = site.context;
@@ -5216,9 +5292,10 @@ function parcelTipAt(xy, cx, cy, onMap) {
     zone: on.zoning ? zoneAt(c, xy[0], xy[1]) : null,
     over: on.zoning ? zoneAt(c, xy[0], xy[1], true) : null,
     fz: on.flood ? floodAt(c, xy[0], xy[1]) : null,
+    ut: on.util ? utilAt(c, xy[0], xy[1], tol) : null,
   };
-  if (!h.pc && !h.zone && !h.over && !h.fz) { parcelTipHide(); return; }
-  const key = [h.pc, h.zone, h.over, h.fz];
+  if (!h.pc && !h.zone && !h.over && !h.fz && !h.ut) { parcelTipHide(); return; }
+  const key = [h.pc, h.zone, h.over, h.fz, h.ut];
   if (!parcelHov.key || key.some((k, i) => k !== parcelHov.key[i])) { parcelHov.key = key; parcelTip.innerHTML = hoverHtml(h); }
   if (h.pc !== parcelHov.pc) {
     parcelHov.pc = h.pc;
@@ -5238,8 +5315,10 @@ function parcelTipAt(xy, cx, cy, onMap) {
   const mapEv = e => {
     const site = state.result, oe = e.originalEvent;
     if (!site || !hovOn() || oe?.buttons || oe?.target?.closest?.('.leaflet-control, .leaflet-top, .leaflet-bottom')) { parcelTipHide(); return; }
-    const xy = projector(site.zone).fwd([e.latlng.lng, e.latlng.lat]);
-    later(() => parcelTipAt(xy, oe.clientX, oe.clientY, true));
+    const pj = projector(site.zone), xy = pj.fwd([e.latlng.lng, e.latlng.lat]);
+    const q = map.containerPointToLatLng(e.containerPoint.add([9, 0])), xq = pj.fwd([q.lng, q.lat]);   // 9 px on the map, in native units
+    const tol = Math.hypot(xq[0] - xy[0], xq[1] - xy[1]);
+    later(() => parcelTipAt(xy, oe.clientX, oe.clientY, true, tol));
   };
   map.on('mousemove', mapEv);
   map.on('click', e => { if (e.originalEvent?.pointerType === 'touch' || matchMedia('(pointer: coarse)').matches) mapEv(e); });   // phones: tap a parcel
@@ -5512,6 +5591,8 @@ function legendGroups(site, in3d) {
   const zone = presZone(site);
   if (in3d && zone && pres.line && (pres.open || dz.mode === 'diagram')) site_.push({ label: 'Project area', color: pres.lineColor, kind: 'line' });
   if (c && v.parcels && c.parcels.length) site_.push({ label: 'Property lines (county assessor)', color: '#ff4fd8', kind: 'line' });
+  const ut = Object.entries(UTIL).filter(([k, U]) => v[U.key] && (c?.utilities || []).some(u => u.kind === k)).map(([k, U]) => ({ label: { water: 'Water main / hydrant', sewer: 'Sanitary sewer / manhole', storm: 'Storm drain' }[k], color: U.color, kind: 'line' }));
+  if (ut.length) groups.push({ title: `Utilities — ${c.utilSrc?.area || ''} (approximate)`, items: ut });
   if (c && v.flood && c.floodZones.some(z => z.sfha || z.shadedX)) site_.push({ label: 'FEMA flood zone', color: '#8ec5ff', kind: 'hatch' });
   if (v.contours && site.contours?.length) site_.push({ label: `Contours${in3d ? ' (index)' : ''}`, color: '#ffb347', kind: 'line' });
   if (c && v.roads && c.roads?.length) site_.push({ label: 'Road centerlines', color: '#ffe066', kind: 'dash' });

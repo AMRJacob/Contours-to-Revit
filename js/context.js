@@ -329,11 +329,11 @@ export async function fetchRoadsAny(bbox) {
 const AR_PARCELS = 'https://gis.arkansas.gov/arcgis/rest/services/FEATURESERVICES/Planning_Cadastre/FeatureServer/6';
 
 /** GET JSON with retries: public GIS servers fail intermittently (often without CORS headers). */
-async function getJson(url, tries = 3) {
+async function getJson(url, tries = 3, waitMs = 25000) {
   let last;
   for (let k = 0; k < tries; k++) {
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(25000) });
+      const r = await fetch(url, { signal: AbortSignal.timeout(waitMs) });
       if (r.status >= 500) throw new Error(`HTTP ${r.status}`);
       return await r.json();
     } catch (err) {
@@ -344,7 +344,7 @@ async function getJson(url, tries = 3) {
   throw last;
 }
 
-async function arcgisQueryAll(url, [w, s, e, n], outFields, pageSize = 1000) {
+async function arcgisQueryAll(url, [w, s, e, n], outFields, pageSize = 1000, { tries = 3, waitMs = 25000 } = {}) {
   const out = [];
   let offset = 0;
   for (let page = 0; page < 20; page++) {
@@ -353,7 +353,7 @@ async function arcgisQueryAll(url, [w, s, e, n], outFields, pageSize = 1000) {
       spatialRel: 'esriSpatialRelIntersects', outFields, returnGeometry: 'true', geometryPrecision: '8',
       resultOffset: String(offset), resultRecordCount: String(pageSize), f: 'json',
     });
-    const j = await getJson(`${url}/query?${params}`);
+    const j = await getJson(`${url}/query?${params}`, tries, waitMs);
     if (j.error) throw new Error(j.error.message || 'query failed');
     out.push(...(j.features || []));
     if (!j.exceededTransferLimit || !(j.features || []).length) break;
@@ -367,13 +367,18 @@ const pick = (a, re) => {
   return k ? a[k] : '';
 };
 
+const PARCEL_FIELDS = 'parcelid,ownername,adrlabel,adrcity,county,totalvalue,landvalue,impvalue,assessvalue,parceltype,subdivision,str,parcellgl,camadate,pubdate';
 const str = v => (v === null || v === undefined ? '' : String(v).trim());
 const num = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 /** Arkansas parcels. Returns [{rings, id, owner, acres, info}]. */
 export async function fetchParcels(bbox) {
   let feats;
   try {
-    feats = await arcgisQueryAll(AR_PARCELS, bbox, '*', 500);
+    // Only the fields the app uses (a smaller, quicker answer), 200 a page (the server's own limit), and a longer
+    // wait: the state server can take well over 25 s. If it rejects the field list, ask for everything as before.
+    const patient = { tries: 2, waitMs: 60000 };
+    try { feats = await arcgisQueryAll(AR_PARCELS, bbox, PARCEL_FIELDS, 200, patient); }
+    catch (err) { if (/field|parameter|invalid/i.test(err.message || '')) feats = await arcgisQueryAll(AR_PARCELS, bbox, '*', 200, patient); else throw err; }
   } catch (err) {
     throw new Error(`Arkansas parcel service (gis.arkansas.gov) unavailable: ${err.message === 'Failed to fetch' ? 'no response' : err.message}`);
   }
@@ -446,6 +451,74 @@ export async function fetchZoning(bbox) {
   };
 }
 
+// ---------- Utilities (water, sanitary sewer, storm) where a city or county publishes them as a map service ----------
+// kind: water | sewer | storm.  geom: line | point.  These are the utility's own schematic records: positions are
+// approximate and nothing here replaces a locate (Arkansas 811) or the utility's as-builts.
+const PAGIS_WW = 'https://www.pagis.org/arcgis/rest/services/MAPS/Water_Wastewater/MapServer';
+const FAY = 'https://maps.fayetteville-ar.gov/server/rest/services';
+export const UTILITY_SOURCES = [
+  {
+    key: 'pagis', area: 'Pulaski County', extent: [-92.905, 34.466, -91.985, 35.027],
+    credit: 'PAgis (Pulaski Area GIS) Water / Wastewater map: Central Arkansas Water mains and hydrants, sanitary sewer lines and manholes.',
+    layers: [
+      { url: `${PAGIS_WW}/15`, kind: 'water', geom: 'line', what: 'Water main' },
+      { url: `${PAGIS_WW}/16`, kind: 'water', geom: 'line', what: 'Raw water line' },
+      { url: `${PAGIS_WW}/10`, kind: 'water', geom: 'point', what: 'Hydrant' },
+      { url: `${PAGIS_WW}/8`, kind: 'sewer', geom: 'line', what: 'Sewer line' },
+      { url: `${PAGIS_WW}/7`, kind: 'sewer', geom: 'point', what: 'Sewer manhole' },
+    ],
+  },
+  {
+    key: 'fayetteville', area: 'Fayetteville', extent: [-94.31, 35.95, -94.02, 36.17],
+    credit: 'City of Fayetteville, AR — Water, Sewer and Stormwater utility map services.',
+    layers: [
+      { url: `${FAY}/Water_Utilities/MapServer/14`, kind: 'water', geom: 'line', what: 'Water main' },
+      { url: `${FAY}/Water_Utilities/MapServer/2`, kind: 'water', geom: 'point', what: 'Hydrant' },
+      { url: `${FAY}/Sewer_Utilities/MapServer/8`, kind: 'sewer', geom: 'line', what: 'Sewer gravity main' },
+      { url: `${FAY}/Sewer_Utilities/MapServer/7`, kind: 'sewer', geom: 'line', what: 'Sewer force main' },
+      { url: `${FAY}/Sewer_Utilities/MapServer/2`, kind: 'sewer', geom: 'point', what: 'Sewer structure' },
+      { url: `${FAY}/Stormwater_Utilities/MapServer/4`, kind: 'storm', geom: 'line', what: 'Storm pipe' },
+      { url: `${FAY}/Stormwater_Utilities/MapServer/3`, kind: 'storm', geom: 'line', what: 'Storm box culvert' },
+      { url: `${FAY}/Stormwater_Utilities/MapServer/0`, kind: 'storm', geom: 'point', what: 'Storm structure' },
+    ],
+  },
+  {
+    key: 'conway', area: 'Conway', extent: [-92.604, 34.973, -92.293, 35.177],
+    credit: 'City of Conway / Conway Corp — sewer manholes map service.',
+    layers: [{ url: 'https://data.conwayarkansas.gov/arcgis/rest/services/conwaycorp/sewermanholes/MapServer/1', kind: 'sewer', geom: 'point', what: 'Sewer manhole' }],
+  },
+];
+export const utilitySourceFor = ([w, s_, e, n]) => UTILITY_SOURCES.find(u => w < u.extent[2] && e > u.extent[0] && s_ < u.extent[3] && n > u.extent[1]) || null;
+/** Utilities touching the box, or null where no source covers it. → { src, items: [{ kind, geom, what, paths | pt, size, material, year, depth }], failed: [what] } */
+export async function fetchUtilities(bbox) {
+  const src = utilitySourceFor(bbox);
+  if (!src) return null;
+  const res = await Promise.allSettled(src.layers.map(l => arcgisQueryAll(l.url, bbox, '*', 1000, { tries: 2, waitMs: 40000 })));
+  const items = [], failed = [];
+  res.forEach((r, i) => {
+    const L = src.layers[i];
+    if (r.status === 'rejected') { failed.push(L.what); return; }
+    for (const f of r.value) {
+      const a = f.attributes || {}, g = f.geometry; if (!g) continue;
+      const size = num(pick(a, /^(diameter|pipdia|pipe_?dia\w*|diam\w*|pipe_?size|main_?size|size|width)$/i));
+      const yr = pick(a, /^(main_year|install_?year|year_?installed|yearbuilt)$/i), inst = num(pick(a, /^(instdate|install_?date|installdate|date_?installed)$/i));
+      const it = {
+        kind: L.kind, geom: L.geom, what: L.what,
+        size: size > 0 && size < 400 ? size : null,
+        material: str(pick(a, /^(material|pipetype|pipe_?mat\w*|pipe_?type|mainmaterial)$/i)),
+        year: /^\d{4}$/.test(str(yr)) ? Number(yr) : inst > 1e11 ? new Date(inst).getUTCFullYear() : null,
+        depth: num(pick(a, /^(upsdpth|depth|rim_?to_?invert)$/i)),
+        id: str(pick(a, /^(facilityid|facility_id|mh_?id|manhole_?id|hydrant_?id|ups_mh|assetid|asset_id)$/i)),
+        priv: /^y/i.test(str(pick(a, /^private$/i))),
+      };
+      if (L.geom === 'line' && g.paths?.length) items.push({ ...it, paths: g.paths });
+      else if (L.geom === 'point' && Number.isFinite(g.x)) items.push({ ...it, pt: [g.x, g.y] });
+    }
+  });
+  if (failed.length === src.layers.length) throw new Error(`${src.area} utility map service unavailable`);
+  return { src, items, failed };
+}
+
 // ---------- FEMA National Flood Hazard Layer ----------
 const NFHL = 'https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer';
 
@@ -454,8 +527,8 @@ export async function fetchFlood(bbox) {
   let zones, bfes;
   try {
     [zones, bfes] = await Promise.all([
-      arcgisQueryAll(`${NFHL}/28`, bbox, 'FLD_ZONE,ZONE_SUBTY,SFHA_TF,STATIC_BFE,LEN_UNIT,V_DATUM,DFIRM_ID', 1000),
-      arcgisQueryAll(`${NFHL}/16`, bbox, 'ELEV,LEN_UNIT,V_DATUM,DFIRM_ID', 1000),
+      arcgisQueryAll(`${NFHL}/28`, bbox, 'FLD_ZONE,ZONE_SUBTY,SFHA_TF,STATIC_BFE,LEN_UNIT,V_DATUM,DFIRM_ID', 1000, { tries: 2, waitMs: 60000 }),
+      arcgisQueryAll(`${NFHL}/16`, bbox, 'ELEV,LEN_UNIT,V_DATUM,DFIRM_ID', 1000, { tries: 2, waitMs: 60000 }),
     ]);
   } catch (err) {
     throw new Error(`FEMA flood map service unavailable: ${err.message === 'Failed to fetch' ? 'no response' : err.message}`);
@@ -557,7 +630,7 @@ export function labelPoint(rings, box) {
  * Project parcels and flood data into the zone; boundary lines are clipped to the site and draped.
  * Returns { parcels: [{lines, label, rings}], floodZones: [{lines, rings, label, zone, sfha, floodway}], bfes: [{lines, elev}] }.
  */
-export function prepareOverlays({ parcels = [], flood = null, zoning = null }, { fwd, box, zAt, nativePerM, bfeToOut }) {
+export function prepareOverlays({ parcels = [], flood = null, zoning = null, utilities = null }, { fwd, box, zAt, nativePerM, bfeToOut }) {
   const step = 1.5 * nativePerM;
   const drape = pts => pts.map(([x, y]) => [x, y, zAt(x, y)]).filter(q => Number.isFinite(q[2]));
   const outline = rings => rings.flatMap(r => clipPolyline(densify([...r, r[0]], step), box).map(drape)).filter(l => l.length > 1);
@@ -605,7 +678,21 @@ export function prepareOverlays({ parcels = [], flood = null, zoning = null }, {
     const fill = rings.map(r => clipRing(r, box)).filter(r => r.length > 2);
     outZon.push({ rings, fill, lines: outline(rings), zone: z.zone, overlay: !!z.overlay, name: z.name || '', ord: z.ord, old: z.old, color: zoneColor(zoning.src, z.zone), label: { ...lp, z: zAt(lp.x, lp.y) } });
   }
-  return { parcels: outP, floodZones: outZ, bfes: outBfe, zoning: outZon };
+  // Utilities: lines clipped to the site and draped on the ground (the records carry no usable depth), points inside it.
+  const outU = [];
+  for (const u of utilities?.items || []) {
+    const info = { kind: u.kind, geom: u.geom, what: u.what, size: u.size, material: u.material, year: u.year, depth: u.depth, id: u.id, priv: u.priv };
+    if (u.geom === 'line') {
+      const lines = u.paths.flatMap(pth => clipPolyline(densify(pth.map(c => fwd(c)), step), box).map(drape)).filter(l => l.length > 1);
+      if (lines.length) outU.push({ ...info, lines });
+    } else {
+      const [x, y] = fwd(u.pt);
+      if (x < box.xmin || x > box.xmax || y < box.ymin || y > box.ymax) continue;
+      const z = zAt(x, y);
+      if (Number.isFinite(z)) outU.push({ ...info, pt: [x, y, z] });
+    }
+  }
+  return { parcels: outP, floodZones: outZ, bfes: outBfe, zoning: outZon, utilities: outU };
 }
 
 /**
