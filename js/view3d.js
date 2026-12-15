@@ -141,13 +141,47 @@ export class SiteView3D {
       }
       geo.setIndex(idx);
       this._holes = holes;
+      this._idx = idx;
     }
+    this._sides(holes ? this._idx : null, pos);
     geo.attributes.position.needsUpdate = true;
     geo.attributes.color.needsUpdate = true;
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
     this._contours(opts.major, opts.majorLv);
     if (fresh || opts.resetView) this.resetView();
+  }
+
+  /**
+   * Where the ground is cut to a drawn boundary, the cut reads as a block of earth: plain soil-brown faces from the
+   * edge of the ground down to a level base (no aerial on them). idx: the ground's triangles, or null for none
+   * (a rectangular site keeps its open edge).
+   */
+  _sides(idx, pos) {
+    if (this.sides) { this.scene.remove(this.sides); this.sides.geometry.dispose(); this.sides.material.dispose(); this.sides = null; }
+    if (!idx?.length) return;
+    // Edges used by one triangle only are the rim (kept in the triangle's own direction, so faces point outward).
+    const rim = new Map();
+    for (let t = 0; t < idx.length; t += 3) for (let e = 0; e < 3; e++) {
+      const a = idx[t + e], b = idx[t + (e + 1) % 3], key = a < b ? a * 4294967296 + b : b * 4294967296 + a;
+      if (rim.has(key)) rim.set(key, null); else rim.set(key, [a, b]);
+    }
+    let lo = Infinity, hi = -Infinity, w = 0;
+    const used = new Set(idx);
+    for (const q of used) { const y = pos[q * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; w = Math.max(w, Math.abs(pos[q * 3]), Math.abs(pos[q * 3 + 2])); }
+    const base = lo - Math.max((hi - lo) * 0.12, w * 0.05);     // a little below the lowest ground
+    const v = [];
+    for (const e of rim.values()) {
+      if (!e) continue;
+      const [a, b] = e, ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2], bx = pos[b * 3], by = pos[b * 3 + 1], bz = pos[b * 3 + 2];
+      v.push(ax, ay, az, ax, base, az, bx, by, bz, bx, by, bz, ax, base, az, bx, base, bz);
+    }
+    if (!v.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
+    geo.computeVertexNormals();
+    this.sides = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x8a6a48, side: THREE.DoubleSide }));
+    this.scene.add(this.sides);
   }
 
   /**
@@ -417,7 +451,7 @@ export class SiteView3D {
         M.compose(P.set(X + ox, Y0 + trunkH + crownH / 2, Z + oz), q, S.set(r * e, crownH / 2, r / e)); M.toArray(cm, i * 16);
         const painted = dg && opt.paint?.(t);
         if (painted) c.set(painted);
-        else if (dg) c.setHSL(hsl.h, hsl.s, Math.max(0, Math.min(1, hsl.l + (u - 0.5) * 0.06)));
+        else if (dg && !opt.natural?.(t)) c.setHSL(hsl.h, hsl.s, Math.max(0, Math.min(1, hsl.l + (u - 0.5) * 0.06)));
         else if (form === 'cedar') c.setHSL(0.33 + 0.04 * u, 0.32, 0.17 + 0.05 * u);
         else if (form === 'pine') c.setHSL(0.27 + 0.05 * u, 0.36, 0.22 + 0.06 * u);
         else c.setHSL(0.24 + 0.08 * u, 0.40 + 0.12 * u, 0.24 + 0.10 * ((u * 7) % 1));
