@@ -1077,11 +1077,11 @@ export class SiteView3D {
     const t = hit.object.userData.list?.[hit.instanceId];
     return t ? { kind: 'tree', tree: t } : null;
   }
-  /** Mouse buttons: wheel-drag pans and Shift+wheel-drag orbits (Revit-style) everywhere. Otherwise left-drag
-   *  orbits and right-drag pans — except while a sketch drawing tool is on, when left is the pen and right orbits. */
+  /** Mouse buttons: a drag pans and Shift+drag orbits (Revit-style), with the left button or the wheel; a right-drag
+   *  orbits without Shift. While a sketch drawing tool is on, left is the pen (wheel-drag and right-drag still move). */
   sketchNav(on) {
     this.controls.mouseButtons = on ? { LEFT: -1, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }
-      : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+      : { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
   }
 
   /** Navigation speed multiplier (1 = default). */
