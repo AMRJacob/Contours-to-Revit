@@ -412,6 +412,20 @@ export const ZONING_SOURCES = [
     credit: 'City of Searcy Engineering Dept, Zoning Map 2024 rev 19 (revised per Ord. 2024-35, 3/27/25), traced from the city\'s PDF. The signed map at City Hall governs.',
     colors: { 'R-AH': '#3f3f46' },
   },
+  {
+    // The city's own layer on ArcGIS Online ("Zoning Codes as of 2024 Zoning update"), read live. It is drawn parcel by
+    // parcel (about 20,700 shapes city-wide), so neighbours in the same district are merged (`merge`) into district areas.
+    key: 'hotsprings', city: 'Hot Springs', extent: [-93.131, 34.425, -92.984, 34.561], asOf: 'city GIS layer, read live',
+    url: 'https://services1.arcgis.com/lCwVhIwyitVebu0v/arcgis/rest/services/Zoning_/FeatureServer/100',
+    field: 'Zoning_Code', nameField: 'Zoning_Description', outFields: 'Zoning_Code,Zoning_Description', pageSize: 2000, merge: true,
+    overlays: [{ url: 'https://services1.arcgis.com/lCwVhIwyitVebu0v/arcgis/rest/services/Planned_Development_District/FeatureServer/97', zone: 'PD', name: 'Planned Development' }],
+    credit: 'City of Hot Springs GIS zoning layer (2024 zoning code update) and Planned Developments layer, read from the city\'s ArcGIS Online account when the site was surveyed. The official zoning map on file with the City Clerk governs.',
+    colors: {
+      AFC: '#8acc66', 'C-G': '#e60000', 'C-MU': '#ffbee8', 'C-N': '#cd6666', 'C-R': '#ff8080', 'C-TR': '#ff5500', CBD: '#a60000',
+      'I-H': '#004da8', 'I-L': '#bed2ff', 'I-MU': '#73b2ff', INST: '#267300', 'R-R': '#cca866', 'R-S': '#f5ca7a',
+      'RN-1': '#a6a600', 'RN-2': '#e6e600', 'RN-3': '#ffff00', 'RN-4': '#ffff75', 'RN-5': '#ffffbf', 'RN-6': '#d6d69f', PD: '#c500ff',
+    },
+  },
 ];
 const ZONE_FALLBACK = ['#8dd3c7', '#fb8072', '#80b1d3', '#fdb462', '#b3de69', '#fccde5', '#bc80bd', '#ffed6f', '#bebada', '#ccebc5'];
 /** Colour of a district: the source's own, else a steady pick from a spare palette. */
@@ -439,16 +453,52 @@ export async function fetchZoning(bbox) {
     };
   }
   let feats;
-  try { feats = await arcgisQueryAll(src.url, bbox, '*', 1000); } catch (err) {
+  try { feats = await arcgisQueryAll(src.url, bbox, src.outFields || '*', src.pageSize || 1000, { tries: 2, waitMs: 40000 }); } catch (err) {
     throw new Error(`${src.city} zoning layer unavailable: ${err.message === 'Failed to fetch' ? 'no response' : err.message}`);
   }
-  return {
-    src,
-    zones: feats.filter(f => f.geometry?.rings?.length).map(f => {
-      const a = f.attributes;
-      return { rings: f.geometry.rings, zone: str(a[src.field] ?? pick(a, /^zon/i)) || '?', ord: str(pick(a, /^ord_text$/i)), old: str(pick(a, /^old_zone$/i)) };
-    }),
-  };
+  src.names = { ...src.names };
+  let zones = feats.filter(f => f.geometry?.rings?.length).map(f => {
+    const a = f.attributes, zone = str(a[src.field] ?? pick(a, /^zon/i)) || '?';
+    const name = src.nameField ? str(a[src.nameField]) : '';
+    if (name) src.names[zone] = name;
+    return { rings: f.geometry.rings, zone, name, ord: str(pick(a, /^ord_text$/i)), old: str(pick(a, /^old_zone$/i)) };
+  });
+  if (src.merge) zones = await mergeZones(zones, bbox);
+  // Overlay districts kept as their own layers by the city (drawn as a dashed outline over the base district).
+  for (const o of src.overlays || []) {
+    try {
+      const of_ = await arcgisQueryAll(o.url, bbox, '*', 1000, { tries: 2, waitMs: 40000 });
+      src.names[o.zone] = o.name;
+      for (const f of of_) if (f.geometry?.rings?.length) zones.push({ rings: f.geometry.rings, zone: o.zone, overlay: true, name: o.name, ord: str(pick(f.attributes, /^ordinance$/i)), old: '' });
+    } catch { /* the base districts still show */ }
+  }
+  return { src, zones };
+}
+/**
+ * A layer drawn parcel by parcel → one area per district: shapes with the same code that touch (or sit within about a
+ * foot of each other) become one outline. Rings are lon/lat; the merge is done in local metres. If the geometry
+ * kernel can't load, the parcel shapes are returned as they are.
+ */
+async function mergeZones(zones, [w, s_, e, n]) {
+  if (zones.length < 2) return zones;
+  const lon0 = (w + e) / 2, lat0 = (s_ + n) / 2, kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110574;
+  const to = ([x, y]) => [(x - lon0) * kx, (y - lat0) * ky], back = ([x, y]) => [x / kx + lon0, y / ky + lat0];
+  // Esri rings: each clockwise ring starts a new polygon, counter-clockwise rings are its holes.
+  const cw = R => { let t = 0; for (let i = 0, k = R.length - 1; i < R.length; k = i++) t += (R[i][0] - R[k][0]) * (R[i][1] + R[k][1]); return t > 0; };
+  const by = new Map();
+  for (const z of zones) {
+    const list = by.get(z.zone) || by.set(z.zone, { z, polys: [] }).get(z.zone);
+    let cur = null;
+    for (const R of z.rings) { if (cw(R) || !cur) { cur = [R.map(to)]; list.polys.push(cur); } else cur.push(R.map(to)); }
+  }
+  try {
+    const { unionPolygons } = await import('./bool.js' + new URL(import.meta.url).search);
+    const out = [];
+    for (const { z, polys } of by.values()) {
+      for (const piece of await unionPolygons(polys, 0.3)) out.push({ rings: piece.map(R => R.map(back)), zone: z.zone, name: z.name, ord: '', old: '' });
+    }
+    return out;
+  } catch (err) { console.warn('zoning districts not merged:', err); return zones; }
 }
 
 // ---------- Utilities (water, sanitary sewer, storm) where a city or county publishes them as a map service ----------

@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.79.0';
-import { fetchElevation, sample } from './dem.js?v=0.79.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.79.0';
-import { Dxf } from './dxf.js?v=0.79.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.79.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.79.0';
-import { Flow } from './flow.js?v=0.79.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.80.0';
+import { fetchElevation, sample } from './dem.js?v=0.80.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.80.0';
+import { Dxf } from './dxf.js?v=0.80.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.80.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.80.0';
+import { Flow } from './flow.js?v=0.80.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.79.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.79.0';
-import { initGps } from './gps.js?v=0.79.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.79.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.79.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.79.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.79.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.79.0';
-import { findTrees } from './trees.js?v=0.79.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.79.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.79.0';
+import { createSketch } from './sketch.js?v=0.80.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.80.0';
+import { initGps } from './gps.js?v=0.80.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.80.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.80.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.80.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.80.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.80.0';
+import { findTrees } from './trees.js?v=0.80.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.80.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.80.0';
 
-const VERSION = '0.79.0';
+const VERSION = '0.80.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -532,7 +532,7 @@ async function generate() {
       fetchOsmAreas(bbox),
     ])
     : null;
-  // City zoning, where a city publishes a layer (Searcy so far); null elsewhere.
+  // City zoning, where a city's map is hosted with the app or published as a layer (Searcy, Hot Springs so far); null elsewhere.
   const zonFetch = ctxFetch ? fetchZoning(bbox).then(v => ({ value: v }), e => ({ error: e })) : null;
   // Water / sewer / storm where a city or county publishes them (Pulaski County, Fayetteville, Conway so far).
   const utilFetch = ctxFetch ? fetchUtilities(bbox).then(v => ({ value: v }), e => ({ error: e })) : null;
@@ -2729,10 +2729,11 @@ $('dg-fade').addEventListener('input', e => {
 });
 $('dg-labels').addEventListener('change', e => { sketch.setShowLabels(e.target.checked); });
 $('dg-export').addEventListener('click', dgExport);
-/** Save the current diagram view (map plan or 3D) as a PNG. */
+/** Quick save of the plan map as shown, as a PNG. In 3D the Image tool does it (size, file type, background…). */
 async function dgExport() {
   const site = state.result; if (!site) return;
   const view = curView();
+  if (view === '3d') { presOpen(true); return; }
   let W, H, out;
   if (view === '3d' && v3) {
     const gl = v3.snapshot(); W = gl.width; H = gl.height;
@@ -4645,7 +4646,7 @@ async function projOpen(id) {
     if (pick.active) stopPick();
     if (dz.mode === 'design' || dz.mode === 'sketch' || dz.mode === 'diagram') setMode('existing');
     sketchPending = snap.sketch || null;
-    pres.trace = null; pres.edit = null; pres.zone = snap.present?.zone || null; presZoneStore(); presUi();
+    pres.trace = null; pres.edit = null; pres.pick = null; pres.zone = snap.present?.zone || null; presZoneStore(); presUi();
     // Design: stored under its key, and kept as "pending" so it can be fitted to a slightly different grid.
     PROJ.pending = snap.designKey && snap.design ? { key: snap.designKey, design: snap.design } : null;
     if (PROJ.pending) await idb.set(snap.designKey, snap.design);
@@ -4848,7 +4849,7 @@ $('proj-new').addEventListener('click', async () => {
   projDetach();
   if (dz.mode === 'design' || dz.mode === 'sketch' || dz.mode === 'diagram') setMode('existing');
   clearAll();
-  pres.trace = null; pres.edit = null; pres.zone = null; presZoneStore(); presUi();
+  pres.trace = null; pres.edit = null; pres.pick = null; pres.zone = null; presZoneStore(); presUi();
   PROJ.dirty = false; projRender();
   setStatus('Started a new blank project. Draw a site boundary to begin.');
 });
@@ -5325,7 +5326,7 @@ function parcelTipAt(xy, cx, cy, onMap, tol = 8) {
   map.on('mouseout movestart zoomstart', parcelTipHide);
   const stage = $('v3-stage');
   stage.addEventListener('pointermove', e => {
-    if (!v3 || !hovOn() || e.buttons || pres.trace || pres.edit || e.target.tagName !== 'CANVAS') { parcelTipHide(); return; }
+    if (!v3 || !hovOn() || e.buttons || pres.trace || pres.edit || pres.pick || e.target.tagName !== 'CANVAS') { parcelTipHide(); return; }
     const r = stage.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, cx = e.clientX, cy = e.clientY;
     later(() => { const p = v3.pickGround(sx, sy); parcelTipAt(p, cx, cy, false); });
   });
@@ -5334,8 +5335,8 @@ function parcelTipAt(xy, cx, cy, onMap, tol = 8) {
 }
 
 // ---------- Presentation image: the 3D view saved as a picture, with a background choice, a ground fade and a
-// traced project zone that keeps its own fade level ----------
-var pres = { open: false, bg: 'transparent', color: '#ffffff', size: '1', fmt: 'png', fade: 0, zoneFade: 0, line: true, lineColor: '#e8913f', legend: false, zone: null, trace: null, edit: null };
+// highlighted zone (traced, or made from picked parcels) that keeps its own fade level ----------
+var pres = { open: false, bg: 'transparent', color: '#ffffff', size: '1', fmt: 'png', fade: 0, zoneFade: 0, line: true, lineColor: '#e8913f', legend: false, zone: null, trace: null, edit: null, pick: null };
 try { const o = JSON.parse(localStorage.getItem('c2r-present') || 'null'); if (o) for (const k of ['bg', 'color', 'size', 'fmt', 'fade', 'zoneFade', 'line', 'lineColor', 'legend']) if (typeof o[k] === typeof pres[k]) pres[k] = o[k]; } catch { /* ignore */ }
 try { const z = JSON.parse(localStorage.getItem('c2r-preszone') || 'null'); if (z?.pts?.length >= 3) pres.zone = z; } catch { /* ignore */ }   // the last border, for work not saved as a project
 /** The border changed (traced, edited, removed, or a project brought its own): keep it for this browser too. */
@@ -5346,13 +5347,16 @@ const presBg = () => (pres.bg === 'transparent' ? 'transparent' : pres.bg === 'w
 const presZone = site => {
   const z = pres.zone, b = site.box;
   if (!z || !(z.pts?.length >= 3) || String(z.epsg) !== String(site.zone.code)) return null;
-  return z.pts.some(([x, y]) => x >= b.xmin && x <= b.xmax && y >= b.ymin && y <= b.ymax) ? z.pts : null;   // a border from another site is left alone
+  const all = z.rings?.length ? z.rings : [z.pts];
+  return all.some(R => R.some(([x, y]) => x >= b.xmin && x <= b.xmax && y >= b.ymin && y <= b.ymax)) ? z.pts : null;   // a border from another site is left alone
 };
+/** Every outline of the highlighted zone: one traced border, or the outlines (and holes) of the picked parcels. */
+const presRings = site => (presZone(site) ? (pres.zone.rings?.length ? pres.zone.rings : [pres.zone.pts]) : null);
 /** How the 3D ground is shown: the fades and zone apply while the image card is open, and in Diagram. In Diagram
  *  the main fade is the Diagram one (same slider). */
 function presLook(site) {
   const dgm = dz.mode === 'diagram', on = pres.open || dgm;
-  const zone = on ? presZone(site) : null;
+  const zone = on ? presRings(site) : null;
   return { fade: dgm ? dg.fade : pres.open ? pres.fade : 0, zone, zoneFade: zone ? pres.zoneFade : 0, line: zone && pres.line ? pres.lineColor : null };
 }
 function presSizePx() {
@@ -5370,21 +5374,28 @@ function presUi() {
   const fade = dz.mode === 'diagram' ? dg.fade : pres.fade;
   $('pres-fade').value = String(Math.round(fade * 100)); $('pres-fade-v').textContent = `${Math.round(fade * 100)}%`;
   $('pres-zfade').value = String(Math.round(pres.zoneFade * 100)); $('pres-zfade-v').textContent = `${Math.round(pres.zoneFade * 100)}%`;
-  $('pres-legend').checked = pres.legend; $('dg-legend').checked = pres.legend;
+  $('pres-legend').checked = pres.legend;
   $('pres-line').checked = pres.line; $('pres-linec').value = pres.lineColor; $('pres-linec').hidden = !pres.line;
-  const site = state.result, has = !!(site && presZone(site)), tr = !!pres.trace, ed = !!pres.edit;
-  $('pres-zone-opts').hidden = !has || tr; $('pres-clear').hidden = !has || tr || ed;
-  $('pres-trace').hidden = ed;
-  $('pres-trace').textContent = tr ? 'Cancel' : has ? 'Redraw' : 'Trace on the ground';
+  const site = state.result, has = !!(site && presZone(site)), tr = !!pres.trace, ed = !!pres.edit, pk = !!pres.pick;
+  const multi = has && pres.zone.rings?.length > 1, nPar = site?.context?.parcels?.length || 0;
+  $('pres-zone-opts').hidden = !has || tr; $('pres-clear').hidden = !has || tr || ed || pk;
+  $('pres-trace').hidden = ed || pk;
+  $('pres-trace').textContent = tr ? 'Cancel' : has ? 'Redraw' : 'Create a highlighted zone';
+  $('pres-trace').title = tr ? '' : 'Trace the zone on the ground, point by point';
   $('pres-trace').setAttribute('aria-pressed', String(tr));
-  $('pres-edit').hidden = !has || tr;
+  $('pres-pick').hidden = tr || ed || !nPar;
+  $('pres-pick').textContent = pk ? 'Done' : 'From parcels';
+  $('pres-pick').setAttribute('aria-pressed', String(pk));
+  $('pres-edit').hidden = !has || tr || pk || multi;
   $('pres-edit').textContent = ed ? 'Done' : 'Edit border';
   $('pres-edit').setAttribute('aria-pressed', String(ed));
   $('pres-delpt').hidden = !ed;
   $('pres-delpt').disabled = !ed || pres.edit.sel == null || pres.zone.pts.length <= 3;
   $('pres-hint').textContent = tr ? (pres.trace.pts.length < 3 ? 'Click points around the project on the ground. Right-drag orbits, wheel-drag pans.' : 'Double-click, press Enter or click the first point to finish. Backspace removes the last point.')
     : ed ? 'Drag a point to move it. Right-click to add a point there (or drag a small dot on an edge). Click a point, then Delete (or double-click it) to remove it. Right-drag orbits.'
-    : has ? '' : 'Trace a border on the ground; inside it the ground keeps its own fade level.';
+    : pk ? `Click parcels to add or remove them${pres.pick.sel.size ? ` — ${pres.pick.sel.size} picked` : ''}; the zone follows their lot lines. Enter or Done to finish.${vis().parcels ? '' : ' Turn on Parcels in the Layers panel to see the lot lines.'}`
+    : has ? (multi ? 'Made from parcels in more than one piece: use From parcels to change it.' : '')
+    : `Trace a zone on the ground${nPar ? ', or pick parcels and the zone follows their lot lines' : ''}. Inside it the ground keeps its own fade level.`;
   const px = presSizePx(), jpgClear = pres.fmt === 'jpg' && pres.bg === 'transparent';
   $('pres-px').textContent = (px ? `${px[0].toLocaleString()} × ${px[1].toLocaleString()} px` : '') + (jpgClear ? ' · JPG has no transparency: white is used' : '');
 }
@@ -5392,6 +5403,7 @@ function presOpen(on) {
   if (on && !state.result) return;
   if (!on && pres.trace) presTraceEnd(false);
   if (!on && pres.edit) presEditEnd();
+  if (!on && pres.pick) presPickEnd();
   pres.open = on;
   presUi();
   if (on && curView() !== '3d') { document.querySelector('.tab[data-view="3d"]').click(); return; }   // v3Open builds with the look
@@ -5403,6 +5415,7 @@ function presChanged(rebuild = true) { presStore(); presUi(); if (rebuild) v3Dir
 function presTraceStart() {
   if (!v3 || !state.result) return;
   if (pres.edit) presEditEnd();
+  if (pres.pick) presPickEnd();
   pres.trace = { pts: [], down: null, hover: null, nav: v3.controls.mouseButtons.LEFT === -1 };
   v3.sketchNav(true);
   $('v3-stage').classList.add('pres-tracing');
@@ -5424,6 +5437,76 @@ function presTraceEnd(keep) {
   }
   presUi(); v3Dirty();
 }
+// Picking parcels: each click on the 3D ground adds or removes the parcel there, and the zone becomes the outline of
+// the picked parcels (neighbours merged along their shared lot lines; parcels apart from each other stay separate pieces).
+const pcKey = pc => `${pc.id || ''}|${pc.rings[0]?.[0]?.map(v => Math.round(v)).join(',')}`;
+function presPickStart() {
+  const site = state.result; if (!v3 || !site?.context?.parcels?.length) return;
+  if (pres.trace) presTraceEnd(false);
+  if (pres.edit) presEditEnd();
+  const had = new Set(presZone(site) ? pres.zone.pids || [] : []);
+  pres.pick = { sel: new Set(site.context.parcels.filter(pc => had.has(pcKey(pc)))), down: null, run: 0, first: !presZone(site), nav: v3.controls.mouseButtons.LEFT === -1 };
+  v3.sketchNav(true);
+  $('v3-stage').classList.add('pres-tracing');
+  parcelTipHide();
+  presUi();
+}
+function presPickEnd() {
+  const pk = pres.pick; if (!pk) return;
+  pres.pick = null;
+  v3?.sketchNav(pk.nav);
+  $('v3-stage').classList.remove('pres-tracing');
+  presUi();
+}
+/** The picked set changed: merge the parcels' outlines and make that the zone. */
+async function presPickApply() {
+  const pk = pres.pick, site = state.result; if (!pk || !site) return;
+  const run = ++pk.run, list = [...pk.sel];
+  let pieces = [];
+  if (list.length) {
+    try {
+      const { unionPolygons } = await import('./bool.js' + new URL(import.meta.url).search);
+      pieces = await unionPolygons(list.map(pc => pc.rings), 0.15 * zoneUnitsPerMeter(site.zone));
+    } catch (err) {                                              // no geometry kernel: each parcel keeps its own outline
+      console.warn('parcel outlines not merged:', err);
+      pieces = list.map(pc => pc.rings);
+    }
+  }
+  if (pres.pick !== pk || run !== pk.run) return;               // a later click, or the mode ended, while merging
+  const r2 = R => R.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]);
+  const rings = pieces.flat().map(r2).filter(R => R.length > 2);
+  if (rings.length) {
+    const area = R => { let t = 0; for (let i = 0, k = R.length - 1; i < R.length; k = i++) t += (R[k][0] + R[i][0]) * (R[k][1] - R[i][1]); return Math.abs(t); };
+    const pts = rings.reduce((a, R) => (area(R) > area(a) ? R : a));
+    pres.zone = { epsg: site.zone.code, pts, rings, pids: list.map(pcKey) };
+    if (pk.first && dz.mode !== 'diagram' && pres.fade <= pres.zoneFade) { pres.fade = 0.6; pres.zoneFade = 0; presStore(); }
+    pk.first = false;
+  } else pres.zone = null;
+  presZoneStore(); projTouch(); presUi(); v3Dirty();
+}
+function presPickClick(e) {
+  const pk = pres.pick, site = state.result, { p } = presTracePick(e); if (!pk || !site || !p) return;
+  const pc = parcelAt(site, p[0], p[1]);
+  if (!pc) { setStatus('No parcel there — click inside a lot.'); return; }
+  if (pk.sel.has(pc)) pk.sel.delete(pc); else pk.sel.add(pc);
+  presUi();
+  presPickApply();
+}
+{
+  const stage = $('v3-stage'), onCanvas = e => e.target.tagName === 'CANVAS';
+  stage.addEventListener('pointerdown', e => { if (pres.pick && e.button === 0 && onCanvas(e)) { e.stopPropagation(); pres.pick.down = [e.clientX, e.clientY]; } }, true);
+  stage.addEventListener('pointerup', e => {
+    const pk = pres.pick; if (!pk || e.button !== 0 || !pk.down) return;
+    e.stopPropagation();
+    const moved = Math.hypot(e.clientX - pk.down[0], e.clientY - pk.down[1]); pk.down = null;
+    if (moved <= 6 && onCanvas(e)) presPickClick(e);
+  }, true);
+  for (const ev of ['click', 'mousedown', 'mouseup', 'dblclick']) stage.addEventListener(ev, e => { if (pres.pick && e.button === 0 && onCanvas(e)) e.stopPropagation(); }, true);
+  window.addEventListener('keydown', e => {
+    if (!pres.pick || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || (e.key !== 'Escape' && e.key !== 'Enter')) return;
+    presPickEnd(); e.stopPropagation(); e.preventDefault();
+  }, true);
+}
 function presTraceDraw() {
   const tr = pres.trace; if (!tr || !v3) return;
   const pts = tr.hover ? [...tr.pts, tr.hover] : tr.pts;
@@ -5440,6 +5523,8 @@ const presEditMids = P => P.map((a, i) => { const b = P[(i + 1) % P.length], x =
 function presEditStart() {
   const site = state.result; if (!v3 || !site || !presZone(site)) return;
   if (pres.trace) presTraceEnd(false);
+  if (pres.pick) presPickEnd();
+  if (pres.zone.rings) { delete pres.zone.rings; delete pres.zone.pids; }   // from here on it is a hand-edited border
   pres.edit = { sel: null, drag: null, changed: false, nav: v3.controls.mouseButtons.LEFT === -1 };
   v3.sketchNav(true);
   presEditDraw(); presUi();
@@ -5589,7 +5674,7 @@ function legendGroups(site, in3d) {
   if (sk.length) groups.push({ title: 'Proposed', items: sk });
   const site_ = [];
   const zone = presZone(site);
-  if (in3d && zone && pres.line && (pres.open || dz.mode === 'diagram')) site_.push({ label: 'Project area', color: pres.lineColor, kind: 'line' });
+  if (in3d && zone && pres.line && (pres.open || dz.mode === 'diagram')) site_.push({ label: 'Highlighted zone', color: pres.lineColor, kind: 'line' });
   if (c && v.parcels && c.parcels.length) site_.push({ label: 'Property lines (county assessor)', color: '#ff4fd8', kind: 'line' });
   const ut = Object.entries(UTIL).filter(([k, U]) => v[U.key] && (c?.utilities || []).some(u => u.kind === k)).map(([k, U]) => ({ label: { water: 'Water main / hydrant', sewer: 'Sanitary sewer / manhole', storm: 'Storm drain' }[k], color: U.color, kind: 'line' }));
   if (ut.length) groups.push({ title: `Utilities — ${c.utilSrc?.area || ''} (approximate)`, items: ut });
@@ -5657,6 +5742,7 @@ async function presSave() {
   const site = state.result; if (!v3 || !site || curView() !== '3d') return;
   if (pres.trace) presTraceEnd(false);
   if (pres.edit) presEditEnd();
+  if (pres.pick) presPickEnd();
   const btn = $('pres-save'); btn.disabled = true; btn.textContent = 'Rendering…';
   await tick();
   try {
@@ -5694,10 +5780,11 @@ $('pres-fade').addEventListener('input', e => {
   presChanged();
 });
 $('pres-zfade').addEventListener('input', e => { pres.zoneFade = Number(e.target.value) / 100; presChanged(); });
-for (const id of ['pres-legend', 'dg-legend']) $(id).addEventListener('change', e => { pres.legend = e.target.checked; presChanged(false); });
+$('pres-legend').addEventListener('change', e => { pres.legend = e.target.checked; presChanged(false); });
 $('pres-line').addEventListener('change', e => { pres.line = e.target.checked; presChanged(); });
 $('pres-linec').addEventListener('input', e => { pres.lineColor = e.target.value; presChanged(); });
 $('pres-trace').addEventListener('click', () => (pres.trace ? presTraceEnd(false) : presTraceStart()));
+$('pres-pick').addEventListener('click', () => (pres.pick ? presPickEnd() : presPickStart()));
 $('pres-clear').addEventListener('click', () => { pres.zone = null; presZoneStore(); projTouch(); presUi(); v3Dirty(); });
 $('pres-edit').addEventListener('click', () => (pres.edit ? presEditEnd() : presEditStart()));
 $('pres-delpt').addEventListener('click', () => presEditRemove(pres.edit?.sel));
@@ -5794,7 +5881,7 @@ function v3Texture(site) {
   const bkey = JSON.stringify(vis());
   const key = JSON.stringify([bkey, look, wImg ? windS.gKey : '']);
   if (v3Tex && v3Tex.site === site && v3Tex.key === key) return v3Tex.canvas;
-  // The aerial and map layers are drawn once per layer set; fades, the project zone and the wind map go on a copy.
+  // The aerial and map layers are drawn once per layer set; fades, the highlighted zone and the wind map go on a copy.
   if (!v3TexBase || v3TexBase.site !== site || v3TexBase.key !== bkey) {
     const bc = document.createElement('canvas');
     bc.width = site.imagery.width; bc.height = site.imagery.height;
@@ -5808,12 +5895,14 @@ function v3Texture(site) {
     const g = c.getContext('2d'), b = site.box, sx = c.width / (b.xmax - b.xmin), sy = c.height / (b.ymax - b.ymin);
     g.drawImage(v3TexBase.canvas, 0, 0);
     const white = a => `rgba(250,250,247,${a})`;
-    if (look.zone) {                                              // one fade outside the traced zone, another inside
+    if (look.zone) {                                              // one fade outside the highlighted zone, another inside
       const ring = new Path2D();
-      look.zone.forEach(([x, y], i) => { const px = (x - b.xmin) * sx, py = (b.ymax - y) * sy; if (i) ring.lineTo(px, py); else ring.moveTo(px, py); });
-      ring.closePath();
+      for (const R of look.zone) {
+        R.forEach(([x, y], i) => { const px = (x - b.xmin) * sx, py = (b.ymax - y) * sy; if (i) ring.lineTo(px, py); else ring.moveTo(px, py); });
+        ring.closePath();
+      }
       if (look.fade) { const out = new Path2D(); out.rect(0, 0, c.width, c.height); out.addPath(ring); g.fillStyle = white(look.fade); g.fill(out, 'evenodd'); }
-      if (look.zoneFade) { g.fillStyle = white(look.zoneFade); g.fill(ring); }
+      if (look.zoneFade) { g.fillStyle = white(look.zoneFade); g.fill(ring, 'evenodd'); }
       if (look.line) { g.strokeStyle = look.line; g.lineWidth = Math.max(3, Math.max(c.width, c.height) / 500); g.lineJoin = 'round'; g.stroke(ring); }
     } else if (look.fade) { g.fillStyle = white(look.fade); g.fillRect(0, 0, c.width, c.height); }   // fade toward white
     if (wImg) {                                                   // ground wind map on the 3D ground

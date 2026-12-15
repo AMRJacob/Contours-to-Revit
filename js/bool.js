@@ -2,7 +2,7 @@
 // kernel (manifold-3d, Apache-2.0, WebAssembly; loaded the first time it's used). Solids go in as triangle meshes
 // and the result comes back as flat polygon faces (coplanar touching triangles merged, holes kept), so Push/Pull,
 // Draw and Slope keep working on it.
-import { solidTris } from './solid.js?v=0.79.0';
+import { solidTris } from './solid.js?v=0.80.0';
 
 let wasmP = null;
 function kernel() {
@@ -114,3 +114,47 @@ function simplify(faces, v) {
   return faces.map(f => (f.h ? { o: keep(f.o), h: f.h.map(keep) } : { o: keep(f.o) }));
 }
 function inPoly(P, [x, y]) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
+
+/**
+ * Merge flat polygons into as few outlines as possible (2D union, Manifold CrossSection / Clipper2).
+ * polys: [[ring, …holes], …] with rings as [[x, y], …] in any one plane frame. `close` (same units) bridges hairline
+ * gaps between neighbours — outlines grow by it and shrink back, corners kept square. Returns one entry per separate
+ * piece: [outer, …holes].
+ */
+export async function unionPolygons(polys, close = 0) {
+  const w = await kernel();
+  const all = polys.flat();
+  if (!all.length) return [];
+  let ox = 0, oy = 0, n = 0;
+  for (const R of all) for (const p of R) { ox += p[0]; oy += p[1]; n++; }
+  ox /= n; oy /= n;                                            // work near the origin
+  const made = [];
+  const keep = c => { made.push(c); return c; };
+  try {
+    const parts = [];
+    for (const P of polys) {
+      const rings = P.filter(R => R.length > 2).map(R => R.map(p => [p[0] - ox, p[1] - oy]));
+      if (rings.length) parts.push(keep(new w.CrossSection(rings, 'EvenOdd')));
+    }
+    if (!parts.length) return [];
+    // Pairwise rounds keep each union small (one long chain of unions slows down as the shape grows).
+    let level = parts;
+    while (level.length > 1) {
+      const next = [];
+      for (let i = 0; i < level.length; i += 2) next.push(i + 1 < level.length ? keep(level[i].add(level[i + 1])) : level[i]);
+      level = next;
+    }
+    let u = level[0];
+    if (close > 0) u = keep(keep(u.offset(close, 'Miter', 4)).offset(-close, 'Miter', 4));
+    const out = [];
+    for (const piece of keep(u).decompose()) {
+      made.push(piece);
+      const rings = piece.toPolygons().map(R => R.map(p => [p[0] + ox, p[1] + oy])).filter(R => R.length > 2);
+      if (!rings.length) continue;
+      const area = R => { let t = 0; for (let i = 0, k = R.length - 1; i < R.length; k = i++) t += (R[k][0] + R[i][0]) * (R[k][1] - R[i][1]); return Math.abs(t) / 2; };
+      rings.sort((a, b) => area(b) - area(a));                 // the outline first, then its holes
+      out.push(rings);
+    }
+    return out;
+  } finally { for (const c of new Set(made)) try { c.delete(); } catch { /* already freed */ } }
+}
