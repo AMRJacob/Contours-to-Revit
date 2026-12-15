@@ -81,6 +81,7 @@ export const TIPS = {
   'more-topo': { t: 'More options', b: 'Smoothing, existing buildings in the surface, lidar roof heights, trees from lidar, and the coordinate system (State Plane zone).' },
   'dg-paint': { t: 'Paint', k: 'B', b: 'Click a building, tree, block, parking area or annotation to paint it the colour in the flyout. ' + K('Alt') + '+click picks up a colour · ' + K('Shift') + '+click puts it back to the default. Painted colours show in the Diagram tab only.' },
   'dg-colors': { t: 'Diagram colours', b: 'One colour for a whole category — existing buildings, trees, new blocks (or blocks by use). Items you paint with the Paint tool keep their own colour. Saved with the project; the Sketch tab keeps the use colours.' },
+  'dg-north': { t: 'North arrow', b: 'A white arrow lying on the 3D ground, pointing to true north. Drag it anywhere on the site; it is part of the saved image.' },
   'dg-zone': { t: 'Highlighted zone', b: 'An area of the 3D ground that stands out: trace it point by point, or pick parcels and it follows their lot lines. It keeps its own fade, an outline, and the natural colour of the trees inside it.' },
   'dg-export': { t: 'Export image', b: 'Saves the 3D view at the size, file type and background set here. While the Plan view is up it saves the plan map as shown instead (PNG; the basemap tiles are left out).' },
 

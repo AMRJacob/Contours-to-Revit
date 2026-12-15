@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.82.0';
-import { fetchElevation, sample } from './dem.js?v=0.82.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.82.0';
-import { Dxf } from './dxf.js?v=0.82.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.82.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.82.0';
-import { Flow } from './flow.js?v=0.82.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.83.0';
+import { fetchElevation, sample } from './dem.js?v=0.83.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.83.0';
+import { Dxf } from './dxf.js?v=0.83.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.83.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.83.0';
+import { Flow } from './flow.js?v=0.83.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.82.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.82.0';
-import { initGps } from './gps.js?v=0.82.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.82.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.82.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.82.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.82.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.82.0';
-import { findTrees } from './trees.js?v=0.82.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.82.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.82.0';
+import { createSketch } from './sketch.js?v=0.83.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.83.0';
+import { initGps } from './gps.js?v=0.83.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.83.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.83.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.83.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.83.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.83.0';
+import { findTrees } from './trees.js?v=0.83.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.83.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.83.0';
 
-const VERSION = '0.82.0';
+const VERSION = '0.83.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -2738,7 +2738,8 @@ var ctxSnap = { site: null, list: [] };
 sketch.wirePanel();
 
 // ----- Diagram tab: the same sketch with annotation tools, a faded / white ground and image export -----
-const dg = { fade: 0.75 };
+const dg = { fade: 0.75, treeFade: 0 };
+try { const v = Number(localStorage.getItem('c2r-dgtrees')); if (v > 0 && v <= 0.9) dg.treeFade = v; } catch { /* ignore */ }
 try { const v = Number(localStorage.getItem('c2r-dgfade')); if (v >= 0 && v <= 1 && localStorage.getItem('c2r-dgfade') !== null) dg.fade = v; } catch { /* ignore */ }
 function dgFade() {
   map.getContainer().style.setProperty('--dg-fade', String(1 - dg.fade));
@@ -2749,6 +2750,11 @@ $('dg-fade').addEventListener('input', e => {
   try { localStorage.setItem('c2r-dgfade', String(dg.fade)); } catch { /* ignore */ }
   v3Dirty();
 });
+{ // Diagram: how see-through the trees are in 3D (existing and planted), so the ground and buildings read through them.
+  const show = () => { $('dg-treefade').value = String(Math.round(dg.treeFade * 100)); $('dg-treefade-v').textContent = `${Math.round(dg.treeFade * 100)}%`; };
+  show();
+  $('dg-treefade').addEventListener('input', e => { dg.treeFade = Number(e.target.value) / 100; show(); try { localStorage.setItem('c2r-dgtrees', String(dg.treeFade)); } catch { /* ignore */ } if (v3 && dz.mode === 'diagram') v3.setTreeOpacity(1 - dg.treeFade); });
+}
 $('dg-labels').addEventListener('change', e => { sketch.setShowLabels(e.target.checked); });
 /** Save the plan map as shown, as a PNG (Diagram › Export image, while the Plan view is up). */
 async function dgExport() {
@@ -4583,7 +4589,7 @@ function projSnapshot() {
     design: des && des.edited ? des.serialize() : null,
     summary: des ? { features: des.features.length } : null,
     sketch: JSON.parse(JSON.stringify(sketch.model)),
-    present: pres.zone ? { zone: JSON.parse(JSON.stringify(pres.zone)) } : null,
+    present: pres.zone || north.on ? { zone: pres.zone ? JSON.parse(JSON.stringify(pres.zone)) : null, north: { on: north.on, at: north.at, epsg: north.epsg } } : null,
   };
 }
 
@@ -4666,6 +4672,7 @@ async function projOpen(id) {
     if (pick.active) stopPick();
     if (dz.mode === 'design' || dz.mode === 'sketch' || dz.mode === 'diagram') setMode('existing');
     sketchPending = snap.sketch || null;
+    if (snap.present?.north) { Object.assign(north, { on: !!snap.present.north.on, at: snap.present.north.at || null, epsg: snap.present.north.epsg || null }); northStore(); $('dg-north').checked = north.on; }
     pres.trace = null; pres.edit = null; pres.pick = null; pres.zone = snap.present?.zone || null; presZoneStore(); presUi();
     // Design: stored under its key, and kept as "pending" so it can be fitted to a slightly different grid.
     PROJ.pending = snap.designKey && snap.design ? { key: snap.designKey, design: snap.design } : null;
@@ -5798,6 +5805,77 @@ $('pres-delpt').addEventListener('click', () => presEditRemove(pres.edit?.sel));
 window.addEventListener('resize', () => presUi());
 presUi();
 
+// ---------- Diagram: a north arrow lying on the 3D ground (white, true north), dragged to where it reads best ----------
+var north = { on: false, at: null, epsg: null, drag: null };
+try { const o = JSON.parse(localStorage.getItem('c2r-north') || 'null'); if (o) { north.on = !!o.on; north.at = Array.isArray(o.at) ? o.at : null; north.epsg = o.epsg || null; } } catch { /* ignore */ }
+function northStore() { try { localStorage.setItem('c2r-north', JSON.stringify({ on: north.on, at: north.at, epsg: north.epsg })); } catch { /* ignore */ } }
+/** Where the arrow sits (native XY, its middle) and how long it is: its saved spot on this site, else near the north-east corner. */
+function northSpot(site) {
+  const b = site.box, S = Math.max(b.xmax - b.xmin, b.ymax - b.ymin) * 0.075;
+  let at = north.at && String(north.epsg) === String(site.zone.code) && north.at[0] >= b.xmin && north.at[0] <= b.xmax && north.at[1] >= b.ymin && north.at[1] <= b.ymax ? north.at : null;
+  if (!at) {                                                    // the first spot with ground under it, from the NE corner inward
+    for (const [fx, fy] of [[0.88, 0.84], [0.12, 0.84], [0.88, 0.14], [0.12, 0.14], [0.5, 0.5]]) { const q = [b.xmin + (b.xmax - b.xmin) * fx, b.ymin + (b.ymax - b.ymin) * fy]; if (siteInside(site, q[0], q[1])) { at = q; break; } }
+  }
+  return { at: at || [(b.xmin + b.xmax) / 2, (b.ymin + b.ymax) / 2], S };
+}
+/** The arrow as triangles and outline segments draped on the ground (a dart with an N beyond its tip). */
+function northGeom(site) {
+  const { at, S } = northSpot(site);
+  let cv = 0; try { const [lon, lat] = projector(site.zone).inv(at); cv = convergence(site.zone, lon, lat) * Math.PI / 180; } catch { /* grid north */ }
+  const fx = Math.sin(cv), fy = Math.cos(cv), rx = fy, ry = -fx;   // forward = true north, right = east of it
+  const lift = Math.max(S * 0.03, 0.4 * zoneUnitsPerMeter(site.zone) * 0.3048);
+  const P = (u, v) => { const x = at[0] + (rx * u + fx * (v - 0.5)) * S, y = at[1] + (ry * u + fy * (v - 0.5)) * S; let z = v3.groundAt(x, y); if (!Number.isFinite(z)) z = v3.groundAt(at[0], at[1]); return [x, y, z + lift]; };
+  const tris = [], edges = [];
+  const poly = pts => { const Q = pts.map(([u, v]) => P(u, v)); for (let i = 1; i + 1 < Q.length; i++) tris.push(...Q[0], ...Q[i], ...Q[i + 1]); for (let i = 0; i < Q.length; i++) edges.push(...Q[i], ...Q[(i + 1) % Q.length]); };
+  poly([[0, 0.78], [-0.3, 0], [0, 0.17]]); poly([[0, 0.78], [0, 0.17], [0.3, 0]]);                     // the dart, two halves
+  const w = 0.045, n0 = 0.86, n1 = 1.12, nx = 0.1;                                                    // the N
+  poly([[-nx - w, n0], [-nx + w, n0], [-nx + w, n1], [-nx - w, n1]]);
+  poly([[nx - w, n0], [nx + w, n0], [nx + w, n1], [nx - w, n1]]);
+  poly([[-nx - w, n1], [-nx + w, n1], [nx + w, n0], [nx - w, n0]]);
+  return { tris, edges, at, S };
+}
+function northDraw() {
+  if (!v3) return;
+  const site = state.result, on = north.on && dz.mode === 'diagram' && site && v3.mesh;
+  v3.setNorth(on ? northGeom(site) : null);
+}
+/** Is screen point (stage px) on the arrow? */
+function northHit(sx, sy) {
+  const site = state.result; if (!north.on || dz.mode !== 'diagram' || !site || !v3?.north) return false;
+  const { at, S } = northSpot(site), z = v3.groundAt(at[0], at[1]), c = v3.project(at[0], at[1], z), e = v3.project(at[0] + S * 0.5, at[1], z);
+  return !!c && Math.hypot(c[0] - sx, c[1] - sy) <= Math.max(16, e ? Math.hypot(e[0] - c[0], e[1] - c[1]) : 0);
+}
+{
+  const stage = $('v3-stage'), onCanvas = e => e.target.tagName === 'CANVAS', busy = () => pres.trace || pres.edit || pres.pick;
+  const at = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  stage.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !onCanvas(e) || busy() || !northHit(...at(e))) return;
+    e.stopPropagation(); e.preventDefault();
+    north.drag = { ctl: v3.controls.enabled }; v3.controls.enabled = false;
+    try { stage.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    stage.classList.add('pres-grab'); parcelTipHide();
+  }, true);
+  stage.addEventListener('pointermove', e => {
+    if (!north.drag) { if (north.on && dz.mode === 'diagram' && onCanvas(e) && !(e.buttons & 7) && !busy()) stage.classList.toggle('pres-grab', northHit(...at(e))); return; }
+    e.stopPropagation();
+    const p = v3.pickGround(...at(e)), site = state.result; if (!p || !site || !siteInside(site, p[0], p[1])) return;
+    north.at = [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]; north.epsg = site.zone.code;
+    northDraw();
+  }, true);
+  const up = e => {
+    if (!north.drag) return;
+    e.stopPropagation();
+    v3.controls.enabled = north.drag.ctl; north.drag = null;
+    try { stage.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+    stage.classList.remove('pres-grab');
+    northStore(); projTouch();
+  };
+  stage.addEventListener('pointerup', up, true); stage.addEventListener('pointercancel', up, true);
+  for (const ev of ['click', 'mousedown', 'mouseup']) stage.addEventListener(ev, e => { if (north.drag && onCanvas(e)) e.stopPropagation(); }, true);
+}
+$('dg-north').checked = north.on;
+$('dg-north').addEventListener('change', e => { north.on = e.target.checked; northStore(); projTouch(); if (north.on && state.result && curView() !== '3d') document.querySelector('.tab[data-view="3d"]').click(); else northDraw(); });
+
 // ---------- 3D view ----------
 // three.js is only downloaded the first time the 3D tab is opened.
 var v3 = null, v3Loading = null, v3Timer = 0, v3ExistSegs = null;
@@ -5864,6 +5942,8 @@ function v3Build(resetView = false) {
   const vb = v3Buildings(site);
   v3.setBuildings(vb, { keys: vb.keys, colors: vb.colors });
   v3.setBuildingCuts?.(vb.caps);
+  northDraw();
+  v3.setTreeOpacity(dz.mode === 'diagram' ? 1 - dg.treeFade : 1);
   v3.setDemoBuildings?.(vb.demo);
   v3.setSketch(sketch.tris(v3.ex || 1), sketch.parking3d());
   v3.setDiagram(dz.mode === 'diagram');
