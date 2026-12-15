@@ -17,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
   <link rel="stylesheet" href="lib/leaflet-draw/leaflet.draw.css">
-  <link rel="stylesheet" href="css/app.css?v=0.83.0">
+  <link rel="stylesheet" href="css/app.css?v=0.83.1">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231c2226'/%3E%3Cpath d='M5 22c5-6 9 2 14-4s8-2 8-2M5 15c5-5 9 2 14-3s8-3 8-3' stroke='%23e08a2e' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -231,6 +231,10 @@
             </div>
             <label class="check"><input type="checkbox" id="dg-labels"> Show block and parking labels</label>
             <label class="check" data-tip="dg-north"><input type="checkbox" id="dg-north"> North arrow <span class="sub">on the 3D ground — drag it to move it</span></label>
+            <div class="dg-north-opts" id="dg-north-opts" hidden>
+              <label>Colour <input type="color" id="dg-north-color" value="#ffffff"></label>
+              <label>Height above ground <input type="number" id="dg-north-lift" min="0" max="500" step="5" value="0"> <span id="dg-north-unit">ft</span></label>
+            </div>
           </div>
         </details>
         <details class="step" open data-tone="tools" id="dg-zone-step">
@@ -772,6 +776,6 @@
   <script src="lib/proj4.js"></script>
   <script src="lib/geotiff.js"></script>
   <script src="lib/jszip.min.js"></script>
-  <script type="module" src="js/app.js?v=0.83.0"></script>
+  <script type="module" src="js/app.js?v=0.83.1"></script>
 </body>
 </html>

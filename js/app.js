@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.83.0';
-import { fetchElevation, sample } from './dem.js?v=0.83.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.83.0';
-import { Dxf } from './dxf.js?v=0.83.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.83.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.83.0';
-import { Flow } from './flow.js?v=0.83.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.83.1';
+import { fetchElevation, sample } from './dem.js?v=0.83.1';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.83.1';
+import { Dxf } from './dxf.js?v=0.83.1';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.83.1';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.83.1';
+import { Flow } from './flow.js?v=0.83.1';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.83.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.83.0';
-import { initGps } from './gps.js?v=0.83.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.83.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.83.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.83.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.83.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.83.0';
-import { findTrees } from './trees.js?v=0.83.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.83.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.83.0';
+import { createSketch } from './sketch.js?v=0.83.1';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.83.1';
+import { initGps } from './gps.js?v=0.83.1';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.83.1';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.83.1';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.83.1';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.83.1';
+import { loadLidar, applyLidar } from './lidar.js?v=0.83.1';
+import { findTrees } from './trees.js?v=0.83.1';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.83.1';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.83.1';
 
-const VERSION = '0.83.0';
+const VERSION = '0.83.1';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -4589,7 +4589,7 @@ function projSnapshot() {
     design: des && des.edited ? des.serialize() : null,
     summary: des ? { features: des.features.length } : null,
     sketch: JSON.parse(JSON.stringify(sketch.model)),
-    present: pres.zone || north.on ? { zone: pres.zone ? JSON.parse(JSON.stringify(pres.zone)) : null, north: { on: north.on, at: north.at, epsg: north.epsg } } : null,
+    present: pres.zone || north.on ? { zone: pres.zone ? JSON.parse(JSON.stringify(pres.zone)) : null, north: { on: north.on, at: north.at, epsg: north.epsg, color: north.color, lift: north.lift } } : null,
   };
 }
 
@@ -4672,7 +4672,7 @@ async function projOpen(id) {
     if (pick.active) stopPick();
     if (dz.mode === 'design' || dz.mode === 'sketch' || dz.mode === 'diagram') setMode('existing');
     sketchPending = snap.sketch || null;
-    if (snap.present?.north) { Object.assign(north, { on: !!snap.present.north.on, at: snap.present.north.at || null, epsg: snap.present.north.epsg || null }); northStore(); $('dg-north').checked = north.on; }
+    if (snap.present?.north) { Object.assign(north, { on: !!snap.present.north.on, at: snap.present.north.at || null, epsg: snap.present.north.epsg || null, color: snap.present.north.color || '#ffffff', lift: Number(snap.present.north.lift) || 0 }); northStore(); northUi(); }
     pres.trace = null; pres.edit = null; pres.pick = null; pres.zone = snap.present?.zone || null; presZoneStore(); presUi();
     // Design: stored under its key, and kept as "pending" so it can be fitted to a slightly different grid.
     PROJ.pending = snap.designKey && snap.design ? { key: snap.designKey, design: snap.design } : null;
@@ -5806,9 +5806,9 @@ window.addEventListener('resize', () => presUi());
 presUi();
 
 // ---------- Diagram: a north arrow lying on the 3D ground (white, true north), dragged to where it reads best ----------
-var north = { on: false, at: null, epsg: null, drag: null };
-try { const o = JSON.parse(localStorage.getItem('c2r-north') || 'null'); if (o) { north.on = !!o.on; north.at = Array.isArray(o.at) ? o.at : null; north.epsg = o.epsg || null; } } catch { /* ignore */ }
-function northStore() { try { localStorage.setItem('c2r-north', JSON.stringify({ on: north.on, at: north.at, epsg: north.epsg })); } catch { /* ignore */ } }
+var north = { on: false, at: null, epsg: null, color: '#ffffff', lift: 0, drag: null };
+try { const o = JSON.parse(localStorage.getItem('c2r-north') || 'null'); if (o) { north.on = !!o.on; north.at = Array.isArray(o.at) ? o.at : null; north.epsg = o.epsg || null; if (/^#[0-9a-f]{6}$/i.test(o.color || '')) north.color = o.color; if (o.lift > 0) north.lift = Number(o.lift); } } catch { /* ignore */ }
+function northStore() { try { localStorage.setItem('c2r-north', JSON.stringify({ on: north.on, at: north.at, epsg: north.epsg, color: north.color, lift: north.lift })); } catch { /* ignore */ } }
 /** Where the arrow sits (native XY, its middle) and how long it is: its saved spot on this site, else near the north-east corner. */
 function northSpot(site) {
   const b = site.box, S = Math.max(b.xmax - b.xmin, b.ymax - b.ymin) * 0.075;
@@ -5824,7 +5824,9 @@ function northGeom(site) {
   let cv = 0; try { const [lon, lat] = projector(site.zone).inv(at); cv = convergence(site.zone, lon, lat) * Math.PI / 180; } catch { /* grid north */ }
   const fx = Math.sin(cv), fy = Math.cos(cv), rx = fy, ry = -fx;   // forward = true north, right = east of it
   const lift = Math.max(S * 0.03, 0.4 * zoneUnitsPerMeter(site.zone) * 0.3048);
-  const P = (u, v) => { const x = at[0] + (rx * u + fx * (v - 0.5)) * S, y = at[1] + (ry * u + fy * (v - 0.5)) * S; let z = v3.groundAt(x, y); if (!Number.isFinite(z)) z = v3.groundAt(at[0], at[1]); return [x, y, z + lift]; };
+  // On the ground it follows the slope; raised (north.lift, output units above the ground at its middle) it floats level.
+  const zc = v3.groundAt(at[0], at[1]), up = north.lift > 0;
+  const P = (u, v) => { const x = at[0] + (rx * u + fx * (v - 0.5)) * S, y = at[1] + (ry * u + fy * (v - 0.5)) * S; let z = up ? zc : v3.groundAt(x, y); if (!Number.isFinite(z)) z = zc; return [x, y, z + lift + (up ? north.lift / (v3.ex || 1) : 0)]; };   // true height, like the trees and buildings
   const tris = [], edges = [];
   const poly = pts => { const Q = pts.map(([u, v]) => P(u, v)); for (let i = 1; i + 1 < Q.length; i++) tris.push(...Q[0], ...Q[i], ...Q[i + 1]); for (let i = 0; i < Q.length; i++) edges.push(...Q[i], ...Q[(i + 1) % Q.length]); };
   poly([[0, 0.78], [-0.3, 0], [0, 0.17]]); poly([[0, 0.78], [0, 0.17], [0.3, 0]]);                     // the dart, two halves
@@ -5832,7 +5834,8 @@ function northGeom(site) {
   poly([[-nx - w, n0], [-nx + w, n0], [-nx + w, n1], [-nx - w, n1]]);
   poly([[nx - w, n0], [nx + w, n0], [nx + w, n1], [nx - w, n1]]);
   poly([[-nx - w, n1], [-nx + w, n1], [nx + w, n0], [nx - w, n0]]);
-  return { tris, edges, at, S };
+  const c = north.color, lum = (parseInt(c.slice(1, 3), 16) * 299 + parseInt(c.slice(3, 5), 16) * 587 + parseInt(c.slice(5, 7), 16) * 114) / 1000;
+  return { tris, edges, at, S, color: c, edgeColor: lum > 140 ? '#2b3338' : '#f4f4f1' };
 }
 function northDraw() {
   if (!v3) return;
@@ -5842,7 +5845,7 @@ function northDraw() {
 /** Is screen point (stage px) on the arrow? */
 function northHit(sx, sy) {
   const site = state.result; if (!north.on || dz.mode !== 'diagram' || !site || !v3?.north) return false;
-  const { at, S } = northSpot(site), z = v3.groundAt(at[0], at[1]), c = v3.project(at[0], at[1], z), e = v3.project(at[0] + S * 0.5, at[1], z);
+  const { at, S } = northSpot(site), z = v3.groundAt(at[0], at[1]) + (north.lift > 0 ? north.lift / (v3.ex || 1) : 0), c = v3.project(at[0], at[1], z), e = v3.project(at[0] + S * 0.5, at[1], z);
   return !!c && Math.hypot(c[0] - sx, c[1] - sy) <= Math.max(16, e ? Math.hypot(e[0] - c[0], e[1] - c[1]) : 0);
 }
 {
@@ -5873,8 +5876,15 @@ function northHit(sx, sy) {
   stage.addEventListener('pointerup', up, true); stage.addEventListener('pointercancel', up, true);
   for (const ev of ['click', 'mousedown', 'mouseup']) stage.addEventListener(ev, e => { if (north.drag && onCanvas(e)) e.stopPropagation(); }, true);
 }
-$('dg-north').checked = north.on;
-$('dg-north').addEventListener('change', e => { north.on = e.target.checked; northStore(); projTouch(); if (north.on && state.result && curView() !== '3d') document.querySelector('.tab[data-view="3d"]').click(); else northDraw(); });
+function northUi() {
+  $('dg-north').checked = north.on; $('dg-north-opts').hidden = !north.on;
+  $('dg-north-color').value = north.color; $('dg-north-lift').value = String(north.lift);
+  $('dg-north-unit').textContent = units() === 'ft' ? 'ft' : 'm';
+}
+northUi();
+$('dg-north-color').addEventListener('input', e => { north.color = e.target.value; northStore(); projTouch(); northDraw(); });
+$('dg-north-lift').addEventListener('input', e => { north.lift = Math.max(0, Math.min(500, Number(e.target.value) || 0)); northStore(); projTouch(); northDraw(); });
+$('dg-north').addEventListener('change', e => { north.on = e.target.checked; northUi(); northStore(); projTouch(); if (north.on && state.result && curView() !== '3d') document.querySelector('.tab[data-view="3d"]').click(); else northDraw(); });
 
 // ---------- 3D view ----------
 // three.js is only downloaded the first time the 3D tab is opened.

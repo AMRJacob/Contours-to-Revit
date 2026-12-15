@@ -628,17 +628,17 @@ export class SiteView3D {
       m.opacity = m.userData.o0 * a; m.transparent = m.userData.t0 || a < 1; m.depthWrite = a < 1 ? false : m.userData.d0; m.needsUpdate = true;
     });
   }
-  /** North arrow on the ground: { tris, edges } flat [x,y,z…] (native XY, output Z), or null. White with a dark edge. */
+  /** North arrow: { tris, edges, color } flat [x,y,z…] (native XY, output Z), or null. Its colour, with a contrasting edge. */
   setNorth(it) {
     if (this.north) { this.scene.remove(this.north); this.north.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.north = null; }
     if (!it?.tris?.length || !this.g) return;
     const g = new THREE.Group(), buf = arr => { const a = new Float32Array(arr.length); for (let i = 0; i < arr.length; i += 3) { a[i] = (arr[i] - this.cx) * this.k; a[i + 1] = (arr[i + 2] - this.z0) * this.ex; a[i + 2] = -(arr[i + 1] - this.cy) * this.k; } return a; };
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(buf(it.tris), 3));
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: it.color || '#ffffff', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     m.renderOrder = 4; g.add(m);
     if (it.edges?.length) {
       const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(buf(it.edges), 3));
-      const l = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0x2b3338 })); l.renderOrder = 5; g.add(l);
+      const l = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: it.edgeColor || 0x2b3338 })); l.renderOrder = 5; g.add(l);
     }
     this.north = g; this.scene.add(g);
   }
