@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.81.1';
-import { fetchElevation, sample } from './dem.js?v=0.81.1';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.81.1';
-import { Dxf } from './dxf.js?v=0.81.1';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.81.1';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.81.1';
-import { Flow } from './flow.js?v=0.81.1';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.82.0';
+import { fetchElevation, sample } from './dem.js?v=0.82.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.82.0';
+import { Dxf } from './dxf.js?v=0.82.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.82.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.82.0';
+import { Flow } from './flow.js?v=0.82.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.81.1';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.81.1';
-import { initGps } from './gps.js?v=0.81.1';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.81.1';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.81.1';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.81.1';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.81.1';
-import { loadLidar, applyLidar } from './lidar.js?v=0.81.1';
-import { findTrees } from './trees.js?v=0.81.1';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.81.1';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.81.1';
+import { createSketch } from './sketch.js?v=0.82.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.82.0';
+import { initGps } from './gps.js?v=0.82.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.82.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.82.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.82.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.82.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.82.0';
+import { findTrees } from './trees.js?v=0.82.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.82.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.82.0';
 
-const VERSION = '0.81.1';
+const VERSION = '0.82.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -5863,6 +5863,7 @@ function v3Build(resetView = false) {
   v3.setFeatures(prop ? v3Features(des, site) : []);
   const vb = v3Buildings(site);
   v3.setBuildings(vb, { keys: vb.keys, colors: vb.colors });
+  v3.setBuildingCuts?.(vb.caps);
   v3.setDemoBuildings?.(vb.demo);
   v3.setSketch(sketch.tris(v3.ex || 1), sketch.parking3d());
   v3.setDiagram(dz.mode === 'diagram');
@@ -5943,18 +5944,76 @@ function bldgInside(site, b) {
   return siteInside(site, x / R.length, y / R.length);
 }
 
+/**
+ * The edge the 3D model is cut on, as inward half-planes [nx, ny, d] (inside: nx·x + ny·y ≥ d): the site box, or a
+ * drawn boundary when it has no inward corners. null for a boundary with inward corners (buildings there are kept or
+ * left out whole, by the middle of their footprint).
+ */
+function siteCutPlanes(site) {
+  if (site._cut !== undefined) return site._cut;
+  const b = site.box;
+  let R = site.mask || [[b.xmin, b.ymin], [b.xmax, b.ymin], [b.xmax, b.ymax], [b.xmin, b.ymax]];
+  let area = 0; for (let i = 0, k = R.length - 1; i < R.length; k = i++) area += (R[k][0] * R[i][1] - R[i][0] * R[k][1]);
+  if (area < 0) R = R.slice().reverse();                        // counter-clockwise
+  const planes = [];
+  for (let i = 0; i < R.length; i++) {
+    const a = R[i], c = R[(i + 1) % R.length], dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy); if (L < 1e-9) continue;
+    const nx = -dy / L, ny = dx / L, d = nx * a[0] + ny * a[1];
+    if (R.some(q => nx * q[0] + ny * q[1] - d < -1e-6 * (L + 1))) return (site._cut = null);   // an inward corner
+    planes.push([nx, ny, d]);
+  }
+  return (site._cut = planes);
+}
+/**
+ * Cut a building's triangles (flat x,y,z…) at the model's edge. Returns { tris, caps }: what is left of the building,
+ * and the cut faces — from each cut line through a roof or wall straight down to the building's base.
+ */
+function cutBuilding(tri, planes, base) {
+  let T = tri, caps = [];
+  const clip = (src, [nx, ny, d], cut) => {
+    const out = [];
+    for (let i = 0; i < src.length; i += 9) {
+      const P = [[src[i], src[i + 1], src[i + 2]], [src[i + 3], src[i + 4], src[i + 5]], [src[i + 6], src[i + 7], src[i + 8]]];
+      const D = P.map(q => nx * q[0] + ny * q[1] - d);
+      if (D[0] >= 0 && D[1] >= 0 && D[2] >= 0) { for (let k = 0; k < 9; k++) out.push(src[i + k]); continue; }
+      if (D[0] < 0 && D[1] < 0 && D[2] < 0) continue;
+      const poly = [], on = [];
+      for (let k = 0; k < 3; k++) {
+        const a = P[k], c = P[(k + 1) % 3], da = D[k], dc = D[(k + 1) % 3];
+        if (da >= 0) poly.push(a);
+        if ((da >= 0) !== (dc >= 0)) { const t = da / (da - dc), m = [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, a[2] + (c[2] - a[2]) * t]; poly.push(m); on.push(m); }
+      }
+      for (let k = 1; k + 1 < poly.length; k++) out.push(...poly[0], ...poly[k], ...poly[k + 1]);
+      if (cut && on.length === 2) cut.push(on);
+    }
+    return out;
+  };
+  for (const pl of planes) {
+    const cut = [];
+    T = clip(T, pl, cut);
+    caps = clip(caps, pl, null);                               // a cut face made at one edge stops at the next
+    for (const [p, q] of cut) {
+      if (p[2] - base < 1e-6 && q[2] - base < 1e-6) continue;  // along the base: nothing above it
+      if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6) continue;   // a wall crossing the edge end-on
+      caps.push(...p, ...q, q[0], q[1], base, ...p, q[0], q[1], base, p[0], p[1], base);
+    }
+  }
+  return { tris: T, caps };
+}
+
 /** Massing of the building layers shown on the map, as triangles (lidar roofs where measured). Heights are kept at
  *  true scale on the exaggerated ground, so the vertical exaggeration doesn't stretch the buildings. */
 function v3Buildings(site, exOverride) {
   const ex = exOverride || v3?.ex || 1;
-  const out = [], keys = [], cols = [], dgOn = sketch.diagram, C = dgOn && sketch.dgColors();
+  const out = [], keys = [], cols = [], capsAll = [], dgOn = sketch.diagram, C = dgOn && sketch.dgColors();
+  const planes = siteCutPlanes(site);
   // Proposed: removed buildings left out entirely; "Both" ghosts them (demolition).
   const rm = treesDesignShown() ? bldgsRemoved() : TREE_EMPTY, demo = [], showDemo = curView() === '3d' && v3Both() && dz.params.treeShow !== false;
   for (const src of BUILDING_SOURCES) {
     if (!visibility[src.key]) continue;
     const list = src.key === 'buildings' ? site.context?.buildings : site.context?.[src.key];
     for (const b of list || []) {
-      if (!bldgInside(site, b)) continue;                    // outside a polygon boundary: no ground under it in 3D
+      if (!planes && !bldgInside(site, b)) continue;         // a boundary with inward corners: whole buildings, by their middle
       const n0 = out.length;
       if (b.mass) {
         for (const fc of b.mass.f) for (let t = 1; t + 1 < fc.length; t++) out.push(...b.mass.v[fc[0]], ...b.mass.v[fc[t]], ...b.mass.v[fc[t + 1]]);
@@ -5969,9 +6028,26 @@ function v3Buildings(site, exOverride) {
         if (b.roof) for (const t of b.roof.tris) for (const q of t) out.push(...b.roof.pts[q]);
         else for (const t of triangulate(R)) for (const q of t) out.push(R[q][0], R[q][1], b.top);
       }
+      // Cut at the edge of the model; the cut faces are kept apart (drawn dark grey).
+      let caps = null;
+      if (planes) {
+        let outside = false;
+        for (let i = n0; i < out.length && !outside; i += 3) for (const [nx, ny, d] of planes) if (nx * out[i] + ny * out[i + 1] < d) { outside = true; break; }
+        if (outside) {
+          const c = cutBuilding(out.slice(n0), planes, b.base);
+          out.length = n0;
+          if (!c.tris.length) continue;                        // wholly beyond the edge
+          for (const v of c.tris) out.push(v);
+          caps = c.caps;
+        }
+      }
       // True-scale height above this building's base (the view multiplies every height by the exaggeration).
-      if (ex !== 1) for (let i = n0 + 2; i < out.length; i += 3) out[i] = b.base + (out[i] - b.base) / ex;
+      if (ex !== 1) {
+        for (let i = n0 + 2; i < out.length; i += 3) out[i] = b.base + (out[i] - b.base) / ex;
+        if (caps) for (let i = 2; i < caps.length; i += 3) caps[i] = b.base + (caps[i] - b.base) / ex;
+      }
       const key = bldgKey(b);
+      if (!(rm.size && rm.has(key)) && caps) for (const v of caps) capsAll.push(v);
       if (rm.size && rm.has(key)) {                         // removed by the site design: left out, or ghosted
         if (showDemo) for (let i = n0; i < out.length; i++) demo.push(out[i]);
         out.length = n0; continue;
@@ -5980,7 +6056,7 @@ function v3Buildings(site, exOverride) {
       for (let i = n0; i < out.length; i += 9) { keys.push(key); if (dgOn) cols.push(fill); }
     }
   }
-  out.keys = keys; out.colors = dgOn ? cols : null; out.demo = demo;
+  out.keys = keys; out.colors = dgOn ? cols : null; out.demo = demo; out.caps = capsAll;
   return out;
 }
 

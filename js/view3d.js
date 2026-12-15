@@ -288,6 +288,19 @@ export class SiteView3D {
     this._bldgStyle();
   }
 
+  /** Where buildings are cut at the model's edge: the cut faces, dark grey. tri: flat x,y,z (native XY, output Z). */
+  setBuildingCuts(tri) {
+    if (this.bldgCuts) { this.scene.remove(this.bldgCuts); this.bldgCuts.geometry.dispose(); this.bldgCuts.material.dispose(); this.bldgCuts = null; }
+    if (!tri?.length || !this.g) return;
+    const pos = new Float32Array(tri.length);
+    for (let i = 0; i < tri.length; i += 3) { pos[i] = (tri[i] - this.cx) * this.k; pos[i + 1] = (tri[i + 2] - this.z0) * this.ex; pos[i + 2] = -(tri[i + 1] - this.cy) * this.k; }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    this.bldgCuts = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x3f4347, side: THREE.DoubleSide }));
+    this.scene.add(this.bldgCuts);
+  }
+
   /** Buildings the site design removes, as see-through red ("Both" view). tri: flat x,y,z (native XY, output Z). */
   setDemoBuildings(tri) {
     if (this.bldgDemo) { this.scene.remove(this.bldgDemo); this.bldgDemo.geometry.dispose(); this.bldgDemo.material.dispose(); this.bldgDemo = null; }
