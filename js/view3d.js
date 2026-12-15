@@ -141,9 +141,9 @@ export class SiteView3D {
       }
       geo.setIndex(idx);
       this._holes = holes;
-      this._idx = idx;
+      this._idx = idx; this._rim = null;
     }
-    this._sides(holes ? this._idx : null, pos);
+    this._sides(this._idx, pos);
     geo.attributes.position.needsUpdate = true;
     geo.attributes.color.needsUpdate = true;
     geo.computeVertexNormals();
@@ -154,25 +154,27 @@ export class SiteView3D {
 
   /**
    * Where the ground is cut to a drawn boundary, the cut reads as a block of earth: plain soil-brown faces from the
-   * edge of the ground down to a level base (no aerial on them). idx: the ground's triangles, or null for none
-   * (a rectangular site keeps its open edge).
+   * edge of the ground down to a level base (no aerial on them) — around a rectangular site too, and along a drawn
+   * (polygon) boundary where the ground is cut to it. idx: the ground's triangles.
    */
   _sides(idx, pos) {
     if (this.sides) { this.scene.remove(this.sides); this.sides.geometry.dispose(); this.sides.material.dispose(); this.sides = null; }
     if (!idx?.length) return;
     // Edges used by one triangle only are the rim (kept in the triangle's own direction, so faces point outward).
-    const rim = new Map();
-    for (let t = 0; t < idx.length; t += 3) for (let e = 0; e < 3; e++) {
-      const a = idx[t + e], b = idx[t + (e + 1) % 3], key = a < b ? a * 4294967296 + b : b * 4294967296 + a;
-      if (rim.has(key)) rim.set(key, null); else rim.set(key, [a, b]);
+    // (Found once per set of triangles; only the heights change between redraws.)
+    if (!this._rim) {
+      const rim = new Map();
+      for (let t = 0; t < idx.length; t += 3) for (let e = 0; e < 3; e++) {
+        const a = idx[t + e], b = idx[t + (e + 1) % 3], key = a < b ? a * 4294967296 + b : b * 4294967296 + a;
+        if (rim.has(key)) rim.set(key, null); else rim.set(key, [a, b]);
+      }
+      this._rim = [...rim.values()].filter(Boolean);
     }
     let lo = Infinity, hi = -Infinity, w = 0;
-    const used = new Set(idx);
-    for (const q of used) { const y = pos[q * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; w = Math.max(w, Math.abs(pos[q * 3]), Math.abs(pos[q * 3 + 2])); }
-    const base = lo - Math.max((hi - lo) * 0.12, w * 0.05);     // a little below the lowest ground
+    for (const e of this._rim) for (const q of e) { const y = pos[q * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; w = Math.max(w, Math.abs(pos[q * 3]), Math.abs(pos[q * 3 + 2])); }
+    const base = lo - Math.max((hi - lo) * 0.2, w * 0.08);       // a slab of earth below the lowest ground
     const v = [];
-    for (const e of rim.values()) {
-      if (!e) continue;
+    for (const e of this._rim) {
       const [a, b] = e, ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2], bx = pos[b * 3], by = pos[b * 3 + 1], bz = pos[b * 3 + 2];
       v.push(ax, ay, az, ax, base, az, bx, by, bz, bx, by, bz, ax, base, az, bx, base, bz);
     }
