@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.86.0';
-import { fetchElevation, sample } from './dem.js?v=0.86.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.86.0';
-import { Dxf } from './dxf.js?v=0.86.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.86.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.86.0';
-import { Flow } from './flow.js?v=0.86.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.86.1';
+import { fetchElevation, sample } from './dem.js?v=0.86.1';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.86.1';
+import { Dxf } from './dxf.js?v=0.86.1';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.86.1';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.86.1';
+import { Flow } from './flow.js?v=0.86.1';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.86.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.86.0';
-import { initGps } from './gps.js?v=0.86.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.86.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.86.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.86.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.86.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.86.0';
-import { findTrees } from './trees.js?v=0.86.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.86.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.86.0';
+import { createSketch } from './sketch.js?v=0.86.1';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.86.1';
+import { initGps } from './gps.js?v=0.86.1';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.86.1';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.86.1';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.86.1';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.86.1';
+import { loadLidar, applyLidar } from './lidar.js?v=0.86.1';
+import { findTrees } from './trees.js?v=0.86.1';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.86.1';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.86.1';
 
-const VERSION = '0.86.0';
+const VERSION = '0.86.1';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -3000,44 +3000,42 @@ function dzTilesDraw(ctx, M, dpr, W, H) {
   const T = dz.tiles;
   if (!T || T.site !== dz.site) return;
   dzTilesTrees();
-  const S = M.scale * dpr;                                // device pixels per native unit
-  if (Math.abs(S - T.S) > T.S * 1e-4) { T.S = S; for (const t of T.list) t.key = ''; }
+  // Tiles are drawn already turned and scaled as on screen (the linear part of the map transform), so pasting one is
+  // a whole-pixel move: thin lines stay crisp and don't shimmer when a tile is redrawn. A pan only moves them.
+  const A = M.a * dpr, B = M.b * dpr, C = M.c * dpr, D = M.d * dpr;
+  const near = (p, q) => Math.abs(p - q) <= 1e-5 * (Math.abs(A) + Math.abs(B));
+  if (!T.L || !near(T.L[0], A) || !near(T.L[1], B) || !near(T.L[2], C) || !near(T.L[3], D)) { T.L = [A, B, C, D]; for (const t of T.list) t.key = ''; }
+  const [a, b, c, d] = T.L;
   const style = `${dz.showExist ? 1 : 0}${dz.params.showTrees !== false || dz.tool === 'trees' ? 1 : 0}${visibility.trees ? 1 : 0}${T.rmShow ? 1 : 0}`;
-  // The view in native coordinates (inverse of the screen transform), with a margin.
-  const det = M.a * M.d - M.b * M.c;
-  const inv = (x, y) => { x -= M.e; y -= M.f; return [(M.d * x - M.c * y) / det, (-M.b * x + M.a * y) / det]; };
-  const cs = [inv(0, 0), inv(W, 0), inv(0, H), inv(W, H)];
-  const m = 40 / M.scale;
-  const vx0 = Math.min(...cs.map(c => c[0])) - m, vx1 = Math.max(...cs.map(c => c[0])) + m;
-  const vy0 = Math.min(...cs.map(c => c[1])) - m, vy1 = Math.max(...cs.map(c => c[1])) + m;
-  const px = 1 / M.scale;
-  ctx.setTransform(M.a * dpr, M.b * dpr, M.c * dpr, M.d * dpr, M.e * dpr, M.f * dpr);
+  const Ex = M.e * dpr, Ey = M.f * dpr, Wd = W * dpr, Hd = H * dpr, px = 1 / M.scale;
   let cached = 0;
   for (const t of T.list) {
-    t.vis = t.x1 >= vx0 && t.x0 <= vx1 && t.y1 >= vy0 && t.y0 <= vy1;
+    // The tile's box in device pixels, before the pan offset.
+    const xs = [a * t.x0 + c * t.y0, a * t.x1 + c * t.y0, a * t.x0 + c * t.y1, a * t.x1 + c * t.y1];
+    const ys = [b * t.x0 + d * t.y0, b * t.x1 + d * t.y0, b * t.x0 + d * t.y1, b * t.x1 + d * t.y1];
+    const u0 = Math.floor(Math.min(...xs)) - 2, v0 = Math.floor(Math.min(...ys)) - 2;
+    const pw = Math.ceil(Math.max(...xs)) + 2 - u0, ph = Math.ceil(Math.max(...ys)) + 2 - v0;
+    const ox = Math.round(u0 + Ex), oy = Math.round(v0 + Ey);
+    t.vis = ox < Wd + 80 && ox + pw > -80 && oy < Hd + 80 && oy + ph > -80;
     if (!t.vis) continue;
-    const pw = Math.ceil((t.x1 - t.x0) * S) + 2, ph = Math.ceil((t.y1 - t.y0) * S) + 2;
     if (pw > DZT_MAX_PX || ph > DZT_MAX_PX) {
       t.canvas = null;
-      ctx.setTransform(M.a * dpr, M.b * dpr, M.c * dpr, M.d * dpr, M.e * dpr, M.f * dpr);
+      ctx.setTransform(A, B, C, D, Ex, Ey);
       dzTileContent(ctx, t, px); continue;
     }
     const key = `${t.ver}|${style}`;
     if (!t.canvas || t.key !== key) {
-      const c = t.canvas && t.canvas.width === pw && t.canvas.height === ph ? t.canvas : document.createElement('canvas');
-      c.width = pw; c.height = ph;                          // also clears it
-      const g = c.getContext('2d');
-      // 1 px of bleed around the tile; native y points up, canvas rows down.
-      g.setTransform(S, 0, 0, -S, 1 - t.x0 * S, 1 + t.y1 * S);
-      dzTileContent(g, t, 1 / S);
-      t.canvas = c; t.key = key;
+      const cv = t.canvas && t.canvas.width === pw && t.canvas.height === ph ? t.canvas : document.createElement('canvas');
+      cv.width = pw; cv.height = ph;                        // also clears it
+      const g = cv.getContext('2d');
+      g.setTransform(a, b, c, d, -u0, -v0);
+      dzTileContent(g, t, px);
+      t.canvas = cv; t.key = key;
     }
-    // native → screen, then tile pixels → native: x = x0 + (u − 1) / S, y = y1 − (v − 1) / S.
-    const k = dpr / S;
-    ctx.setTransform(M.a * k, M.b * k, -M.c * k, -M.d * k, (M.a * t.x0 + M.c * t.y1 + M.e) * dpr, (M.b * t.x0 + M.d * t.y1 + M.f) * dpr);
-    ctx.drawImage(t.canvas, -1, -1);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(t.canvas, ox, oy);
   }
-  ctx.setTransform(M.a * dpr, M.b * dpr, M.c * dpr, M.d * dpr, M.e * dpr, M.f * dpr);
+  ctx.setTransform(A, B, C, D, Ex, Ey);
   for (const t of T.list) if (t.canvas) cached += t.canvas.width * t.canvas.height;
   if (cached > DZT_BUDGET) for (const t of T.list) if (!t.vis && t.canvas) { cached -= t.canvas.width * t.canvas.height; t.canvas = null; t.key = ''; }
 }
@@ -3229,28 +3227,36 @@ function dzDraw() {
     ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(11,18,21,0.85)'; ctx.strokeText(t, sx, sy);
     ctx.fillStyle = col; ctx.fillText(t, sx, sy);
   }
-  // Contour labels on index contours, spread out in screen space.
+  // Contour labels on index contours. The map is divided into cells fixed to the ground (about 150 px at this zoom);
+  // in each, every index contour gets one candidate — its piece nearest the cell's middle — and the three nearest are
+  // labelled. A label moves only when its own contour moves, so labels hold still while panning or grading nearby.
   if (dz.showLabels && dz.tiles?.site === site) {
     screen();
     ctx.font = '600 10.5px "IBM Plex Mono", ui-monospace, monospace';
-    const cell = 150, used = new Set();
-    const Wc = W, Hc = H;
+    const cellN = 150 / M.scale, best = new Map();
     for (const tile of dz.tiles.list) if (tile.vis) for (let k = 0, n = 0, seg = tile.prop.major, lv = tile.prop.majorLv; k < seg.length; k += 4, n++) {
-      const [x1, y1] = toScreen(M, seg[k], seg[k + 1]), [x2, y2] = toScreen(M, seg[k + 2], seg[k + 3]);
-      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-      if (mx < 20 || my < 20 || mx > Wc - 20 || my > Hc - 20 || Math.hypot(x2 - x1, y2 - y1) < 1.5) continue;
-      const key = `${Math.floor(mx / cell)},${Math.floor(my / cell)},${lv[n]}`;
-      const area = `${Math.floor(mx / cell)},${Math.floor(my / cell)}`;
-      if (used.has(key) || used.has(area + 'n')) continue;
-      used.add(key);
-      if ([...used].filter(u => u.startsWith(area + ',')).length > 2) used.add(area + 'n');
-      let ang = Math.atan2(y2 - y1, x2 - x1);
-      if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
-      const t = formatElev(lv[n], dz.site.interval);
-      ctx.save(); ctx.translate(mx, my); ctx.rotate(ang);
-      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(11,18,21,0.9)'; ctx.strokeText(t, 0, 0);
-      ctx.fillStyle = '#ffd59a'; ctx.fillText(t, 0, 0);
-      ctx.restore();
+      const mx = (seg[k] + seg[k + 2]) / 2, my = (seg[k + 1] + seg[k + 3]) / 2;
+      const ci = Math.floor(mx / cellN), cj = Math.floor(my / cellN);
+      const d = Math.hypot(mx - (ci + 0.5) * cellN, my - (cj + 0.5) * cellN);
+      const key = `${ci},${cj},${lv[n]}`, cur = best.get(key);
+      if (!cur || d < cur.d) best.set(key, { d, k, seg, L: lv[n], cell: `${ci},${cj}` });
+    }
+    const perCell = new Map();
+    for (const c of best.values()) { const a = perCell.get(c.cell); if (a) a.push(c); else perCell.set(c.cell, [c]); }
+    for (const list of perCell.values()) {
+      list.sort((p, q) => p.d - q.d || p.L - q.L);
+      for (const { k, seg, L } of list.slice(0, 3)) {
+        const [x1, y1] = toScreen(M, seg[k], seg[k + 1]), [x2, y2] = toScreen(M, seg[k + 2], seg[k + 3]);
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+        if (mx < 20 || my < 20 || mx > W - 20 || my > H - 20) continue;
+        let ang = Math.atan2(y2 - y1, x2 - x1);
+        if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI;
+        const t = formatElev(L, dz.site.interval);
+        ctx.save(); ctx.translate(mx, my); ctx.rotate(ang);
+        ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(11,18,21,0.9)'; ctx.strokeText(t, 0, 0);
+        ctx.fillStyle = '#ffd59a'; ctx.fillText(t, 0, 0);
+        ctx.restore();
+      }
     }
   }
   // Elevation at the cursor.
@@ -3523,8 +3529,8 @@ function dzRefresh(force = false) {
     if (!dz.design) { dzDraw(); return; }
     const busy = dz.stroking || !!dz.edit;
     const now = performance.now();
-    // Mid-gesture the surface and contours catch up as often as they can be done in a fraction of the time.
-    const due = force || !busy || now - dz.lastContour > Math.max(30, 3 * (dz.contourCost || 0));
+    // Mid-gesture the surface and contours catch up every frame when that's quick, else as often as they keep up.
+    const due = force || !busy || now - dz.lastContour > 2 * (dz.contourCost || 0);
     if (dz.design.stale && due) dz.design.rebuild();
     dzUpdateRaster(false);
     if (dz.contourVer !== dz.design.version && due) {
