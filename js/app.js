@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.84.0';
-import { fetchElevation, sample } from './dem.js?v=0.84.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.84.0';
-import { Dxf } from './dxf.js?v=0.84.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.84.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.84.0';
-import { Flow } from './flow.js?v=0.84.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.85.0';
+import { fetchElevation, sample } from './dem.js?v=0.85.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.85.0';
+import { Dxf } from './dxf.js?v=0.85.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.85.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.85.0';
+import { Flow } from './flow.js?v=0.85.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.84.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.84.0';
-import { initGps } from './gps.js?v=0.84.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.84.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.84.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.84.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.84.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.84.0';
-import { findTrees } from './trees.js?v=0.84.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.84.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.84.0';
+import { createSketch } from './sketch.js?v=0.85.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.85.0';
+import { initGps } from './gps.js?v=0.85.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.85.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.85.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.85.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.85.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.85.0';
+import { findTrees } from './trees.js?v=0.85.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.85.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.85.0';
 
-const VERSION = '0.84.0';
+const VERSION = '0.85.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -2659,7 +2659,14 @@ function siteImgDraw() {
   ctx.drawImage(img, 0, 0);
   ctx.restore();
 }
-map.on('moveend zoomend resize viewreset', siteImgDraw);
+// A pan only slides the pane this canvas sits in, so the (large, smoothed) aerial is redrawn once the pan settles;
+// a zoom or resize redraws it at once.
+let siteImgTimer = 0, siteImgZoom = null;
+map.on('moveend', () => {
+  clearTimeout(siteImgTimer);
+  if (map.getZoom() !== siteImgZoom) { siteImgZoom = map.getZoom(); siteImgDraw(); } else siteImgTimer = setTimeout(siteImgDraw, 140);
+});
+map.on('zoomend resize viewreset', () => { siteImgZoom = map.getZoom(); siteImgDraw(); });
 map.on('zoomstart', () => { siteImgCanvas.style.visibility = 'hidden'; });
 map.on('zoomend', () => { siteImgCanvas.style.visibility = ''; });
 
@@ -2850,6 +2857,166 @@ function drawingGeom(d) {
 }
 const centroidOf = pts => [pts.reduce((a, c) => a + c[0], 0) / pts.length, pts.reduce((a, c) => a + c[1], 0) / pts.length];
 
+// ----- Plan view picture cache: the site cut into tiles of DZT × DZT grid cells. Each tile keeps its existing and
+// proposed contours and its trees, drawn into its own small canvas at the current zoom. A brush stroke or a feature
+// edit re-traces and redraws only the tiles it touched; panning, hovering and drawing just paste the tiles.
+const DZT = 48;
+const DZT_MAX_PX = 2048;              // tiles bigger than this on screen (zoomed far in) are drawn directly
+const DZT_BUDGET = 40e6;              // cached pixels kept before tiles off screen are dropped
+function dzTilesInit(site) {
+  const g = site.grid, list = [];
+  const lvE = dzLevels(g);
+  for (let j0 = 0; j0 < g.ny - 1; j0 += DZT) for (let i0 = 0; i0 < g.nx - 1; i0 += DZT) {
+    const i1 = Math.min(g.nx - 1, i0 + DZT), j1 = Math.min(g.ny - 1, j0 + DZT);
+    const t = { i0, j0, i1, j1, x0: g.x0 + i0 * g.s, y0: g.y0 + j0 * g.s, x1: g.x0 + i1 * g.s, y1: g.y0 + j1 * g.s, trees: [], ver: 0, rmSig: 0, key: '', canvas: null };
+    t.exist = contourSegments(g, lvE, L => isMajor(L, site.interval), t);
+    t.prop = t.exist;
+    list.push(t);
+  }
+  const nti = Math.ceil((g.nx - 1) / DZT), ntj = Math.ceil((g.ny - 1) / DZT);
+  dz.tiles = { site, trees: null, list, nti, ntj, S: 0, rm: null, lv: lvE };
+  dzTilesTreeIndex();
+  dzConcatProp();
+}
+/** Which trees each tile shows (a crown across a tile edge is in both); redone if the site's tree list is replaced. */
+function dzTilesTreeIndex() {
+  const T = dz.tiles, g = T.site.grid, trees = T.site.context?.trees || [];
+  for (const t of T.list) { t.trees = []; t.ver++; }
+  trees.forEach((tr, n) => {
+    const a = Math.max(0, Math.floor((tr.x - tr.r - g.x0) / g.s / DZT)), b = Math.min(T.nti - 1, Math.floor((tr.x + tr.r - g.x0) / g.s / DZT));
+    const c = Math.max(0, Math.floor((tr.y - tr.r - g.y0) / g.s / DZT)), d = Math.min(T.ntj - 1, Math.floor((tr.y + tr.r - g.y0) / g.s / DZT));
+    for (let tj = c; tj <= d; tj++) for (let ti = a; ti <= b; ti++) T.list[tj * T.nti + ti].trees.push(n);
+  });
+  T.trees = trees; T.keys = trees.map(treeKey); T.rm = null;
+}
+/** dz.prop as single arrays (contour labels, the 3D view): joined from the tiles. */
+function dzConcatProp() {
+  const T = dz.tiles; if (!T) return;
+  const cache = {};
+  const join = k => cache[k] || (cache[k] = T.list.flatMap(t => t.prop[k]));
+  dz.prop = { get major() { return join('major'); }, get minor() { return join('minor'); }, get majorLv() { return join('majorLv'); }, get minorLv() { return join('minorLv'); } };
+}
+/** Re-trace the proposed contours in the tiles the design changed since last time (all of them if unknown). */
+function dzContoursUpdate(all = false) {
+  const T = dz.tiles, des = dz.design;
+  if (!T || T.site !== dz.site) return;
+  const box = des.takeContourDirty();
+  const pg = des.grid(), lv = dzLevels(pg), isM = L => isMajor(L, dz.site.interval);
+  for (const t of T.list) {
+    // A node change touches the cells on both sides of it.
+    if (!all && !(box && t.i0 <= box.i1 && t.i1 >= box.i0 - 1 && t.j0 <= box.j1 && t.j1 >= box.j0 - 1)) continue;
+    const nw = des.changed ? contourSegments(pg, lv, isM, t) : t.exist;
+    // Inside the changed box but not actually changed (between an old and a new pad spot): keep the picture.
+    const same = (x, y) => x.length === y.length && x.every((v, q) => v === y[q]);
+    if (nw !== t.prop && same(nw.major, t.prop.major) && same(nw.minor, t.prop.minor)) continue;
+    t.prop = nw;
+    t.ver++;
+  }
+  T.lv = lv;
+  dzConcatProp();
+}
+/** Tiles whose trees changed between removed and kept get redrawn. */
+function dzTilesTrees() {
+  const T = dz.tiles; if (!T) return;
+  if (T.trees !== (T.site.context?.trees || T.trees)) dzTilesTreeIndex();
+  const gone = treesRemoved(), show = dz.params.treeShow !== false;
+  if (T.rm === gone && T.rmShow === show) return;
+  T.rm = gone; T.rmShow = show;
+  const keys = T.keys;
+  for (const t of T.list) {
+    let h = 0;
+    for (const n of t.trees) if (gone.has(keys[n])) h = (h * 31 + n + 1) | 0;
+    if (h !== t.rmSig) { t.rmSig = h; t.ver++; }
+  }
+}
+/** Draw one tile's contours and trees with the context already in native coordinates (px = native units per pixel). */
+function dzTileContent(ctx, t, px) {
+  const strokeSegs = (arr, color, width) => {
+    if (!arr?.length) return;
+    ctx.beginPath();
+    for (let k = 0; k < arr.length; k += 4) { ctx.moveTo(arr[k], arr[k + 1]); ctx.lineTo(arr[k + 2], arr[k + 3]); }
+    ctx.strokeStyle = color; ctx.lineWidth = width * px; ctx.stroke();
+  };
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (dz.showExist) {
+    strokeSegs(t.exist.minor, 'rgba(200,205,210,0.35)', 0.8);
+    strokeSegs(t.exist.major, 'rgba(200,205,210,0.6)', 1.3);
+  }
+  strokeSegs(t.prop.minor, 'rgba(255,255,255,0.85)', 1);
+  strokeSegs(t.prop.major, '#ffb347', 2.2);
+  if (!t.trees.length || !visibility.trees) return;
+  const T = dz.tiles, keys = T.keys, gone = T.rm || TREE_EMPTY;
+  // Trees are clipped to the tile so a crown across two tiles isn't painted twice.
+  ctx.save(); ctx.beginPath(); ctx.rect(t.x0, t.y0, t.x1 - t.x0, t.y1 - t.y0); ctx.clip();
+  if (dz.params.showTrees !== false || dz.tool === 'trees') {
+    ctx.beginPath();
+    for (const n of t.trees) { if (gone.has(keys[n])) continue; const tr = T.trees[n]; ctx.moveTo(tr.x + tr.r, tr.y); ctx.arc(tr.x, tr.y, tr.r, 0, Math.PI * 2); }
+    ctx.fillStyle = 'rgba(22,163,74,0.32)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 2.6 * px; ctx.stroke();
+    ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 1.2 * px; ctx.stroke();
+  }
+  if (T.rmShow && gone.size) {
+    ctx.beginPath(); let any = false;
+    for (const n of t.trees) {
+      if (!gone.has(keys[n])) continue;
+      const tr = T.trees[n], xr = tr.r * 0.62; any = true;
+      ctx.moveTo(tr.x + tr.r, tr.y); ctx.arc(tr.x, tr.y, tr.r, 0, Math.PI * 2);
+      ctx.moveTo(tr.x - xr, tr.y - xr); ctx.lineTo(tr.x + xr, tr.y + xr); ctx.moveTo(tr.x - xr, tr.y + xr); ctx.lineTo(tr.x + xr, tr.y - xr);
+    }
+    if (any) {
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 3 * px; ctx.setLineDash([]); ctx.stroke();
+      ctx.strokeStyle = '#f05252'; ctx.lineWidth = 1.6 * px; ctx.setLineDash([5 * px, 3 * px]); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  ctx.restore();
+}
+/** Paste the tiles that are on screen, (re)drawing any that are out of date. ctx is in screen pixels × dpr. */
+function dzTilesDraw(ctx, M, dpr, W, H) {
+  const T = dz.tiles;
+  if (!T || T.site !== dz.site) return;
+  dzTilesTrees();
+  const S = M.scale * dpr;                                // device pixels per native unit
+  if (Math.abs(S - T.S) > T.S * 1e-4) { T.S = S; for (const t of T.list) t.key = ''; }
+  const style = `${dz.showExist ? 1 : 0}${dz.params.showTrees !== false || dz.tool === 'trees' ? 1 : 0}${visibility.trees ? 1 : 0}${T.rmShow ? 1 : 0}`;
+  // The view in native coordinates (inverse of the screen transform), with a margin.
+  const det = M.a * M.d - M.b * M.c;
+  const inv = (x, y) => { x -= M.e; y -= M.f; return [(M.d * x - M.c * y) / det, (-M.b * x + M.a * y) / det]; };
+  const cs = [inv(0, 0), inv(W, 0), inv(0, H), inv(W, H)];
+  const m = 40 / M.scale;
+  const vx0 = Math.min(...cs.map(c => c[0])) - m, vx1 = Math.max(...cs.map(c => c[0])) + m;
+  const vy0 = Math.min(...cs.map(c => c[1])) - m, vy1 = Math.max(...cs.map(c => c[1])) + m;
+  const px = 1 / M.scale;
+  ctx.setTransform(M.a * dpr, M.b * dpr, M.c * dpr, M.d * dpr, M.e * dpr, M.f * dpr);
+  let cached = 0;
+  for (const t of T.list) {
+    t.vis = t.x1 >= vx0 && t.x0 <= vx1 && t.y1 >= vy0 && t.y0 <= vy1;
+    if (!t.vis) continue;
+    const pw = Math.ceil((t.x1 - t.x0) * S) + 2, ph = Math.ceil((t.y1 - t.y0) * S) + 2;
+    if (pw > DZT_MAX_PX || ph > DZT_MAX_PX) {
+      t.canvas = null;
+      ctx.setTransform(M.a * dpr, M.b * dpr, M.c * dpr, M.d * dpr, M.e * dpr, M.f * dpr);
+      dzTileContent(ctx, t, px); continue;
+    }
+    const key = `${t.ver}|${style}`;
+    if (!t.canvas || t.key !== key) {
+      const c = t.canvas && t.canvas.width === pw && t.canvas.height === ph ? t.canvas : document.createElement('canvas');
+      c.width = pw; c.height = ph;                          // also clears it
+      const g = c.getContext('2d');
+      // 1 px of bleed around the tile; native y points up, canvas rows down.
+      g.setTransform(S, 0, 0, -S, 1 - t.x0 * S, 1 + t.y1 * S);
+      dzTileContent(g, t, 1 / S);
+      t.canvas = c; t.key = key;
+    }
+    // native → screen, then tile pixels → native: x = x0 + (u − 1) / S, y = y1 − (v − 1) / S.
+    const k = dpr / S;
+    ctx.setTransform(M.a * k, M.b * k, -M.c * k, -M.d * k, (M.a * t.x0 + M.c * t.y1 + M.e) * dpr, (M.b * t.x0 + M.d * t.y1 + M.f) * dpr);
+    ctx.drawImage(t.canvas, -1, -1);
+  }
+  ctx.setTransform(M.a * dpr, M.b * dpr, M.c * dpr, M.d * dpr, M.e * dpr, M.f * dpr);
+  for (const t of T.list) if (t.canvas) cached += t.canvas.width * t.canvas.height;
+  if (cached > DZT_BUDGET) for (const t of T.list) if (!t.vis && t.canvas) { cached -= t.canvas.width * t.canvas.height; t.canvas = null; t.key = ''; }
+}
+
 function dzDraw() {
   if ((dz.sel || null) !== dzPopId) dzPopBuild(); else dzPopPlace();
   if (dzIn3d()) dzDraw3d();
@@ -2887,39 +3054,12 @@ function dzDraw() {
     ctx.strokeStyle = color; ctx.lineWidth = width * px; ctx.stroke();
   };
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  if (dz.showExist && dz.exist) {
-    strokeSegs(dz.exist.minor, 'rgba(200,205,210,0.35)', 0.8);
-    strokeSegs(dz.exist.major, 'rgba(200,205,210,0.6)', 1.3);
-  }
-  if (dz.prop) {
-    strokeSegs(dz.prop.minor, 'rgba(255,255,255,0.85)', 1);
-    strokeSegs(dz.prop.major, '#ffb347', 2.2);
-  }
+  // Contours and trees: pictures per tile, drawn once at this zoom and redrawn only where they change.
+  dzTilesDraw(ctx, M, dpr, W, H);
+  native();
   ctx.strokeStyle = 'rgba(232,145,63,0.9)'; ctx.lineWidth = 1.5 * px; ctx.setLineDash([6 * px, 4 * px]);
   ctx.strokeRect(site.box.xmin, site.box.ymin, site.box.xmax - site.box.xmin, site.box.ymax - site.box.ymin);
   ctx.setLineDash([]);
-  // Trees, full strength (the map's own layers are dimmed while designing) — always while removing trees.
-  if ((dz.params.showTrees !== false || dz.tool === 'trees') && visibility.trees) {
-    const gone = treesRemoved();
-    ctx.beginPath();
-    for (const t of site.context?.trees || []) { if (gone.has(treeKey(t))) continue; ctx.moveTo(t.x + t.r, t.y); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2); }
-    ctx.fillStyle = 'rgba(22,163,74,0.32)'; ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 2.6 * px; ctx.stroke();
-    ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 1.2 * px; ctx.stroke();
-  }
-  // Removed trees, full strength here (the map's own layers are dimmed while designing).
-  const rmSet = dz.params.treeShow !== false ? treesRemoved() : TREE_EMPTY;
-  if (rmSet.size) {
-    ctx.beginPath();
-    for (const t of site.context?.trees || []) {
-      if (!rmSet.has(treeKey(t))) continue;
-      const xr = t.r * 0.62;
-      ctx.moveTo(t.x + t.r, t.y); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
-      ctx.moveTo(t.x - xr, t.y - xr); ctx.lineTo(t.x + xr, t.y + xr); ctx.moveTo(t.x - xr, t.y + xr); ctx.lineTo(t.x + xr, t.y - xr);
-    }
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 3 * px; ctx.setLineDash([]); ctx.stroke();
-    ctx.strokeStyle = '#f05252'; ctx.lineWidth = 1.6 * px; ctx.setLineDash([5 * px, 3 * px]); ctx.stroke(); ctx.setLineDash([]);
-  }
   const rmB = dz.params.treeShow !== false ? bldgsRemoved() : TREE_EMPTY;
   if (rmB.size) {
     ctx.beginPath();
@@ -3065,12 +3205,12 @@ function dzDraw() {
     ctx.fillStyle = col; ctx.fillText(t, sx, sy);
   }
   // Contour labels on index contours, spread out in screen space.
-  if (dz.showLabels && dz.prop?.majorLv?.length) {
+  if (dz.showLabels && dz.tiles?.site === site) {
     screen();
     ctx.font = '600 10.5px "IBM Plex Mono", ui-monospace, monospace';
-    const cell = 150, used = new Set(), seg = dz.prop.major, lv = dz.prop.majorLv;
+    const cell = 150, used = new Set();
     const Wc = W, Hc = H;
-    for (let k = 0, n = 0; k < seg.length; k += 4, n++) {
+    for (const tile of dz.tiles.list) if (tile.vis) for (let k = 0, n = 0, seg = tile.prop.major, lv = tile.prop.majorLv; k < seg.length; k += 4, n++) {
       const [x1, y1] = toScreen(M, seg[k], seg[k + 1]), [x2, y2] = toScreen(M, seg[k + 2], seg[k + 3]);
       const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
       if (mx < 20 || my < 20 || mx > Wc - 20 || my > Hc - 20 || Math.hypot(x2 - x1, y2 - y1) < 1.5) continue;
@@ -3358,14 +3498,16 @@ function dzRefresh(force = false) {
     if (!dz.design) { dzDraw(); return; }
     const busy = dz.stroking || !!dz.edit;
     const now = performance.now();
-    const due = force || !busy || now - dz.lastContour > 120;
+    // Mid-gesture the surface and contours catch up as often as they can be done in a fraction of the time.
+    const due = force || !busy || now - dz.lastContour > Math.max(30, 3 * (dz.contourCost || 0));
     if (dz.design.stale && due) dz.design.rebuild();
     dzUpdateRaster(false);
     if (dz.contourVer !== dz.design.version && due) {
-      const pg = dz.design.grid();
-      dz.prop = contourSegments(pg, dzLevels(pg), L => isMajor(L, dz.site.interval));
+      const t0 = performance.now();
+      dzContoursUpdate(dz.contourVer === -1);
       dz.contourVer = dz.design.version;
       dz.lastContour = performance.now();
+      dz.contourCost = dz.lastContour - t0;
     }
     dzDraw();
     if (busy || dz.contourVer !== dz.design.version || dz.design.stale) dzRefresh();
@@ -3382,8 +3524,8 @@ async function dzEnsure() {
   dz.site = site;
   dz.sel = null;
   dz.design = new Design(site.grid);
-  dz.exist = contourSegments(site.grid, dzLevels(site.grid), L => isMajor(L, site.interval));
-  dz.prop = dz.exist; dz.contourVer = dz.design.version;
+  dzTilesInit(site);
+  dz.contourVer = dz.design.version;
   dz.raster = null;
   try {
     const key = designKey(site.grid, site.zone.code);
@@ -5924,6 +6066,8 @@ function v3Dirty() {
   v3Timer = setTimeout(() => { v3Build(); flowKick(); }, 120);
 }
 
+const v3SiteIds = new WeakMap(); let v3SiteN = 0;
+function v3SiteId(site) { if (!v3SiteIds.has(site)) v3SiteIds.set(site, ++v3SiteN); return v3SiteIds.get(site); }
 function v3Build(resetView = false) {
   const site = state.result;
   if (!v3 || !site) return;
@@ -5950,12 +6094,18 @@ function v3Build(resetView = false) {
   v3.site = site;
   v3.setGhost?.(both ? { z: site.grid.z, delta: des.delta, seg: v3ExistSegs } : null);
   v3.setFeatures(prop ? v3Features(des, site) : []);
-  const vb = v3Buildings(site);
-  v3.setBuildings(vb, { keys: vb.keys, colors: vb.colors });
-  v3.setBuildingCuts?.(vb.caps);
+  // Buildings and trees don't follow the grading: while the ground is being shaped they are rebuilt only when
+  // something they show changes (rebuilding ~thousands of trees every live update was most of a 3D frame).
+  const bSig = [v3SiteId(site), v3.ex, v3.z0, JSON.stringify(vis()), [...(treesDesignShown() ? bldgsRemoved() : TREE_EMPTY)].join(';'), treesDesignShown(), curView(), v3Both(), dz.params.treeShow, sketch.diagram, sketch.version].join('|');
+  if (v3.bSig !== bSig) {
+    const vb = v3Buildings(site);
+    v3.setBuildings(vb, { keys: vb.keys, colors: vb.colors });
+    v3.setBuildingCuts?.(vb.caps);
+    v3.setDemoBuildings?.(vb.demo);
+    v3.bSig = bSig;
+  }
   northDraw();
   v3.setTreeOpacity(dz.mode === 'diagram' ? 1 - dg.treeFade : 1);
-  v3.setDemoBuildings?.(vb.demo);
   v3.setSketch(sketch.tris(v3.ex || 1), sketch.parking3d());
   v3.setDiagram(dz.mode === 'diagram');
   presUi();
@@ -5966,7 +6116,13 @@ function v3Build(resetView = false) {
   // Diagram: trees standing inside the highlighted zone keep their natural greens (the rest take the diagram tint).
   const hz = dz.mode === 'diagram' ? presRings(site) : null;
   const inHz = hz && (t => { let inside = false; for (const R of hz) for (let a = 0, k = R.length - 1; a < R.length; k = a++) { const [ax, ay] = R[a], [bx, by] = R[k]; if ((ay > t.y) !== (by > t.y) && t.x < ax + (t.y - ay) / (by - ay) * (bx - ax)) inside = !inside; } return inside; });
-  v3.setTrees(allTrees.length ? allTrees : null, { base: dgC.tree, paint: t => dgC.painted('t', treeKey(t)), natural: inHz || null });
+  let h = allTrees.length;
+  for (const t of allTrees) h = (h * 31 + Math.round(t.x * 8) * 7 + Math.round(t.y * 8) + (t.ghost ? 1 : 0)) | 0;
+  const tSig = [v3SiteId(site), h, v3.ex, v3.z0, dz.mode, sketch.version, String(dgC.tree), hz ? JSON.stringify(hz) : ''].join('|');
+  if (v3.tSig !== tSig) {
+    v3.setTrees(allTrees.length ? allTrees : null, { base: dgC.tree, paint: t => dgC.painted('t', treeKey(t)), natural: inHz || null });
+    v3.tSig = tSig;
+  }
   v3.setNotes(sketch.notes3d());
   v3.setRevit(sketch.revit3d());
   sunApply3d();

@@ -38,16 +38,24 @@ export class Design {
     this.zRange = [lo, hi];
   }
 
-  get changed() { return this.features.length > 0 || this.brush.some(v => v !== 0); }
+  // Whether the brush layer holds any change: cached (a full scan of the layer is ~1M cells on a big site).
+  get changed() {
+    if (this.features.length) return true;
+    if (this._bnz === undefined || this._bnzOf !== this.brush) { this._bnz = this.brush.some(v => v !== 0); this._bnzOf = this.brush; }
+    return this._bnz;
+  }
   /** Anything in the design: grading, or trees removed / kept. */
   get edited() { return this.changed || this.treesOut.size > 0 || this.treesKeep.size > 0 || this.bldgOut.size > 0; }
   _trees(saved) { this.treesOut = new Set(saved?.treesOut || []); this.treesKeep = new Set(saved?.treesKeep || []); this.bldgOut = new Set(saved?.bldgOut || []); }
   grid() { return { ...this.g, z: this.z }; }
 
   _markDirty(i0, j0, i1, j1) {
-    const d = this.dirty;
-    this.dirty = d ? { i0: Math.min(d.i0, i0), j0: Math.min(d.j0, j0), i1: Math.max(d.i1, i1), j1: Math.max(d.j1, j1) } : { i0, j0, i1, j1 };
+    const u = (d) => d ? { i0: Math.min(d.i0, i0), j0: Math.min(d.j0, j0), i1: Math.max(d.i1, i1), j1: Math.max(d.j1, j1) } : { i0, j0, i1, j1 };
+    this.dirty = u(this.dirty);          // for the cut/fill picture
+    this.cdirty = u(this.cdirty);        // for the contours (taken separately)
   }
+  /** Grid nodes changed since the last call (for redrawing contours only there), or null. */
+  takeContourDirty() { const d = this.cdirty; this.cdirty = null; return d; }
   _allDirty() { this._markDirty(0, 0, this.g.nx - 1, this.g.ny - 1); this.version++; }
 
   /** Bilinear sample of an array on the grid at native (x, y); NaN outside. */
@@ -175,6 +183,7 @@ export class Design {
       }
     }
     st.hit = true;
+    this._bnz = undefined;
     if (plain) { this._markDirty(i0, j0, i1, j1); this.version++; } else this.stale = true;
   }
 
@@ -230,9 +239,21 @@ export class Design {
       } catch { f.out = null; }
     }
     this.delta = D;
-    for (let k = 0; k < D.length; k++) this.z[k] = E[k] + D[k];
+    // Only the nodes whose proposed height moved are marked: the contours and cut/fill picture are redrawn there.
+    const { nx } = this.g, Z = this.z;
+    let i0 = Infinity, j0 = Infinity, i1 = -1, j1 = -1;
+    for (let k = 0; k < D.length; k++) {
+      const v = E[k] + D[k];
+      if (v !== Z[k] && !(v !== v && Z[k] !== Z[k])) {
+        Z[k] = v;
+        const i = k % nx, j = (k - i) / nx;
+        if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j;
+      }
+    }
     this.stale = false;
-    this._allDirty();
+    this._bnz = undefined;
+    if (i1 >= 0) this._markDirty(i0, j0, i1, j1);
+    this.version++;
   }
 
   _forBox(xmin, ymin, xmax, ymax, fn) {
@@ -566,13 +587,15 @@ export class Design {
  * Fast marching squares for display: line segments only (no joining), as flat [x1,y1,x2,y2,...] arrays,
  * split into index (major) and intermediate (minor) levels. Native coordinates.
  */
-export function contourSegments(g, levels, isMajor) {
+export function contourSegments(g, levels, isMajor, cells = null) {
   const { nx, ny, z, x0, y0, s } = g;
   const major = [], minor = [], majorLv = [], minorLv = [];
   if (!levels.length) return { major, minor, majorLv, minorLv };
   const lo = levels[0], step = levels.length > 1 ? levels[1] - levels[0] : 1;
-  for (let j = 0; j < ny - 1; j++) {
-    for (let i = 0; i < nx - 1; i++) {
+  // cells: { i0, j0, i1, j1 } = only cells i0 ≤ i < i1, j0 ≤ j < j1 (a tile of the plan view).
+  const ci0 = cells ? cells.i0 : 0, cj0 = cells ? cells.j0 : 0, ci1 = cells ? cells.i1 : nx - 1, cj1 = cells ? cells.j1 : ny - 1;
+  for (let j = cj0; j < cj1; j++) {
+    for (let i = ci0; i < ci1; i++) {
       const k = j * nx + i;
       const bl = z[k], br = z[k + 1], tl = z[k + nx], tr = z[k + nx + 1];
       if (Number.isNaN(bl) || Number.isNaN(br) || Number.isNaN(tl) || Number.isNaN(tr)) continue;
