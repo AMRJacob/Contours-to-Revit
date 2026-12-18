@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.85.0';
-import { fetchElevation, sample } from './dem.js?v=0.85.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.85.0';
-import { Dxf } from './dxf.js?v=0.85.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.85.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.85.0';
-import { Flow } from './flow.js?v=0.85.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.86.0';
+import { fetchElevation, sample } from './dem.js?v=0.86.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.86.0';
+import { Dxf } from './dxf.js?v=0.86.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.86.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.86.0';
+import { Flow } from './flow.js?v=0.86.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.85.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.85.0';
-import { initGps } from './gps.js?v=0.85.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.85.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.85.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.85.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.85.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.85.0';
-import { findTrees } from './trees.js?v=0.85.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.85.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.85.0';
+import { createSketch } from './sketch.js?v=0.86.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.86.0';
+import { initGps } from './gps.js?v=0.86.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.86.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.86.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.86.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.86.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.86.0';
+import { findTrees } from './trees.js?v=0.86.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.86.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.86.0';
 
-const VERSION = '0.85.0';
+const VERSION = '0.86.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -1134,6 +1134,7 @@ function showResults(site) {
   src.innerHTML = html;
   document.querySelector('.tab[data-view="preview"]').disabled = false;
   document.querySelector('.tab[data-view="3d"]').disabled = false;
+  document.querySelector('.tab[data-view="walk"]').disabled = false;
   $('flow-toggle').disabled = false;
   $('sun-toggle').disabled = false;
   $('wind-toggle').disabled = false;
@@ -1487,12 +1488,17 @@ function renderPreview() {
   drawMap(canvas, site, 'preview');
 }
 
-const curView = () => document.querySelector('.tab[data-view].active')?.dataset.view || 'map';
+// The Walk tab is the 3D view with a first-person camera, so everything that follows the 3D view treats it as '3d'.
+const walkOn = () => document.querySelector('.tab[data-view].active')?.dataset.view === 'walk';
+const curView = () => { const v = document.querySelector('.tab[data-view].active')?.dataset.view || 'map'; return v === 'walk' ? '3d' : v; };
 document.querySelectorAll('.tab[data-view]').forEach(t => t.addEventListener('click', () => {
   if (t.disabled) return;
   document.querySelectorAll('.tab[data-view]').forEach(o => { o.classList.toggle('active', o === t); o.setAttribute('aria-selected', String(o === t)); });
   try { if (t.dataset.view !== '3d') presStop(); presUi(); } catch { /* (before the image settings are set up) */ }
-  const v = t.dataset.view;
+  const v = t.dataset.view === 'walk' ? '3d' : t.dataset.view;
+  $('v3-walk-hint').hidden = t.dataset.view !== 'walk'; $('v3-orbit-hint').hidden = t.dataset.view === 'walk';
+  $('view3d').classList.toggle('v3-walking', t.dataset.view === 'walk');
+  if (v !== '3d') v3?.setWalk(false);
   $('preview').hidden = v !== 'preview';
   $('view3d').hidden = v !== '3d';
   if (v === 'preview') renderPreview();
@@ -2849,6 +2855,25 @@ function rotateFeature(geom0, p0, type, pivot, deg) {
 }
 const bearingOf = (from, to) => Math.atan2(to[0] - from[0], to[1] - from[1]) * 180 / Math.PI;
 
+/** Frame angle of the rectangle pad being drawn: project north plus any turn given with Shift while drawing. */
+function dzDrawRot(d) { return dzShapeParams('pad').rot + (d.rot || 0); }
+/**
+ * Drag the shape being drawn to xy. Shift: lines and paths lock to the project axes; a rectangle pad keeps its size
+ * and turns about its first corner to follow the cursor, then resizes in that turned frame once Shift is let go.
+ */
+function dzDrawTo(d, xy, shift) {
+  if (d.kind === 'pad' && d.shape === 'rect') {
+    if (!shift) { d.spin = null; d.b = xy; return; }
+    if (!d.spin) d.spin = { b0: d.b, rot0: d.rot || 0, from: xy };
+    if (Math.hypot(d.spin.from[0] - d.a[0], d.spin.from[1] - d.a[1]) < 1e-6) { d.spin.from = xy; return; }
+    let deg = bearingOf(d.a, xy) - bearingOf(d.a, d.spin.from);
+    deg = ((deg + 540) % 360) - 180;
+    d.b = rotateFeature({ a: d.a, b: d.spin.b0 }, {}, 'slope', d.a, deg).geom.b;
+    d.rot = d.spin.rot0 + deg;
+    return;
+  }
+  d.b = shift && d.kind !== 'pad' ? orthoSnap(d.a, xy) : xy;
+}
 /** Geometry of the shape being dragged out. */
 function drawingGeom(d) {
   if (d.kind === 'pad' && d.shape === 'circle') return { shape: 'circle', c: d.a, r: Math.max(Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]), 1e-6) };
@@ -3171,7 +3196,7 @@ function dzDraw() {
   for (const f of des.features) drawFeature(f, f.id === dz.sel, false);
   if (dz.drawing) {
     const d = dz.drawing;
-    drawFeature({ type: d.kind, geom: drawingGeom(d), p: dzShapeParams(d.kind) }, false, true);
+    drawFeature({ type: d.kind, geom: drawingGeom(d), p: d.kind === 'pad' ? { ...dzShapeParams('pad'), rot: dzDrawRot(d) } : dzShapeParams(d.kind) }, false, true);
   }
   if (dz.poly?.pts.length) {
     native();
@@ -3987,7 +4012,7 @@ function dzBarShow() {
 window.addEventListener('resize', () => requestAnimationFrame(dzBarShow));
 
 // ----- The grading tools in the 3D view: same handlers, points picked on the ground, a light overlay -----
-function dzIn3d() { return dz.mode === 'design' && !!dz.design && !!v3 && curView() === '3d'; }
+function dzIn3d() { return dz.mode === 'design' && !!dz.design && !!v3 && curView() === '3d' && !walkOn(); }
 var dz3dCanvas = null;
 /** Screen position of a native point (map, or the 3D view on the proposed ground). */
 function dzScr(x, y) {
@@ -4054,7 +4079,7 @@ function dzDraw3d() {
   g.setLineDash([6, 4]); g.strokeStyle = ORG; g.lineWidth = 2;
   const d = dz.drawing;
   if (d) {
-    const pts = d.kind === 'pad' ? (d.shape === 'circle' ? circle(d.a, Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1])) : Design.padCorners({ a: d.a, b: d.b }, dzShapeParams('pad').rot)) : [d.a, d.b];
+    const pts = d.kind === 'pad' ? (d.shape === 'circle' ? circle(d.a, Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1])) : Design.padCorners({ a: d.a, b: d.b }, dzDrawRot(d))) : [d.a, d.b];
     if (path(pts, d.kind === 'pad')) g.stroke();
   }
   if (dz.poly && path([...dz.poly.pts, ...(dz.cursor ? [dz.cursor] : [])], false)) g.stroke();
@@ -4191,7 +4216,7 @@ function dzReadout(xy) {
   let extra = '';
   if (dz.drawing) {
     const L = Math.hypot(dz.drawing.b[0] - dz.drawing.a[0], dz.drawing.b[1] - dz.drawing.a[1]) * dz.site.toOut;
-    extra = dz.drawing.kind === 'pad' && dz.drawing.shape === 'circle' ? ` · ⌀ ${fmt(L * 2, 0)} ${u}` : dz.drawing.kind === 'pad' ? (() => { const cs = Design.padCorners({ a: dz.drawing.a, b: dz.drawing.b }, dzShapeParams('pad').rot); return ` · ${fmt(Math.hypot(cs[1][0] - cs[0][0], cs[1][1] - cs[0][1]) * dz.site.toOut, 0)} × ${fmt(Math.hypot(cs[3][0] - cs[0][0], cs[3][1] - cs[0][1]) * dz.site.toOut, 0)} ${u}`; })() : ` · ${fmt(L, 0)} ${u}`;
+    extra = dz.drawing.kind === 'pad' && dz.drawing.shape === 'circle' ? ` · ⌀ ${fmt(L * 2, 0)} ${u}` : dz.drawing.kind === 'pad' ? (() => { const cs = Design.padCorners({ a: dz.drawing.a, b: dz.drawing.b }, dzDrawRot(dz.drawing)), turn = dz.drawing.rot ? ` · turned ${fmt(((dz.drawing.rot % 360) + 360) % 360, 1)}°` : dz.drawing.shape === 'rect' ? ' · Shift to turn' : ''; return ` · ${fmt(Math.hypot(cs[1][0] - cs[0][0], cs[1][1] - cs[0][1]) * dz.site.toOut, 0)} × ${fmt(Math.hypot(cs[3][0] - cs[0][0], cs[3][1] - cs[0][1]) * dz.site.toOut, 0)} ${u}${turn}`; })() : ` · ${fmt(L, 0)} ${u}`;
   }
   if (dz.edit?.handle === 'rot' && dz.edit.moved) extra = ` · rotated ${dz.edit.angle >= 0 ? '' : '−'}${Math.abs(dz.edit.angle).toFixed(1)}° ${dz.edit.angle >= 0 ? 'clockwise' : 'counter-clockwise'}${Math.abs(dz.edit.angle) % 15 === 0 ? '' : ' (Shift: 15° steps)'}`;
   else if (dz.poly) extra = dz.poly.kind === 'pad'
@@ -4407,7 +4432,7 @@ function dzMove(ev) {
   dz.cursor = dz.poly && shift ? orthoSnap(dz.poly.pts.at(-1), xy) : xy;
   if (dz.tool === 'trees' || dz.tool === 'bldgs') { dzTreeMove(ev); dzReadout(xy); return; }
   if (dz.stroking) dzStrokeTo(xy);
-  else if (dz.drawing) dz.drawing.b = shift && dz.drawing.kind !== 'pad' ? orthoSnap(dz.drawing.a, xy) : xy;
+  else if (dz.drawing) dzDrawTo(dz.drawing, xy, shift);
   else if (dz.edit) dzEditMove(xy, shift);
   else if (dz.design.features.length) {
     const hit = dzHit(ev.cp), el = dzIn3d() ? v3.el : map.getContainer();
@@ -4453,7 +4478,7 @@ function dzUp(xy, shift) {
   if (dz.tstroke) { dzTreeUp(); return; }
   // Shapes end exactly where the button is released (not at the last mouse-move).
   if ((dz.drawing || dz.edit) && dz.site && xy?.every(Number.isFinite)) {
-    if (dz.drawing) dz.drawing.b = shift && dz.drawing.kind !== 'pad' ? orthoSnap(dz.drawing.a, xy) : xy;
+    if (dz.drawing) dzDrawTo(dz.drawing, xy, shift);
     else dzEditMove(xy, shift);
   }
   if (dz.stroking) {
@@ -4465,10 +4490,10 @@ function dzUp(xy, shift) {
     const L = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
     if (L < dz.site.grid.s * 2) { dzDraw(); return; }
     if (d.kind === 'pad' && d.shape === 'rect') {
-      const cs = Design.padCorners({ a: d.a, b: d.b }, dzShapeParams('pad').rot);
+      const cs = Design.padCorners({ a: d.a, b: d.b }, dzDrawRot(d));
       if (Math.hypot(cs[1][0] - cs[0][0], cs[1][1] - cs[0][1]) < dz.site.grid.s || Math.hypot(cs[3][0] - cs[0][0], cs[3][1] - cs[0][1]) < dz.site.grid.s) { dzDraw(); return; }
     }
-    const f = dz.design.addFeature(d.kind, drawingGeom(d), dzShapeParams(d.kind));
+    const f = dz.design.addFeature(d.kind, drawingGeom(d), d.kind === 'pad' ? { ...dzShapeParams('pad'), rot: dzDrawRot(d) % 360 } : dzShapeParams(d.kind));
     dzSelect(f.id);
     dzAfterChange();
     if (d.kind === 'pad' && !Number.isFinite(f.p.elev)) { setStatus(`Pad set to the ground at its centre (${f.out?.elev?.toFixed(2)}). Type an elevation to change it.`); $('dz-pelev').focus(); }
@@ -5070,6 +5095,7 @@ function clearAll() {
   if (curView() !== 'map') document.querySelector('.tab[data-view="map"]').click();
   document.querySelector('.tab[data-view="preview"]').disabled = true;
   document.querySelector('.tab[data-view="3d"]').disabled = true;
+  document.querySelector('.tab[data-view="walk"]').disabled = true;
   flowSet(false); $('flow-toggle').disabled = true;
   sunSet(false); $('sun-toggle').disabled = true;
   windSet(false); $('wind-toggle').disabled = true;
@@ -6054,8 +6080,11 @@ async function v3Open() {
   }
   if (curView() !== '3d') return;
   v3.show(true);
+  const ex = walkOn() ? 1 : Number($('v3-ex').value);   // walking is at true scale
+  if (v3.ex !== ex) v3.setExaggeration(ex);
   v3Build();
-  sketch.attach3d(v3);          // the sketch toolbar and tools carry on in 3D
+  v3.setWalk(walkOn(), walkOpts());
+  sketch.attach3d(walkOn() ? null : v3);   // the sketch toolbar and tools carry on in 3D (not while walking: drags look)
   dzAttach();                   // and so do the grading tools
   flowKick();
 }
@@ -6353,10 +6382,45 @@ try { const ex = parseFloat(localStorage.getItem('c2r-v3ex')); if (ex >= 1 && ex
 $('v3-ex').addEventListener('input', e => {
   $('v3-ex-v').textContent = `${e.target.value}×`;
   try { localStorage.setItem('c2r-v3ex', e.target.value); } catch { /* ignore */ }
-  if (v3) { v3.setExaggeration(Number(e.target.value)); v3Build(); }
+  if (v3 && !walkOn()) { v3.setExaggeration(Number(e.target.value)); v3Build(); }
 });
 document.querySelectorAll('input[name="v3s"]').forEach(r => r.addEventListener('change', () => { v3Build(); flowKick(); }));
 $('v3-reset').addEventListener('click', () => v3?.resetView());
+
+// ---------- Walkthrough (the Walk tab) ----------
+function walkOpts() {
+  const ft = (state.result?.units || units()) !== 'm', u = ft ? 'ft' : 'm';
+  return {
+    eye: ft ? 5.5 : 1.7, speed: ft ? 12 : 3.5,
+    onInfo: ({ h, speed, ground }) => {
+      $('v3-walk-info').textContent = ` · eye ${h.toFixed(1)} ${u} above ground (el. ${ground.toFixed(1)}) · ${Math.round(speed)} ${u}/s`;
+    },
+  };
+}
+// U / I move the sun earlier / later in the day while walking (held = continuous; turns the sun on if it's off).
+const walkSun = { keys: new Set(), t: 0 };
+function walkSunStep() {
+  const dir = (walkSun.keys.has('KeyI') ? 1 : 0) - (walkSun.keys.has('KeyU') ? 1 : 0);
+  if (!dir || !walkOn() || !state.result) { clearInterval(walkSun.t); walkSun.t = 0; return; }
+  if (!sunS.on) sunSet(true);
+  if (sunS.mode !== 'time') { const r = document.querySelector('input[name="sun-mode"][value="time"]'); r.checked = true; r.dispatchEvent(new Event('change')); }
+  sunStop();
+  const el = $('sun-time'), v = Math.max(Number(el.min), Math.min(Number(el.max), Number(el.value) + dir * 5));
+  if (String(v) === el.value) return;
+  el.value = String(v);
+  sunReadout(); sunLater();
+}
+window.addEventListener('keydown', e => {
+  if (!walkOn() || (e.code !== 'KeyU' && e.code !== 'KeyI') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  e.preventDefault(); e.stopPropagation();
+  if (walkSun.keys.has(e.code)) return;
+  walkSun.keys.add(e.code);
+  walkSunStep();
+  if (!walkSun.t) walkSun.t = setInterval(walkSunStep, 100);
+}, true);
+window.addEventListener('keyup', e => { walkSun.keys.delete(e.code); });
+window.addEventListener('blur', () => walkSun.keys.clear());
 // Aerial strength on the 3D ground (live; at 0 the ground is plain with dark contours, minor ones included).
 const v3AerialShow = v => { $('v3-aerial-v').textContent = `${v}%`; };
 try { const a = localStorage.getItem('c2r-v3aerial'); if (a !== null && Number(a) >= 0 && Number(a) <= 100) { $('v3-aerial').value = a; v3AerialShow(a); } } catch { /* ignore */ }

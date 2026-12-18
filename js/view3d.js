@@ -56,9 +56,10 @@ export class SiteView3D {
   _loop() {
     this._raf = 0;
     if (!this.visible) return;
-    this.controls.update();
+    const now = performance.now(), dt = now - (this._tPrev || now); this._tPrev = now;
+    this._nav(dt);
     for (const f of Object.values(this.frames)) f();
-    const now = performance.now(); this._treeLod(now - (this._tPrev || now)); this._tPrev = now;
+    this._treeLod(dt);
     this.renderer.render(this.scene, this.camera);
     this._raf = requestAnimationFrame(this._loop);
   }
@@ -718,7 +719,7 @@ export class SiteView3D {
     const pr = r.getPixelRatio(), draft = this.draft?.visible;
     if (this.draft) this.draft.visible = false;
     r.setPixelRatio(1); r.setSize(W, H, false);
-    this.controls.update();
+    this._nav(0);
     for (const fr of Object.values(this.frames)) fr();
     r.render(this.scene, this.camera);
     const out = document.createElement('canvas'); out.width = W; out.height = H;
@@ -1028,7 +1029,7 @@ export class SiteView3D {
 
   /** The current view as an image (renders a frame first so the drawing buffer is fresh). */
   snapshot() {
-    this.controls.update();
+    this._nav(0);
     for (const f of Object.values(this.frames)) f();
     this.renderer.render(this.scene, this.camera);
     return this.renderer.domElement;
@@ -1133,7 +1134,118 @@ export class SiteView3D {
     this.controls.zoomSpeed = 1.2 * m;
   }
 
+  // ---- Walkthrough: first-person camera at eye height. WASD / arrows move, drag looks, Q / E down / up,
+  // Shift runs, wheel sets the walking speed, double-click jumps to that spot. Height is kept above the ground.
+  /** Orbit controls or the walk camera, once per frame (dt ms). */
+  _nav(dt) { if (this.walk) this._walkStep(dt); else this.controls.update(); }
+
+  /** on: start / stop walking. opts: { eye (output units), speed (output units / s), onInfo(info) } */
+  setWalk(on, opts = {}) {
+    if (!!this.walk === !!on) { if (on) Object.assign(this.walk, opts); return; }
+    const el = this.renderer.domElement;
+    if (on) {
+      this._orbit = { pos: this.camera.position.clone(), tgt: this.controls.target.clone(), fov: this.camera.fov, near: this.camera.near };
+      this.controls.enabled = false;
+      const w = this.walk = { eye: 5.5, speed: 12, keys: new Set(), yaw: 0, pitch: 0, x: 0, z: 0, h: 5.5, y: NaN, look: null, ...opts };
+      w.h = w.eye;
+      w.kd = e => {
+        if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return;
+        const c = e.code;
+        if (!/^(Key[WASDQE]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(c)) return;
+        w.keys.add(c); if (!c.startsWith('Shift')) { e.preventDefault(); e.stopPropagation(); }
+      };
+      w.ku = e => { w.keys.delete(e.code); };
+      w.blur = () => w.keys.clear();
+      w.pd = e => {
+        if (e.button !== 0 && e.button !== 2) return;
+        w.look = { x: e.clientX, y: e.clientY, id: e.pointerId }; el.setPointerCapture?.(e.pointerId); e.preventDefault();
+      };
+      w.pm = e => {
+        if (!w.look || e.pointerId !== w.look.id) return;
+        const dx = e.clientX - w.look.x, dy = e.clientY - w.look.y; w.look.x = e.clientX; w.look.y = e.clientY;
+        w.yaw -= dx * 0.0035; w.pitch = Math.max(-1.45, Math.min(1.45, w.pitch - dy * 0.0035));
+      };
+      w.pu = e => { if (w.look && e.pointerId === w.look.id) w.look = null; };
+      w.wh = e => { e.preventDefault(); w.speed = Math.max(1, Math.min(400, w.speed * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); this._walkInfo(true); };
+      w.dc = e => {
+        const r = this.el.getBoundingClientRect(), p = this.pickGround(e.clientX - r.left, e.clientY - r.top);
+        if (!p) return;
+        const v = this.world(p[0], p[1], p[2]); w.x = v.x; w.z = v.z; w.y = NaN;
+      };
+      w.cm = e => e.preventDefault();
+      window.addEventListener('keydown', w.kd, true); window.addEventListener('keyup', w.ku, true); window.addEventListener('blur', w.blur);
+      el.addEventListener('pointerdown', w.pd); el.addEventListener('pointermove', w.pm); el.addEventListener('pointerup', w.pu);
+      el.addEventListener('pointercancel', w.pu); el.addEventListener('wheel', w.wh, { passive: false }); el.addEventListener('dblclick', w.dc);
+      el.addEventListener('contextmenu', w.cm);
+      el.classList.add('walking');
+      // Start where the orbit view was looking, facing the same way.
+      const d = this._orbit.tgt.clone().sub(this._orbit.pos);
+      w.yaw = Math.atan2(-d.x, -d.z); w.pitch = 0;
+      this._walkStart(this._orbit.tgt);
+      this.camera.fov = 60;
+    } else {
+      const w = this.walk; this.walk = null;
+      window.removeEventListener('keydown', w.kd, true); window.removeEventListener('keyup', w.ku, true); window.removeEventListener('blur', w.blur);
+      el.removeEventListener('pointerdown', w.pd); el.removeEventListener('pointermove', w.pm); el.removeEventListener('pointerup', w.pu);
+      el.removeEventListener('pointercancel', w.pu); el.removeEventListener('wheel', w.wh); el.removeEventListener('dblclick', w.dc);
+      el.removeEventListener('contextmenu', w.cm);
+      el.classList.remove('walking');
+      const o = this._orbit;
+      this.camera.rotation.set(0, 0, 0);
+      if (o) { this.camera.position.copy(o.pos); this.controls.target.copy(o.tgt); this.camera.fov = o.fov; this.camera.near = o.near; }
+      this.controls.enabled = true;
+      this.camera.updateProjectionMatrix();
+      this.controls.update();
+    }
+  }
+  /** Put the walker on the ground at world point at (default: the site centre). */
+  _walkStart(at) {
+    const w = this.walk; if (!w) return;
+    w.x = at ? at.x : 0; w.z = at ? at.z : 0;
+    if (Number.isNaN(this.groundY(w.x, w.z))) { w.x = 0; w.z = 0; }
+    w.h = w.eye; w.y = NaN;
+    this.camera.near = Math.max(0.05, w.eye / 40);
+    this.camera.rotation.order = 'YXZ';
+    this.camera.updateProjectionMatrix();
+    this._walkStep(0);
+  }
+  _walkStep(dt) {
+    const w = this.walk, K = w.keys, s = Math.min(dt, 100) / 1000;
+    const run = K.has('ShiftLeft') || K.has('ShiftRight') ? 4 : 1, v = w.speed * run * s;
+    if (K.has('ArrowLeft')) w.yaw += 1.6 * s;
+    if (K.has('ArrowRight')) w.yaw -= 1.6 * s;
+    let f = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0);
+    let r = (K.has('KeyD') ? 1 : 0) - (K.has('KeyA') ? 1 : 0);
+    if (f || r) {
+      const n = Math.hypot(f, r); f /= n; r /= n;
+      const sy = Math.sin(w.yaw), cy = Math.cos(w.yaw);
+      const nx = w.x + (-sy * f + cy * r) * v, nz = w.z + (-cy * f - sy * r) * v;
+      // Stay over the model (slide along the edge rather than stopping dead).
+      if (!Number.isNaN(this.groundY(nx, nz))) { w.x = nx; w.z = nz; }
+      else if (!Number.isNaN(this.groundY(nx, w.z))) w.x = nx;
+      else if (!Number.isNaN(this.groundY(w.x, nz))) w.z = nz;
+    }
+    const up = (K.has('KeyE') ? 1 : 0) - (K.has('KeyQ') ? 1 : 0);
+    if (up) w.h = Math.max(w.eye * 0.25, w.h + up * v);
+    let gy = this.groundY(w.x, w.z); if (Number.isNaN(gy)) gy = Number.isNaN(w.gy) ? 0 : w.gy;
+    w.gy = gy;
+    const ty = gy + w.h;
+    w.y = Number.isNaN(w.y) ? ty : w.y + (ty - w.y) * Math.min(1, s * 12);   // ease over bumps in the ground
+    this.camera.position.set(w.x, w.y, w.z);
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.set(w.pitch, w.yaw, 0);
+    this.camera.updateMatrixWorld();
+    this._walkInfo();
+  }
+  _walkInfo(now) {
+    const w = this.walk; if (!w?.onInfo) return;
+    const t = performance.now(); if (!now && t - (w.infoT || 0) < 200) return; w.infoT = t;
+    const [, , z] = this.native(new THREE.Vector3(w.x, w.gy || 0, w.z));
+    w.onInfo({ h: w.h, speed: w.speed, ground: z });
+  }
+
   resetView() {
+    if (this.walk) { this._walkStart(); return; }
     const g = this.g, k = this.k;
     const w = (g.nx - 1) * g.s * k, h = (g.ny - 1) * g.s * k, size = Math.max(w, h);
     const mid = ((this.zmin + this.zmax) / 2 - this.z0) * this.ex;

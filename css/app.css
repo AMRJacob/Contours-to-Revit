@@ -509,6 +509,11 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 #pres-save { margin-top: 8px; }
 #pres-save:disabled { opacity: .6; cursor: default; }
 .v3-hint { position: absolute; z-index: 2; bottom: 8px; left: 12px; margin: 0; font-size: 12px; color: #aab3b9; pointer-events: none; }
+.v3-walk-hint { right: 12px; padding: 5px 10px; border-radius: 6px; background: rgba(20, 26, 30, 0.72); color: #d6dde2; width: fit-content; }
+.v3-walk-hint b { color: #fff; font-weight: 600; }
+#v3-walk-info { color: #9fb4c2; }
+.v3-stage canvas.walking { cursor: grab; touch-action: none; }
+.v3-stage canvas.walking:active { cursor: grabbing; }
 .v3-msg { position: absolute; z-index: 2; inset: 0; margin: auto; height: fit-content; text-align: center; color: #e7e4dd; font-size: 14px; }
 
 /* General settings */
