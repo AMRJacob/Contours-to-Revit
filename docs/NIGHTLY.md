@@ -22,6 +22,15 @@ Read this whole file at the start of every nightly session, then `docs/NIGHTLY-L
   - **Research (a short slice of each night, mostly nights 1–3):** use web search to look at what site-planning / feasibility / civil tools do (e.g. Hektar, TestFit, Forma, Civil 3D site tools, SketchUp, Land F/X) and at city-builder and building games for interaction ideas (placing, snapping, road drawing, live budget feedback). Note in the log *what problem each solves*, then design our own answer. **Do not copy** layouts, icons, names, artwork or distinctive workflows; never reproduce their assets or text. Record sources (URLs) for anything researched.
   - **Game feel as a design rule:** instant visual response to every action; drawing roads/paths that snap and curve smoothly; objects that "click" into place with a subtle highlight; live numbers (units, cost, parking) that tick up and down as you build, with a brief colour flash on change; clear good/bad states (green ok, amber near a limit, red failing a check) instead of text warnings; generous undo; drag-from-palette placement; hover previews before committing; a tidy, playful visual style. No tutorials or explanatory text in the UI — the hover tips carry the how-to. Any sound effects are off by default.
 
+- Dec 18 follow-up: "this needs to be professional work – so we may need the ability to work with dimensions when drawing – so make sure drawing accurately is easy and possible." **Precision drawing is required in every drawing tool** (roads, paths, parking, pads, beds, pipes, walls, sketch lines, etc.):
+  - While drawing, just start typing a length (and optionally `,angle` or `<angle`) and press Enter — no dialog needed; the typed value shows beside the cursor. Feet-inches input (e.g. `24'6"`, `24.5`, `24-6`), metres when the site is metric.
+  - Live dimension labels on the segment being drawn (length, angle/bearing); after placing, click any dimension on a selected object to type a new value.
+  - Snaps: endpoints, midpoints, intersections, perpendicular, parallel, extension lines, existing features, parcel lines; ortho/angle lock (Shift, existing); a toggleable grid with set spacing.
+  - Offsets and arrays by typed distance (offset a curb line 6", copy a house type 30' on centre along a lane).
+  - Exact numbers in every properties popover (width, radius, slope %, elevations), always editable.
+  - Optional persistent dimension annotations that can be shown on plan/exports.
+  - This must stay fast and game-like: typing a number is the shortcut, not a mode change.
+
 ## Standing preferences (from Jacob)
 - If a figure has no primary source, say so. **Unit costs:** never invent prices. Ship cost fields empty or marked "no source – enter yours", allow import/export of his own cost table (CSV), and show which numbers are his vs. defaults. Code-based defaults (ADA, parking ratios, fire access) name their source in the hover tip.
 - No unrequested directives/next steps in UI text or in reports to him.
