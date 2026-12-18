@@ -11,6 +11,8 @@ Read this whole file at the start of every nightly session, then `docs/NIGHTLY-L
 - Work a couple of hours a night until Jan 3. "Use the app – fully use it. Pick a site, regrade, add all of the possible features. And while you do, evaluate the ease of use and what information is actually necessary."
 - **"Do not explain how the app is working in the interface – that just clutters up the usefulness of it. Only provide info on how the app is to be used on the hover menus we started"** (js/tips.js `data-tip` hover cards).
 
+- Dec 18 follow-up: "If you want to go a different direction with some of the aesthetics to make it cleaner – go for it." A cleaner visual style is open: palette, type, icons, spacing, panel layout, 3D look. Pick one coherent direction early, record it in the log, and apply it consistently rather than restyling piecemeal.
+
 ## Standing preferences (from Jacob)
 - If a figure has no primary source, say so. **Unit costs:** never invent prices. Ship cost fields empty or marked "no source – enter yours", allow import/export of his own cost table (CSV), and show which numbers are his vs. defaults. Code-based defaults (ADA, parking ratios, fire access) name their source in the hover tip.
 - No unrequested directives/next steps in UI text or in reports to him.
