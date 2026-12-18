@@ -96,6 +96,7 @@ export class SiteView3D {
       }
       geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+      this._aerialHook(this.mat);
       this.mesh = new THREE.Mesh(geo, this.mat);
       this.mesh.userData = { cols, rows };
       this.scene.add(this.mesh);
@@ -148,7 +149,7 @@ export class SiteView3D {
     geo.attributes.color.needsUpdate = true;
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
-    this._contours(opts.major, opts.majorLv);
+    this._contours(opts.major, opts.majorLv, opts.minor, opts.minorLv);
     if (fresh || opts.resetView) this.resetView();
   }
 
@@ -226,19 +227,60 @@ export class SiteView3D {
     this.ghost = grp; this.scene.add(grp);
   }
 
-  _contours(seg, lv) {
-    if (this.lines) { this.scene.remove(this.lines); this.lines.geometry.dispose(); this.lines = null; }
-    if (!seg?.length) return;
-    const p = new Float32Array(seg.length / 4 * 6);
-    for (let a = 0, q = 0, n = 0; a < seg.length; a += 4, n++) {
-      const y = (lv[n] - this.z0) * this.ex + 0.15 * this.ex;
-      p[q++] = (seg[a] - this.cx) * this.k; p[q++] = y; p[q++] = -(seg[a + 1] - this.cy) * this.k;
-      p[q++] = (seg[a + 2] - this.cx) * this.k; p[q++] = y; p[q++] = -(seg[a + 3] - this.cy) * this.k;
+  /**
+   * Aerial strength on the ground, 0–1: at 0 the ground is plain off-white (shaded by the light, so the landform
+   * still reads), the minor contours appear and all contours turn dark grey. Live, no rebuild.
+   */
+  setAerial(a) {
+    this._aerial = Math.max(0, Math.min(1, a ?? 1));
+    this._aerialU.value = this._aerial;
+    this._contourStyle();
+  }
+  get _aerialU() { return (this.__aerialU ||= { value: this._aerial ?? 1 }); }
+  /** The ground material blends its aerial toward off-white by the shared uniform. */
+  _aerialHook(mat) {
+    const u = this._aerialU;
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.uAerial = u;
+      sh.fragmentShader = 'uniform float uAerial;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
+  vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+  diffuseColor *= mix( vec4( 0.93, 0.93, 0.91, 1.0 ), sampledDiffuseColor, uAerial );
+#endif`);
+    };
+    mat.customProgramCacheKey = () => 'c2r-aerial';
+  }
+  _contours(seg, lv, mseg, mlv) {
+    for (const k of ['lines', 'minorLines']) if (this[k]) { this.scene.remove(this[k]); this[k].geometry.dispose(); this[k].material.dispose(); this[k] = null; }
+    const build = (sg, L, lift) => {
+      if (!sg?.length || !L?.length) return null;
+      const p = new Float32Array(sg.length / 4 * 6);
+      for (let a = 0, q = 0, n = 0; a < sg.length; a += 4, n++) {
+        const y = (L[n] - this.z0) * this.ex + lift * this.ex;
+        p[q++] = (sg[a] - this.cx) * this.k; p[q++] = y; p[q++] = -(sg[a + 1] - this.cy) * this.k;
+        p[q++] = (sg[a + 2] - this.cx) * this.k; p[q++] = y; p[q++] = -(sg[a + 3] - this.cy) * this.k;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ transparent: true }));
+      this.scene.add(l); return l;
+    };
+    this.lines = build(seg, lv, 0.15);
+    this.minorLines = build(mseg, mlv, 0.12);
+    this._contourStyle();
+  }
+  /** Contour colour by aerial strength: orange over the full aerial, dark grey over the plain ground. */
+  _contourStyle() {
+    const a = this._aerial ?? 1;
+    if (this.lines) {
+      this.lines.material.color.set(0xffb347).lerp(new THREE.Color(0x30353a), 1 - a);
+      this.lines.material.opacity = 0.85;
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    this.lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.85 }));
-    this.scene.add(this.lines);
+    if (this.minorLines) {
+      const o = Math.max(0, 0.6 - a) / 0.6;                    // minor contours fade in as the aerial fades out
+      this.minorLines.visible = o > 0.02;
+      this.minorLines.material.color.set(0x30353a);
+      this.minorLines.material.opacity = 0.45 * o;
+    }
   }
 
   /** Design features as 3D lines / panels. items: [{ kind: 'line'|'wall', pts: [[x,y,z]...], top?, color }] (native XY). */

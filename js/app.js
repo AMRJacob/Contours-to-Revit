@@ -1,26 +1,26 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.83.2';
-import { fetchElevation, sample } from './dem.js?v=0.83.2';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.83.2';
-import { Dxf } from './dxf.js?v=0.83.2';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.83.2';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.83.2';
-import { Flow } from './flow.js?v=0.83.2';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.84.0';
+import { fetchElevation, sample } from './dem.js?v=0.84.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.84.0';
+import { Dxf } from './dxf.js?v=0.84.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.84.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.84.0';
+import { Flow } from './flow.js?v=0.84.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.83.2';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.83.2';
-import { initGps } from './gps.js?v=0.83.2';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.83.2';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.83.2';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.83.2';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.83.2';
-import { loadLidar, applyLidar } from './lidar.js?v=0.83.2';
-import { findTrees } from './trees.js?v=0.83.2';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.83.2';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.83.2';
+import { createSketch } from './sketch.js?v=0.84.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.84.0';
+import { initGps } from './gps.js?v=0.84.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.84.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.84.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.84.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.84.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.84.0';
+import { findTrees } from './trees.js?v=0.84.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.84.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.84.0';
 
-const VERSION = '0.83.2';
+const VERSION = '0.84.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -5902,7 +5902,7 @@ async function v3Open() {
     try {
       v3Loading = v3Loading || import(`./view3d.js?v=${VERSION}`);
       const m = await v3Loading;
-      if (!v3) { v3 = new m.SiteView3D($('v3-stage')); v3.setExaggeration(Number($('v3-ex').value)); v3.setSpeed(Number($('v3-speed').value)); }
+      if (!v3) { v3 = new m.SiteView3D($('v3-stage')); v3.setExaggeration(Number($('v3-ex').value)); v3.setSpeed(Number($('v3-speed').value)); v3.setAerial(Number($('v3-aerial').value) / 100); }
       msg.hidden = true;
     } catch (e) {
       console.error(e);
@@ -5944,6 +5944,7 @@ function v3Build(resetView = false) {
   v3.setSurface({
     g: site.grid, z: prop ? des.z : site.grid.z, delta: prop && dz.showCf ? des.delta : null, box: site.box, k: site.toOut,
     image: v3Texture(site), cutFillScale: dz.site === site ? dzScale() : 5, major: visibility.contours ? segs?.major : null, majorLv: segs?.majorLv,
+    minor: visibility.contours ? segs?.minor : null, minorLv: segs?.minorLv,
     resetZ: fresh, resetView: fresh || resetView,
   });
   v3.site = site;
@@ -6200,6 +6201,14 @@ $('v3-ex').addEventListener('input', e => {
 });
 document.querySelectorAll('input[name="v3s"]').forEach(r => r.addEventListener('change', () => { v3Build(); flowKick(); }));
 $('v3-reset').addEventListener('click', () => v3?.resetView());
+// Aerial strength on the 3D ground (live; at 0 the ground is plain with dark contours, minor ones included).
+const v3AerialShow = v => { $('v3-aerial-v').textContent = `${v}%`; };
+try { const a = localStorage.getItem('c2r-v3aerial'); if (a !== null && Number(a) >= 0 && Number(a) <= 100) { $('v3-aerial').value = a; v3AerialShow(a); } } catch { /* ignore */ }
+$('v3-aerial').addEventListener('input', e => {
+  v3AerialShow(e.target.value);
+  try { localStorage.setItem('c2r-v3aerial', e.target.value); } catch { /* ignore */ }
+  v3?.setAerial(Number(e.target.value) / 100);
+});
 try { const sp = parseFloat(localStorage.getItem('c2r-v3speed')); if (sp >= 0.2 && sp <= 2) { $('v3-speed').value = String(sp); $('v3-speed-v').textContent = `${sp}×`; } } catch { /* ignore */ }
 $('v3-speed').addEventListener('input', e => {
   $('v3-speed-v').textContent = `${e.target.value}×`;

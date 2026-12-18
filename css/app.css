@@ -452,6 +452,9 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 .v3-ex { display: flex; align-items: center; gap: 6px; color: #e7e4dd; font-size: 12px; background: rgba(28,34,38,0.8); border-radius: 6px; padding: 4px 8px; }
 .v3-ex input { width: 100px; }
 .v3-ex output { min-width: 22px; }
+.v3-aerial { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; font-size: 12px; color: #e7e4dd; background: rgba(28,34,38,0.8); border: 1px solid rgba(255,255,255,0.2); }
+.v3-aerial input { width: 96px; }
+.v3-aerial output { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
 .v3-btn { color: #e7e4dd; background: rgba(28,34,38,0.8); border-color: rgba(255,255,255,0.2); }
 /* Refresh prompt when a newer version is live */
 .update-pop { position: fixed; z-index: 5000; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 24px)); padding: 10px 12px 10px 14px; background: rgba(24,30,34,0.97); color: #e7e4dd; border: 1px solid #e8b04a; border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.5); font-size: 13px; }

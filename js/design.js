@@ -568,8 +568,8 @@ export class Design {
  */
 export function contourSegments(g, levels, isMajor) {
   const { nx, ny, z, x0, y0, s } = g;
-  const major = [], minor = [], majorLv = [];
-  if (!levels.length) return { major, minor, majorLv };
+  const major = [], minor = [], majorLv = [], minorLv = [];
+  if (!levels.length) return { major, minor, majorLv, minorLv };
   const lo = levels[0], step = levels.length > 1 ? levels[1] - levels[0] : 1;
   for (let j = 0; j < ny - 1; j++) {
     for (let i = 0; i < nx - 1; i++) {
@@ -596,11 +596,11 @@ export function contourSegments(g, levels, isMajor) {
           pairs = c === 5 ? (up ? [[0, 1], [2, 3]] : [[3, 0], [1, 2]]) : (up ? [[3, 0], [1, 2]] : [[0, 1], [2, 3]]);
         }
         const mj = isMajor(L), out = mj ? major : minor;
-        for (const [ea, eb] of pairs) { const p = ex(ea), q = ex(eb); out.push(p[0], p[1], q[0], q[1]); if (mj) majorLv.push(L); }
+        for (const [ea, eb] of pairs) { const p = ex(ea), q = ex(eb); out.push(p[0], p[1], q[0], q[1]); (mj ? majorLv : minorLv).push(L); }
       }
     }
   }
-  return { major, minor, majorLv };
+  return { major, minor, majorLv, minorLv };
 }
 
 /** Open Catmull-Rom curve through pts (passes through every point), `per` samples per span. */
