@@ -1,0 +1,53 @@
+# Master-plan expansion — nightly work plan (Dec 18, 2026 – Jan 3, 2027)
+
+Read this whole file at the start of every nightly session, then `docs/NIGHTLY-LOG.md`. Update both before you finish.
+
+## What Jacob asked for (Dec 18, 2026, his words where quoted)
+- "I want this app to be top notch – I am expanding the scope significantly." The test project: **a master plan / feasibility study for a potential micro-home village in Hot Springs, AR.**
+- Model in this app: "the components, … the roads, sidewalks, landscape, hardscape, water management, utilities, building types, and anything else that would need to go into a master plan of this type."
+- **Most important:** "so easy to use that I can make multiple iterations in real time in front of the owner. I need it to be snappy and have an easy to read / easy to use interface and tool set. What we have is a good start, but it's far too complicated. We need the more esoteric options hidden in drop-down menus, and all of the most useful tools in toolbars."
+- **Budgeting:** "road tools with curbs, drainage tools, robust parking tools."
+- **Properties modules for everything.** Example: a planter bed could have filter fabric, planting mix, perimeter edging, etc. Right-clicking pops up "a little section with check boxes for what the item had or doesn't have."
+- Work a couple of hours a night until Jan 3. "Use the app – fully use it. Pick a site, regrade, add all of the possible features. And while you do, evaluate the ease of use and what information is actually necessary."
+- **"Do not explain how the app is working in the interface – that just clutters up the usefulness of it. Only provide info on how the app is to be used on the hover menus we started"** (js/tips.js `data-tip` hover cards).
+
+## Standing preferences (from Jacob)
+- If a figure has no primary source, say so. **Unit costs:** never invent prices. Ship cost fields empty or marked "no source – enter yours", allow import/export of his own cost table (CSV), and show which numbers are his vs. defaults. Code-based defaults (ADA, parking ratios, fire access) name their source in the hover tip.
+- No unrequested directives/next steps in UI text or in reports to him.
+- Manual saving of projects only — never write to a saved project without an explicit Save/Overwrite.
+- Keep everything already working (Existing-site export, Revit plugin, Sketch, Diagram, Walk) working.
+
+## Test site
+The Hot Springs site he has been working on: ~1,550 ft box between the US-270 bypass interchange and the Albert Pike Walmart. Plan a micro-home village on it (or the nearest workable open ground in that box): ~40–80 small homes in 2–4 house types, community building, parking, entry road with curbs, internal lanes, sidewalks/trails, landscape beds, stormwater detention, utilities. Keep this one design in the harness as the running "owner meeting" scenario and grow it each night.
+
+## Target feature set (build toward, roughly in this order)
+1. **Interface overhaul (first, and revisited every night).**
+   - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.
+   - Each tool's essentials in a slim context bar; esoteric options in a ▾ drop-down. Collapse the long side panel: Existing-site setup/export become a menu, not the main view.
+   - Remove instructional paragraphs/hints from the UI (e.g. index.html "The grading tools are on the map — …"); move any "how to use" text into tips.js.
+   - Right-click any object → **properties popover**: small cross-section sketch + checkboxes/dropdowns for its components, plus dimensions. Same popover everywhere.
+   - **Options/iterations:** snapshot the plan as Option A/B/C, switch instantly, compare metrics side by side (units, density, parking, impervious %, cut/fill, cost).
+   - **Live metrics strip** (always visible, compact): units, units/acre, parking provided/required, impervious %, open space %, cut/fill net, total cost.
+   - Performance budget: every common action < 50 ms on a real GPU; measure in the harness each night against the previous version.
+2. **Roads & paving:** centerline-drawn roads (straight/curved), width, cross-slope/crown, curb type per side (none / standard curb & gutter / ribbon / rollover), base + surface assembly, turnarounds/cul-de-sacs, intersections with radii, driveways/curb cuts; grading follows a profile; sidewalks and trails with width, ADA ramp count.
+3. **Parking (robust):** build on js/parking.js — stalls by angle, ADA/van stalls (2010 ADA Table 208.2), islands, wheel stops, striping LF, required count from his ratios per house type; pavement assembly feeds budget.
+4. **Buildings / unit types:** a small library of micro-home types (footprint, porch, FFE above grade, bedrooms) placed as instances, copy/array along a lane, setbacks and separation check, community building, accessory structures (mail kiosk, dumpster enclosure, laundry, maintenance shed, pavilion).
+5. **Landscape & hardscape:** planter beds (filter fabric, planting mix depth, edging type, mulch, irrigation, plant counts), lawn/seed, new trees, patios/pavers, fences, retaining walls (existing tool), playground, dog park, community garden.
+6. **Water management:** drainage areas, inlets, pipes with slope/size (schematic), swales (existing), detention/retention pond with volume, bioretention/rain gardens, headwalls/culverts, flow arrows (existing flow.js). Simple runoff estimate only where a cited method is used (e.g. Rational Method), labelled preliminary.
+7. **Utilities (schematic):** water main + services + meters + hydrants (spacing check), sanitary sewer main + manholes + services with gravity slope check, electric primary + transformers, gas, telecom, site lighting poles.
+8. **Budget:** every object reports quantities (SF, LF, CY, EA) from its properties; a cost table (his unit costs) → line items, subtotals by category, contingency %, cost per unit/home; CSV export. Updates live in the metrics strip.
+9. **Owner presentation:** clean presentation mode (hide tools), 3D fly-around of the option, export plan/3D images and a one-page summary sheet.
+10. **Revit/CAD:** new objects to the proposed DXF on sensible layers; plugin round-trip where cheap.
+
+## Nightly procedure (about 2 hours wall-clock — note the start time; stop building at ~1h40 and use the rest for checks, commit, push, log)
+1. Setup: the repo is AMRJacob/Contours-to-Revit (attach with add_repo, push access; shallow clone). Read this file, docs/NIGHTLY-LOG.md, and if the Projects tool is available the project docs `claude/build-notes.md` and `claude/hot-springs-zoning-notes.md` (harness details, what was verified, known limits).
+2. Test harness: Playwright + headless Chrome, local static server, outside services mocked (the cloud workspace can't reach USGS/Esri). Rebuild it under /home/claude/scratch if it isn't there; keep a copy of the harness scripts in `tools/harness/` in the repo so later nights don't start from zero. Synthetic hilly Hot Springs terrain + aerial stand-in. Optionally confirm against the live site in the cloud browser (rectangle drags may be refused there; synthetic `map.fire(...)` events work per build notes).
+3. **Use the app as Jacob would in an owner meeting** on the test site: start from the saved scenario, make 2–3 realistic iterations (move the road, swap a house type, add parking, resize the pond), timing each and counting clicks. Write down every point of friction, every option nobody would touch, every piece of unneeded text. This is the main input for what to fix.
+4. Pick the highest-value items (friction found tonight first, then the next feature in the list above). Build them. Small, finished, working increments beat broad half-done ones.
+5. Checks before pushing: harness runs with no console errors; existing-site generate + DXF/CSV export unchanged; Site design grading, Sketch, Diagram, 3D still work; performance numbers no worse than last night (record them); screenshots of the new UI looked at.
+6. Ship: `tools/bump-version.sh X.Y.Z`, commit, fetch origin main (other sessions also push), rebase your commits onto it, push to main, and tag `nightly-YYYY-MM-DD` as a rollback point. If checks fail, push to branch `masterplan` instead and say so in the log.
+7. Log: append to docs/NIGHTLY-LOG.md (date, version, what changed, ease-of-use findings, timings, what's next, anything needing Jacob). Mark finished items in this file. If Projects is available, also update `claude/build-notes.md` briefly.
+8. Report: end with a short summary for Jacob (what changed, version, what he'd notice, anything unverified). No instructions to him.
+
+## Stop rule
+Runs nightly through **Jan 3, 2027** (America/Chicago). If a run starts after Jan 3, 2027, do nothing except disable this scheduled task (update_trigger with enabled=false — a run can't delete its own task). The Jan 3 run does its normal work, writes a wrap-up section in the log (state of each feature area, open issues), then disables the task.
