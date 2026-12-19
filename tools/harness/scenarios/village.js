@@ -34,6 +34,12 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   log('road components: ' + await page.$eval('.skc-comp', e => e.innerText.replace(/\s+/g, ' ')).catch(() => 'none'));
   await shot('19-road');
   await page.keyboard.press('Escape');
+  // Type A homes need 1 space each, type B keeps the residential ratio (1.5 per unit as shipped): 10 + 15 = 25.
+  await page.keyboard.press('h'); await page.keyboard.press('1');
+  await page.fill('[data-fly="homePark"]', '1'); await page.keyboard.press('Enter'); await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+  const pk = await nums(); log('parking by type: ' + pk);
+  if (!/PARKING 0 \/ 25/.test(pk)) fail('type A at 1 space + type B by ratio should need 25: ' + pk);
   await time('lot', async () => { await page.keyboard.press('p'); await drag(cx + 60, cy - 90, cx + 170, cy + 40); await page.keyboard.press('Escape'); });
   await page.waitForTimeout(300);
   await shot('20-village-A');
@@ -46,7 +52,8 @@ module.exports = async ({ page, shot, time, log, errors }) => {
     await page.keyboard.press('Escape');
   });
   await page.waitForTimeout(300);
-  log('B: ' + await nums());
+  const bN = await nums(); log('B: ' + bN);
+  const fa = t => Number((t.match(/FLOOR AREA ([\d,]+)/i) || [0, '0'])[1].replace(/,/g, ''));
   // Swap every type A home in B to type B: select one, tick "all", click B.
   await time('swap-type', async () => {
     await page.keyboard.press('v'); await page.mouse.click(cx - 170, cy - 60);
@@ -55,7 +62,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   });
   await page.waitForTimeout(300);
   const sw = await nums(); log('B swapped: ' + sw);
-  if (!/FLOOR AREA 17,344/.test(sw)) fail('swapping 10 A homes to B should give 17,344 sf: ' + sw);
+  if (fa(sw) - fa(bN) !== 10 * (560 - 384)) fail(`swapping 10 A homes to B should add 1,760 sf: ${fa(bN)} → ${fa(sw)}`);
   await page.keyboard.press('Escape');
   await page.click('#opt-cmp'); await page.waitForTimeout(100);
   log('compare: ' + await page.$eval('#opt-cmp-pop', e => e.innerText.replace(/\s+/g, ' ')));

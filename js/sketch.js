@@ -288,6 +288,12 @@ export function createSketch(ctx) {
     for (const m of sk.model.masses) { if (info(m).sheet) continue; const mc = info(m).c, d = Math.hypot(mc[0] - c[0], mc[1] - c[1]); if (d < bd) { bd = d; best = mc; } }
     return best;
   }
+  /** Spaces one home needs: its type's own figure if set, else a per-unit ratio counts it as one unit. */
+  function homeSpaces(m, r) {
+    const T = homeTypeOf(m.home);
+    if (Number.isFinite(T?.park)) return T.park;
+    return r.mode === 'unit' ? (r.r || 0) : spacesFor(r, massGfa(m));
+  }
   function stats() {
     const byUse = new Map();
     for (const m of sk.model.masses) byUse.set(m.use, (byUse.get(m.use) || 0) + massGfa(m));
@@ -297,7 +303,7 @@ export function createSketch(ctx) {
     // Per block, so a code's step-downs for large buildings apply to each building.
     const per = new Map();
     // A home is one dwelling unit: per-unit ratios count homes, not floor area ÷ average unit size.
-    for (const m of sk.model.masses) { const r = sk.model.ratios[m.use]; if (!r) continue; per.set(m.use, (per.get(m.use) || 0) + (m.home && r.mode === 'unit' ? (r.r || 0) : spacesFor(r, massGfa(m)))); }
+    for (const m of sk.model.masses) { const r = sk.model.ratios[m.use]; if (!r) continue; per.set(m.use, (per.get(m.use) || 0) + (m.home ? homeSpaces(m, r) : spacesFor(r, massGfa(m)))); }
     for (const o of sk.model.rvbs) { const r = sk.model.ratios[o.use || 'office']; if (r && o.gfa) per.set(o.use || 'office', (per.get(o.use || 'office') || 0) + spacesFor(r, o.gfa)); }
     for (const [use, n] of per) { req += n; reqBy.push([use, n]); }
     let prov = 0, acc = 0, van = 0, accReq = 0, short = 0;
@@ -317,6 +323,7 @@ export function createSketch(ctx) {
   function changed(soft = false) {
     sk.ver++;
     draw(); panel(); card(); live();
+    ctx.onNumbers?.();                             // the numbers strip: right away, not after the soft delay
     clearTimeout(sk.saveT);
     sk.saveT = setTimeout(save, 400);
     if (!soft) ctx.onChange?.();
@@ -798,6 +805,7 @@ export function createSketch(ctx) {
     const T = homeTypeOf(sk.homeType);
     return `<span class="hm-types">${homeTypes().map(t => `<button type="button" class="hm-t${t.id === T.id ? ' on' : ''}" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}</span>`
       + `<input type="number" step="1" min="8" max="80" value="${T.w}" data-fly="homeW" title="Width"><span>×</span><input type="number" step="1" min="8" max="120" value="${T.d}" data-fly="homeD" title="Depth"><span>ft</span>`
+      + `<span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type">`
       + `<span>@</span><input type="number" step="1" min="6" max="200" value="${sk.homeOC || ''}" placeholder="${T.w + 10}" data-fly="homeOC" title="Row spacing on centre (ft)"><span>o.c.</span>`
       + `<span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span>`;
   }
@@ -878,6 +886,7 @@ export function createSketch(ctx) {
     const t = e.target, v = Number(t.value);
     if (t.dataset.fly === 'walkW') sk.walkW = Math.max(2, Number.isFinite(v) ? v : 5);
     if (t.dataset.fly === 'utilSize') sk.utilSize = Number.isFinite(v) && v > 0 ? v : null;
+    if (t.dataset.fly === 'homePark') { const T = homeTypeOf(sk.homeType); if (t.value === '') delete T.park; else if (Number.isFinite(v) && v >= 0) T.park = v; changed(true); }
     if (t.dataset.fly === 'homeOC') { sk.homeOC = Number.isFinite(v) && v > 0 ? v : null; draw(); }
     if (t.dataset.fly === 'homeRot') { sk.homeRot = Number.isFinite(v) ? ((v % 360) + 360) % 360 : 0; draw(); }
     if (t.dataset.fly === 'homeW' || t.dataset.fly === 'homeD') { const T = homeTypeOf(sk.homeType); if (Number.isFinite(v) && v >= 4) { T[t.dataset.fly === 'homeW' ? 'w' : 'd'] = v; changed(true); } homeFlyRefresh(); }

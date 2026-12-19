@@ -2734,6 +2734,7 @@ const sketch = createSketch({
   siteBox: () => state.result?.box || null,
   unitsPerFt: site => zoneUnitsPerMeter(site.zone) * 0.3048,
   mode: () => dz.mode,
+  onNumbers: () => optLater(),
   onChange: () => { projTouch(); optLater(); syncWalkGrades(); try { dzTreeSummary(); } catch { /* (before the design is set up) */ } v3Dirty(); if (sunS?.on) sunLater(); dgMapStyle(); if (windS?.on) windKick(); if (dz.mode === 'design') dzDraw(); },
   // Diagram paint bucket: keys for existing trees and buildings, and what's under a plan point.
   treeKey: t => treeKey(t),
@@ -4846,7 +4847,7 @@ MAKERS.newCsv = (s, v) => ({ name: `${baseName(s)}_new_points.csv`, data: makeNe
 // flagged in the bar. Opening another project first offers to save the current work, then zooms to the project.
 /** Refresh the options strip soon (safe to call before it exists). */
 var optQ = 0, optSiteKey = null;
-function optLater() { if (!optQ) optQ = setTimeout(() => { optQ = 0; try { optRender(); } catch { /* (not set up yet) */ } }, 120); }
+function optLater() { if (!optQ) optQ = requestAnimationFrame(() => { optQ = 0; try { optRender(); } catch { /* (not set up yet) */ } }); }
 var PROJ = { current: null, list: [], dirty: false, opening: false, savedAt: null, confirmDel: null, renaming: null, pending: null, recover: null };
 
 async function projLoadList() {
