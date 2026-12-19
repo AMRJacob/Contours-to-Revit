@@ -14,6 +14,16 @@ module.exports = async ({ page, shot, time, log, errors, out }) => {
   log('components: ' + await page.$eval('.skc-comp', e => e.innerText.replace(/\s+/g, ' ')));
   await page.locator('.skc-comp input[data-comp="curb"]').uncheck();
   await shot('30-props');
+  // A planting bed: 18 in of mix and 40 plants; the mix comes out in CY.
+  await page.keyboard.press('Escape'); await page.keyboard.press('g'); await drag(cx - 150, cy + 60, cx - 90, cy + 100); await page.keyboard.press('v');
+  await page.mouse.click(cx - 120, cy + 80, { button: 'right' }); await page.waitForSelector('.sk-card [data-k="mixIn"]');
+  await page.fill('.sk-card [data-k="mixIn"]', '18'); await page.keyboard.press('Enter');
+  await page.fill('.sk-card [data-k="plants"]', '40'); await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  const bed = await page.$eval('.skc-comp', e => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
+  log('bed: ' + bed);
+  if (!/Planting mix [\d,.]+ CY/.test(bed) || !/Plants 40 EA/.test(bed)) fail('bed components missing mix CY or plants');
+  await page.keyboard.press('Escape');
   await time('cost-open', async () => { await page.click('#opt-cost'); await page.waitForSelector('#cost-pop:not([hidden])'); });
   const keys = await page.$$eval('#cost-pop [data-ck]', is => is.map(i => i.dataset.ck));
   log('lines: ' + keys.join(' '));

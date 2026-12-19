@@ -48,10 +48,12 @@ export const CATALOG = {
   ],
   plant: [
     C('fabric', 'Filter fabric', 'SF', m => m.sf),
-    C('mix', 'Planting mix', 'SF', m => m.sf),
+    C('mix', 'Planting mix', 'CY', m => m.mixIn ? m.sf * m.mixIn / 12 / 27 : 0),
+    C('mixsf', 'Planting mix (no depth set)', 'SF', m => m.mixIn ? 0 : m.sf),
     C('edging', 'Perimeter edging', 'LF', m => m.lf),
     C('mulch', 'Mulch', 'SF', m => m.sf),
     C('irrigation', 'Irrigation', 'SF', m => m.sf, false),
+    C('plants', 'Plants', 'EA', m => m.plants || 0),
   ],
   tree: [
     C('tree', 'Tree (each)', 'EA', m => 1),
