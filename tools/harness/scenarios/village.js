@@ -11,10 +11,10 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await time('place-20-homes', async () => {
     await page.keyboard.press('h'); clicks++;
     await page.keyboard.press('1');
+    // Row 1: ten type A homes by clicking one at a time. Row 2: type B by one drag along the lane.
     for (let i = 0; i < 10; i++) { await page.mouse.click(cx - 170 + i * 16, cy - 60, { modifiers: ['Alt'] }); clicks++; }
     await page.keyboard.press('2');
-    await page.keyboard.press(']'); await page.keyboard.press(']'); await page.keyboard.press(']'); await page.keyboard.press(']'); await page.keyboard.press(']'); await page.keyboard.press(']');
-    for (let i = 0; i < 10; i++) { await page.mouse.click(cx - 170 + i * 18, cy + 10, { modifiers: ['Alt'] }); clicks++; }
+    await page.keyboard.down('Alt'); await drag(cx - 170, cy + 10, cx - 170 + 9 * 9.6, cy + 10); await page.keyboard.up('Alt'); clicks++;
   });
   await page.waitForTimeout(400);
   let n = await nums(); log('A: ' + n + ` (${clicks} clicks)`);
@@ -27,7 +27,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await time('option-B', async () => { await page.click('#opt-add'); });
   await time('B-row-C', async () => {
     await page.keyboard.press('h'); await page.keyboard.press('3');
-    for (let i = 0; i < 8; i++) await page.mouse.click(cx - 170 + i * 22, cy + 80, { modifiers: ['Alt'] });
+    await page.keyboard.down('Alt'); await drag(cx - 170, cy + 80, cx - 170 + 7 * 10.8, cy + 80 + 30); await page.keyboard.up('Alt');
     await page.keyboard.press('Escape');
   });
   await page.waitForTimeout(300);

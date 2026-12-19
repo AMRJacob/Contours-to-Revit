@@ -586,7 +586,15 @@ export function createSketch(ctx) {
       g.beginPath(); for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 + 0.4; g.moveTo(q[0], q[1]); g.lineTo(q[0] + rr * 0.6 * Math.cos(a), q[1] + rr * 0.6 * Math.sin(a)); } g.strokeStyle = 'rgba(20,60,30,0.45)'; g.lineWidth = 1; g.stroke();
       g.beginPath(); g.arc(q[0], q[1], 2, 0, Math.PI * 2); g.fillStyle = '#3b2a1a'; g.fill();
     }
-    if (showTags()) for (const m of ms) label(g, scr(labelPt(m)), massTitle(m), massSub(m));
+    if (showTags()) for (const m of ms) {
+      if (m.home && !homeBig(m)) continue;          // a home too small on screen for its tag: the footprint says enough
+      label(g, scr(labelPt(m)), massTitle(m), massSub(m));
+    }
+  }
+  /** A home's footprint is big enough on screen to carry its type tag. */
+  function homeBig(m) {
+    const P = m.prm?.pts; if (!P) return true;
+    const a = scr(P[0]), b = scr(P[2]); return !!(a && b) && Math.hypot(b[0] - a[0], b[1] - a[1]) > 44;
   }
   const treeKeyOf = t => `${Math.round(t.pts[0][0])},${Math.round(t.pts[0][1])}`;
   const showTags = () => !diagramOn() || sk.showLabels;
@@ -608,6 +616,7 @@ export function createSketch(ctx) {
       label(g, scr(c, zGround(c) + 1), `${L.total} spaces`, L.acc ? `${L.acc} accessible${L.van ? ` (${L.van} van)` : ''}` : '');
     }
     for (const m of sk.model.masses) {
+      if (m.home && !homeBig(m)) continue;
       const c = labelPt(m), I = info(m), t = I.top(...c);
       label(g, scr(c, zOut(m, (t ? t.z : I.zmax)) + 3 / ex3()), massTitle(m), massSub(m));
     }
@@ -744,7 +753,8 @@ export function createSketch(ctx) {
     const T = homeTypeOf(sk.homeType);
     return `<span class="hm-types">${homeTypes().map(t => `<button type="button" class="hm-t${t.id === T.id ? ' on' : ''}" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}</span>`
       + `<input type="number" step="1" min="8" max="80" value="${T.w}" data-fly="homeW" title="Width"><span>×</span><input type="number" step="1" min="8" max="120" value="${T.d}" data-fly="homeD" title="Depth"><span>ft</span>`
-      + `<span>⟳</span><input type="number" step="15" value="${sk.homeRot}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span>`;
+      + `<span>@</span><input type="number" step="1" min="6" max="200" value="${sk.homeOC || ''}" placeholder="${T.w + 10}" data-fly="homeOC" title="Row spacing on centre (ft)"><span>o.c.</span>`
+      + `<span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span>`;
   }
   function homeFlyRefresh() { const f = bar.querySelector('[data-for="home"]'); if (f) f.innerHTML = homeFly(); }
   /** Corners of a home footprint centred at c (native units), turned by the tool's angle. */
@@ -753,21 +763,39 @@ export function createSketch(ctx) {
     const hw = T.w * perFt() / 2, hd = T.d * perFt() / 2;
     return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([x, y]) => [c[0] + x * ca - y * sa, c[1] + x * sa + y * ca]);
   }
-  function placeHome(c) {
+  /** On-centre spacing along a row (feet): typed, else the type's width + 10 ft (a placeholder gap). */
+  const homeOC = T => Math.max(T.w + 2, sk.homeOC || T.w + 10);
+  /** Centres of a row from a to b (native), one every on-centre spacing. */
+  function homeRow(a, b, T) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), s = homeOC(T) * perFt(), n = Math.max(1, Math.floor(L / s + 1e-6) + 1);
+    const ux = L ? (b[0] - a[0]) / L : 1, uy = L ? (b[1] - a[1]) / L : 0;
+    return Array.from({ length: n }, (_, i) => [a[0] + ux * s * i, a[1] + uy * s * i]);
+  }
+  function placeHomes(cs) {
     const T = homeTypeOf(sk.homeType);
+    if (!cs.length) return;
     before();
     const uses = scheme().uses, use = uses.some(u => u.key === 'residential') ? 'residential' : uses[0].key;
-    const o = { id: uid(), use, ftf: metric() ? 3 : 10, home: T.id, prm: { pts: homeRing(c, T), floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } };
-    regen(o);
-    sk.model.masses.push(o);
+    let o;
+    for (const c of cs) {
+      o = { id: uid(), use, ftf: metric() ? 3 : 10, home: T.id, prm: { pts: homeRing(c, T), floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } };
+      regen(o);
+      sk.model.masses.push(o);
+    }
     sk.sel = { kind: 'mass', id: o.id };
     changed();
   }
+  const placeHome = c => placeHomes([c]);
   function drawHomeGhost(g) {
-    if (sk.tool !== 'home' || !sk.homeAt || sk.drag || sk.op) return;
-    const P = homeRing(sk.homeAt, homeTypeOf(sk.homeType));
+    if (sk.tool !== 'home' || sk.drag || sk.op) return;
+    const T = homeTypeOf(sk.homeType), d = sk.draw?.homeDraw ? sk.draw : null;
+    const cs = d?.row ? homeRow(d.a, d.b, T) : sk.homeAt && !d ? [sk.homeAt] : d ? [d.a] : [];
     const zf = sk.v3 ? (p => zGround(p) + 0.3) : null;
-    if (sPath(g, P, zf, true)) { g.fillStyle = colorOf(scheme(), 'residential'); g.globalAlpha = 0.5; g.fill(); g.globalAlpha = 1; g.setLineDash([5, 3]); g.strokeStyle = ORANGE; g.lineWidth = 2; g.stroke(); g.setLineDash([]); }
+    for (const c of cs) {
+      const P = homeRing(c, T);
+      if (sPath(g, P, zf, true)) { g.fillStyle = colorOf(scheme(), 'residential'); g.globalAlpha = 0.5; g.fill(); g.globalAlpha = 1; g.setLineDash([5, 3]); g.strokeStyle = ORANGE; g.lineWidth = 2; g.stroke(); g.setLineDash([]); }
+    }
+    if (d?.row) { const q = scr(d.b); if (q) tag(g, q, `${cs.length} × ${T.id} @ ${fmtLen(homeOC(T) * perFt())}`); }
   }
   function buildBar() {
     const T = tools();
@@ -802,6 +830,7 @@ export function createSketch(ctx) {
   bar.addEventListener('change', e => {
     const t = e.target, v = Number(t.value);
     if (t.dataset.fly === 'walkW') sk.walkW = Math.max(2, Number.isFinite(v) ? v : 5);
+    if (t.dataset.fly === 'homeOC') { sk.homeOC = Number.isFinite(v) && v > 0 ? v : null; draw(); }
     if (t.dataset.fly === 'homeRot') { sk.homeRot = Number.isFinite(v) ? ((v % 360) + 360) % 360 : 0; draw(); }
     if (t.dataset.fly === 'homeW' || t.dataset.fly === 'homeD') { const T = homeTypeOf(sk.homeType); if (Number.isFinite(v) && v >= 4) { T[t.dataset.fly === 'homeW' ? 'w' : 'd'] = v; changed(true); } homeFlyRefresh(); }
     if (t.dataset.fly === 'treeD') sk.treeD = Math.max(3, Number.isFinite(v) ? v : 25);
@@ -1939,7 +1968,7 @@ export function createSketch(ctx) {
     }
     if (t === 'point') { addPoint(ev); return true; }
     if (t === 'radius') { applyRadius(ev); return true; }
-    if (t === 'home') { const xy = groundSnap(ev, null); if (xy) placeHome(xy); return true; }
+    if (t === 'home') { const xy = groundSnap(ev, null); if (xy) { sk.draw = { homeDraw: true, a: xy, b: xy, cp: [ev.sx, ev.sy] }; draw(); } return true; }
     if (t === 'tree') { const xy = groundSnap(ev, null); if (!xy) return true; sk.draw = { treeDraw: true, c: xy, r: sk.treeD / 2 * perFt(), cp: [ev.sx, ev.sy] }; draw(); return true; }
     if (t === 'pen') {
       if (sk.draw?.face) {                       // clicking out a line on a face
@@ -2028,6 +2057,14 @@ export function createSketch(ctx) {
     if (sk.set === 'diagram') { noteMove(ev); return; }
     if (sk.op) { sk.op.moved = sk.op.moved || Math.hypot(ev.sx - sk.op.sx, ev.sy - sk.op.sy) > 3; if (sk.op.moved) moveOp(ev); return; }
     const d = sk.draw;
+    if (d?.homeDraw) {
+      if (!d.row && Math.hypot(ev.sx - d.cp[0], ev.sy - d.cp[1]) > 8) d.row = true;
+      if (d.row) {
+        const b = groundSnap(ev, d.a) || ev.xy;
+        if (b) { d.b = b; sk.homeRot = ((Math.atan2(b[1] - d.a[1], b[0] - d.a[0]) * 180 / Math.PI) + 360) % 360; }
+      }
+      draw(); return;
+    }
     if (d?.treeDraw) {
       if (!d.sized && Math.hypot(ev.sx - d.cp[0], ev.sy - d.cp[1]) > 6) d.sized = true;
       if (d.sized && ev.xy) d.r = Math.max(1.5 * perFt(), Math.hypot(ev.xy[0] - d.c[0], ev.xy[1] - d.c[1]));
@@ -2158,6 +2195,12 @@ export function createSketch(ctx) {
       if (ev && Math.hypot(ev.sx - x, ev.sy - y) < 5) { sk.sel = null; draw(); panel(); card(); }
     }
     const d = sk.draw;
+    if (d?.homeDraw) {
+      sk.draw = null;
+      placeHomes(d.row ? homeRow(d.a, d.b, homeTypeOf(sk.homeType)) : [d.a]);
+      homeFlyRefresh();
+      return;
+    }
     if (d?.treeDraw) {
       sk.draw = null; before();
       const D = Math.round(d.r * 2 / perFt());
