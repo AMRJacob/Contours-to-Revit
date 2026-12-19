@@ -3089,6 +3089,19 @@ function dzDraw() {
   ctx.strokeStyle = 'rgba(232,145,63,0.9)'; ctx.lineWidth = 1.5 * px; ctx.setLineDash([6 * px, 4 * px]);
   ctx.strokeRect(site.box.xmin, site.box.ymin, site.box.xmax - site.box.xmin, site.box.ymax - site.box.ymin);
   ctx.setLineDash([]);
+  // Detention ponds: water up to the water surface — the bottom, grown by the side slope × depth (exact when convex).
+  for (const f of des.features) {
+    const q = pondOf(f); if (!q || !(q.h > 0)) continue;
+    const P = Design.padOutline(f.geom, f.p.rot), off = (f.p.ratio || 3) * q.h / site.toOut;
+    const ring = () => { ctx.beginPath(); P.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.closePath(); };
+    ctx.fillStyle = 'rgba(56,140,230,0.45)';
+    ring(); ctx.fill();
+    ctx.save();
+    ctx.beginPath(); ctx.rect(site.box.xmin - 1e4, site.box.ymin - 1e4, site.box.xmax - site.box.xmin + 2e4, site.box.ymax - site.box.ymin + 2e4);
+    P.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.closePath(); ctx.clip('evenodd');
+    ring(); ctx.lineJoin = 'round'; ctx.lineWidth = off * 2; ctx.strokeStyle = 'rgba(56,140,230,0.45)'; ctx.stroke();
+    ctx.restore();
+  }
   const rmB = dz.params.treeShow !== false ? bldgsRemoved() : TREE_EMPTY;
   if (rmB.size) {
     ctx.beginPath();
@@ -3122,7 +3135,7 @@ function dzDraw() {
       ctx.strokeStyle = col; ctx.lineWidth = 2 * px; ctx.stroke();
       const [cx, cy] = centroidOf(cs);
       const e = f.out?.elev ?? f.p.elev;
-      labels.push([cx, cy, Number.isFinite(e) ? `PAD ${e.toFixed(2)}` : 'PAD', col]);
+      labels.push([cx, cy, Number.isFinite(e) ? `${f.p.pond ? 'POND' : 'PAD'} ${e.toFixed(2)}` : 'PAD', col]);
     } else if (f.type === 'wall') {
       const [a, b] = [f.geom.a, f.geom.b];
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -4752,7 +4765,7 @@ function makeNewDxf(site, v) {
       d.layer('C-PAD', 4).layer('C-PAD-TEXT', 4);
       d.polyline3d('C-PAD', o.outline.map(([x, y]) => P(x, y, o.elev)), true);
       const [cx, cy] = centroidOf(o.outline);
-      const t = `PAD EL ${o.elev.toFixed(2)}`;
+      const q = pondOf(f), t = q ? `POND BTM EL ${o.elev.toFixed(2)}  WS EL ${q.wse.toFixed(2)}` : `PAD EL ${o.elev.toFixed(2)}`;
       d.text('C-PAD-TEXT', ...P(cx, cy, o.elev), h, t);
     } else if (f.type === 'wall') {
       d.layer('C-WALL', 7).layer('C-WALL-TEXT', 7);
