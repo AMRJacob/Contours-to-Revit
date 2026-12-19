@@ -47,6 +47,16 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   });
   await page.waitForTimeout(300);
   log('B: ' + await nums());
+  // Swap every type A home in B to type B: select one, tick "all", click B.
+  await time('swap-type', async () => {
+    await page.keyboard.press('v'); await page.mouse.click(cx - 170, cy - 60);
+    await page.waitForSelector('.sk-card .skc-home', { timeout: 3000 });
+    await page.check('.sk-card [data-k="hall"]'); await page.click('.sk-card [data-k="htype"][data-ht="B"]');
+  });
+  await page.waitForTimeout(300);
+  const sw = await nums(); log('B swapped: ' + sw);
+  if (!/FLOOR AREA 17,344/.test(sw)) fail('swapping 10 A homes to B should give 17,344 sf: ' + sw);
+  await page.keyboard.press('Escape');
   await page.click('#opt-cmp'); await page.waitForTimeout(100);
   log('compare: ' + await page.$eval('#opt-cmp-pop', e => e.innerText.replace(/\s+/g, ' ')));
   await shot('21-village-compare');

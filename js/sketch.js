@@ -925,6 +925,24 @@ export function createSketch(ctx) {
   L.DomEvent.disableClickPropagation(cardEl); L.DomEvent.disableScrollPropagation(cardEl);
   const num = (k, v, min, max, step, w = 46) => `<input type="number" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${v}" style="width:${w}px">`;
   function cardHtml(kind, o) {
+    if (kind === 'mass' && o.home && !sk.sel2) return homeCardRow(o) + cardHtml0(kind, o);
+    return cardHtml0(kind, o);
+  }
+  /** A home's type: swap this one, or every home of its type. */
+  function homeCardRow(o) {
+    const n = sk.model.masses.filter(m => m.home === o.home).length;
+    return `<div class="skc-row skc-home"><span>Home</span>${homeTypes().map(t => `<button type="button" class="hm-t${t.id === o.home ? ' on' : ''}" data-k="htype" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}
+      <label class="skc-chk" title="Swap every home of type ${o.home} (${n})"><input type="checkbox" data-k="hall"${sk.homeAll ? ' checked' : ''}> all ${n}</label></div>`;
+  }
+  /** Re-size a placed home to another type, keeping its centre and turn. */
+  function retypeHome(m, id) {
+    const T = homeTypeOf(id), P = m.prm?.pts; if (!P || !T) return;
+    const c = [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2], keep = sk.homeRot;
+    sk.homeRot = Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]) * 180 / Math.PI;
+    m.prm.pts = homeRing(c, T); m.prm.floors = T.floors || 1; m.home = T.id; regen(m);
+    sk.homeRot = keep;
+  }
+  function cardHtml0(kind, o) {
     if (kind === 'mass' && sk.sel2 && massById(sk.sel2.id)) {
       const b = massById(sk.sel2.id);
       return `<div class="skc-row"><b>Two blocks</b><span class="skc-read">${escapeHtml(useLabel(o))} (orange) + ${escapeHtml(useLabel(b))} (dashed)</span></div>
@@ -1055,7 +1073,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.curbL, o.curbR, o.walkL, o.walkR])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + compHtml(kind, o); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -1084,6 +1102,12 @@ export function createSketch(ctx) {
     if (sw && on && sk.sel.kind === 'note') { before(); on.color = sw.dataset.col; cardEl.dataset.sig = ''; changed(true); return; }
     const b = e.target.closest('button[data-k]'); const o = findSel(); if (!b || !o) return;
     const k = b.dataset.k;
+    if (k === 'htype' && o.home && b.dataset.ht !== o.home) {
+      before();
+      const from = o.home, list = sk.homeAll ? sk.model.masses.filter(m => m.home === from) : [o];
+      for (const m of list) retypeHome(m, b.dataset.ht);
+      cardEl.dataset.sig = ''; changed(); return;
+    }
     if (k === 'del') { removeSel(); return; }
     if (k.startsWith('bool-')) { combine(k.slice(5)); return; }
     if (k === 'fl-' || k === 'fl+') { before(); if (floorsBy(o, k === 'fl+' ? 1 : -1)) { remember(o); changed(true); } else sk.undo.pop(); }
@@ -1126,6 +1150,7 @@ export function createSketch(ctx) {
   cardEl.addEventListener('change', e => {
     if (e.target.dataset.k === 'ff') { sk.ffPushed = false; changed(true); return; }
     if (e.target.dataset.comp) return;                // components: their own handler
+    if (e.target.dataset.k === 'hall') { sk.homeAll = e.target.checked; return; }
     const o = findSel(); if (!o) return;
     const t = e.target, k = t.dataset.k, v = Number(t.value), p = o.prm;
     before();
@@ -2699,7 +2724,7 @@ export function createSketch(ctx) {
     const blocks = sk.model.masses.filter(m => !info(m).sheet).map(m => {
       const I = info(m), v = [];
       for (const p of m.v) v.push(p[0], p[1], I.base + p[2] / kz());
-      return { id: m.id, name: `${useLabel(m)} block · ${I.floors} fl`, use: m.use, color: colorOf(scheme(), m.use), v, f: I.tris.map(t => [t.a, t.b, t.c]), gfa: Math.round(massGfa(m)) };
+      return { id: m.id, name: m.home ? `Home type ${m.home} · ${I.floors} fl` : `${useLabel(m)} block · ${I.floors} fl`, use: m.use, color: colorOf(scheme(), m.use), v, f: I.tris.map(t => [t.a, t.b, t.c]), gfa: Math.round(massGfa(m)) };
     });
     const P = parking3d();
     const surfaces = { paving: [...P.drives], island: [...P.islands], walk: [], planting: [] };
