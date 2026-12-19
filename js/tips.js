@@ -76,6 +76,7 @@ export const TIPS = {
   'sk-walk': { t: 'Sidewalk', k: 'W', b: 'Drag a straight sidewalk, or click points and double-click. Width in the box (5 ft to start).' },
   'sk-plant': { t: 'Planting', k: 'G', b: 'Drag or click out a planting bed or lawn. Round its corners with the Radius tool.' },
   'sk-home': { t: 'Home', k: 'H', b: 'Click to place a home; drag along a lane to place a whole row, one every on-centre spacing (@, blank = width + 10 ft), turned to the lane. ' + K('1') + ' ' + K('2') + ' ' + K('3') + ' pick the type, ' + K('[') + ' ' + K(']') + ' turn it 15°, or type the angle. Width × depth edit the type for every home of that type placed after. Types start at placeholder sizes (A 16×24, B 20×28, C 24×32 ft) — not from any plan or code. Homes count as units in the numbers strip.' },
+  'sk-util': { t: 'Utility', k: 'N', b: 'Schematic utility lines: pick water, sanitary sewer, storm drain, electric, gas or telecom (and a size), then click the route and double-click or ' + K('Enter') + ' to finish. Colours follow the APWA Uniform Color Code. Each type\'s length goes to the cost table. No hydraulic or depth checks.' },
   'sk-tree': { t: 'Tree', k: 'T', b: 'Click to plant a tree with the crown size in the box, or drag out its crown. Shows in plan, 3D and the diagram; set its height in the card.' },
   'sk-pen': { t: 'Draw', k: 'L', b: 'On the ground: a rectangle or outline becomes a flat shape to pull up. On a face: drag or click from edge to edge to split it — lines stop at the edges, and each part then pulls on its own. Or drag a rectangle inside it. ' + term('snap', 'Snaps') + ' as you go.' },
   'sk-push': { t: 'Push / Pull', k: 'U', b: 'Drag a face in or out. Tops snap to whole floors (' + K('Shift') + ' = free). ' + K('Ctrl') + ' always makes new sides. Type an exact distance in the box beside the tool.' },
@@ -110,7 +111,7 @@ export const TIPS = {
   'curb-defaults': { t: 'Starting sizes', b: 'Stalls 9×18 ft; aisles 24 ft (90°), 18 ft one-way (60°), 13 ft one-way (45°); islands 9 ft wide with 3 ft corners; drive turn radius 15 ft. Typical starting sizes, not a code — change them per lot or aisle.' },
 };
 // Precision: every click-drawn outline or line takes typed lengths.
-for (const k of ['sk-mass', 'sk-walk', 'sk-plant', 'sk-lot', 'sk-island', 'sk-drive']) TIPS[k].b += ' While clicking points, type a length — ' + K("24'6\"") + ', ' + K('24-6') + ' or ' + K('24.5') + ' — and optionally ' + K(',90') + ' for the angle (° counter-clockwise from east), then ' + K('Enter') + ' to place the next point exactly. Without an angle it goes toward the cursor. The live length and angle show beside the cursor.';
+for (const k of ['sk-mass', 'sk-walk', 'sk-plant', 'sk-lot', 'sk-island', 'sk-drive', 'sk-util']) TIPS[k].b += ' While clicking points, type a length — ' + K("24'6\"") + ', ' + K('24-6') + ' or ' + K('24.5') + ' — and optionally ' + K(',90') + ' for the angle (° counter-clockwise from east), then ' + K('Enter') + ' to place the next point exactly. Without an angle it goes toward the cursor. The live length and angle show beside the cursor.';
 TIPS['sk-drive'].b += ' In its card: curb type each side (curb & gutter, rollover, ribbon, none) and a sidewalk along either side.';
 
 // ---------------------------------------------------------------- tooltip engine

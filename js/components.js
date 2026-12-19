@@ -58,9 +58,15 @@ export const CATALOG = {
   tree: [
     C('tree', 'Tree (each)', 'EA', m => 1),
   ],
+  water: [C('line', 'Water line', 'LF', m => m.lf)],
+  sewer: [C('line', 'Sanitary sewer line', 'LF', m => m.lf)],
+  storm: [C('line', 'Storm drain pipe', 'LF', m => m.lf)],
+  power: [C('line', 'Electric (underground)', 'LF', m => m.lf)],
+  gas: [C('line', 'Gas line', 'LF', m => m.lf)],
+  telecom: [C('line', 'Telecom conduit', 'LF', m => m.lf)],
 };
 
-export const KIND_LABEL = { home: 'Homes', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', tree: 'Trees' };
+export const KIND_LABEL = { home: 'Homes', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', tree: 'Trees', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom' };
 
 /** Components of one item, with its on/off choices (o.comp overrides the defaults). */
 export function componentsOf(cat, o) {
