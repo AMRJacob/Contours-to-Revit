@@ -1,0 +1,26 @@
+# Test harness
+
+Playwright + headless Chromium against a local static server, with every outside service mocked
+(`mock.js`: USGS 3DEP catalog + a synthetic hilly terrain served as a float32 GeoTIFF, a textured stand-in
+for map / aerial tiles, empty JSON for everything else). The app is opened with `?harness`, which exposes
+`window.__c2r` (sketch, options, design state, map) for checks.
+
+    node tools/harness/run.js tools/harness/scenarios/village.js      # HARNESS_OUT=dir for screenshots
+
+`run.js` seeds the Hot Springs test-site box (~1,550 ft, centre approximate), surveys it, then runs the
+scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: …`).
+
+| Scenario | What it does |
+|---|---|
+| tour | every mode, a block, a lot, a pad, 3D, Walk, Diagram image |
+| village | the owner-meeting scenario: rows of homes, entry road with curbs and walk, lot, Option B, type swap, compare, Present |
+| options | Options A/B, compare, rename, project file save → fresh browser → open |
+| budget | right-click components, cost table, CSV export / import, planting bed mix and plants |
+| precision | typed lengths and angles for a road and a lot (checks 300.5 ft and 18,000 sf) |
+| pond | pad as detention pond, typed size, storage checked against the formula |
+| utilities | sewer by typed lengths, water by clicks, take-off keys |
+| perf | in-page medians: metrics, take-off, option switch, undo/redo, frame |
+| exports | existing-site DXF / CSV and proposed DXF / CSV hashes — compare with the previous build |
+
+The terrain is synthetic, the lidar point cloud is absent (that error is expected and filtered), and imagery
+is a stand-in, so screenshots show layout and behaviour, not real site data.
