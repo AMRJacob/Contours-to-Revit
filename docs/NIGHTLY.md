@@ -41,11 +41,11 @@ Read this whole file at the start of every nightly session, then `docs/NIGHTLY-L
 The Hot Springs site he has been working on: ~1,550 ft box between the US-270 bypass interchange and the Albert Pike Walmart. Plan a micro-home village on it (or the nearest workable open ground in that box): ~40–80 small homes in 2–4 house types, community building, parking, entry road with curbs, internal lanes, sidewalks/trails, landscape beds, stormwater detention, utilities. Keep this one design in the harness as the running "owner meeting" scenario and grow it each night.
 
 ## Target feature set (build toward, roughly in this order)
-Status after night 1 (v0.87.1): done — options/iterations + compare, live numbers strip, project file save/open,
+Status after night 1 (v0.87.2): done — options/iterations + compare, live numbers strip, project file save/open,
 right-click components popover (Sketch items), cost table (his costs only, CSV in/out), Present mode, home types +
-rows (separation check, parking per type, type swap), road curbs + walks, pad-as-pond storage (drawn as water),
+rows (separation check, parking per type, type swap, homes along a road), road curbs + walks + cul-de-sac, pad-as-pond storage (drawn as water),
 schematic utilities, typed lengths in Sketch and Site design, harness in tools/harness/. Open — one grouped toolbar
-+ key map, curved roads / cul-de-sacs / intersections, swale↔pond flow, utility structures, 3D fly-around export,
++ key map, curved roads / intersections, swale↔pond flow, utility structures, 3D fly-around export,
 DXF layers for the new Sketch objects.
 
 1. **Interface overhaul (first, and revisited every night).**

@@ -7,7 +7,7 @@ Newest entries at the bottom. Each: date · version · changes · ease-of-use fi
 - Starting point: v0.86.1 (Site design tiles, smoother Lower brush, Walk view).
 - Next: night 1 — rebuild the harness into tools/harness/, set up the Hot Springs micro-home village scenario, first ease-of-use pass, start the toolbar/panel overhaul.
 
-## 2026-12-18/19 — night 1 (v0.87.0, then v0.87.1)
+## 2026-12-18/19 — night 1 (v0.87.0 → v0.87.2)
 Run started 22:41 CST Dec 18 (04:41 UTC).
 
 ### Visual direction (recorded once, applied from here on)
@@ -62,6 +62,9 @@ a short yellow flash when a number changes. No explanatory text on the map; how-
   a Spacing cell; the numbers strip now refreshes on the next frame instead of after the sketch's soft delay.
   Roads: cul-de-sac bulb at the end (E) by pavement radius (his figure) — plan, 3D, paved area, surface SF and
   bulb curb LF in the take-off.
+  Roads: **Homes L / R / Both** in a road's card — a row of the Home tool's current type at its spacing along that
+  side, set back from the back of walk / curb by the typed distance, skipping taken spots; one undo step
+  (43 homes on both sides of the 776 ft test road in one click, 166 ms scripted).
 - Harness in `tools/harness/` (see its README); `?harness` exposes `window.__c2r`.
 
 ### Controls moved / removed (all functions still reachable)
@@ -76,7 +79,8 @@ a short yellow flash when a number changes. No explanatory text on the map; how-
 ### Ease-of-use findings (owner-meeting run on the test site)
 - Before tonight an iteration meant saving a whole new project; now `+` → edit → click A/B. Timings (harness,
   software GL): new option 70–170 ms, switch 150–310 ms, compare 60–130 ms; in-page median option switch 31–38 ms.
-- 20 homes: 22 clicks one by one → 2 drags (13 clicks incl. tool/type keys), ~0.6 s scripted.
+- 20 homes: 22 clicks one by one → 2 drags (13 clicks incl. tool/type keys), ~0.6 s scripted; a whole road's
+  frontage: select road → type a setback → Both (3 actions).
 - Type swap of a whole row: 3 clicks (select, "all", type).
 - Friction still open: two separate toolbars (Site design vs Sketch) with **clashing letters** (L Lower/Draw, S
   Slope/Slope, P Pad/Lot, D Swale/Drive, M Smooth/Shapes, W Wall/Sidewalk, F Flatten/Radius); mode switching only
