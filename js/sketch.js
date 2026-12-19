@@ -2467,13 +2467,8 @@ export function createSketch(ctx) {
       const def = scheme().uses.find(x => x.key === u);
       return `<div class="sk-srow"><i style="background:${colorOf(scheme(), u)}"></i><span>${escapeHtml(def?.label || u)}</span><b>${fmtArea(sf)}</b></div>`;
     }).join('');
-    const diff = st.prov - st.req;
     $('sk-stats').innerHTML = `
-      <div class="sk-big"><div><small>Floor area</small><b>${fmtArea(st.gfa)}</b></div><div><small>Blocks</small><b>${sk.model.masses.length}</b></div></div>
-      ${useRows || '<p class="hint">Drag a block with Shapes (M), or draw on the ground (L) and pull it up (U).</p>'}
-      <div class="sk-big sk-park ${st.req ? (diff >= 0 ? 'ok' : 'short') : ''}">
-        <div><small>Parking provided</small><b>${st.prov}</b></div><div><small>Required</small><b>${st.req || '—'}</b></div>
-        <div><small>${diff >= 0 ? 'Surplus' : 'Short'}</small><b>${st.req ? Math.abs(diff) : '—'}</b></div></div>
+      ${useRows}
       <p class="hint sk-req-src">${(() => { const c = sk.model.ratioSrc?.id && CODES.find(x => x.id === sk.model.ratioSrc.id); return c ? `Required spaces: ${escapeHtml(c.place)}, ${c.state} code${sk.model.ratioSrc.edited ? ' (edited)' : ''} <span class="qm" data-tip-text="${escapeHtml(`${c.title}. ${c.amended}. Checked ${c.checked}.`)}">?</span> — <button type="button" class="linkish" data-settings="sketch" data-focus="sk-ratios">ratios</button>` : `Required spaces use example ratios — ${jurName() ? `no verified code for ${escapeHtml(jurName())} yet` : 'no verified code for this site'}. <button type="button" class="linkish" data-settings="sketch" data-focus="sk-ratios">Set ratios</button>`; })()}</p>
       <p class="hint">${st.acc} accessible provided (${st.accReq} required${st.van ? `, ${st.van} van` : ''})${st.short ? ` — <strong>${st.short} short: a row is too short for the accessible group</strong>` : ''} <span class="qm" data-tip="ada">?</span> <span class="qm" data-tip="floors">fl</span></p>`;
     schemeUi(); ratiosUi(); listUi(); dgColorsUi();

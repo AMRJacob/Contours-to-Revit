@@ -1181,3 +1181,4 @@ body.presenting .panel, body.presenting .panel-bg, body.presenting .panel-art, b
 body.presenting .leaflet-control-container, body.presenting .layers-panel, body.presenting .dz-pop, body.presenting .sk-card,
 body.presenting .dz-opts, body.presenting .coach, body.presenting .v3-hint, body.presenting .v3-btn, body.presenting #opt-more, body.presenting #opt-add { display: none !important; }
 #present-toggle[aria-pressed="true"] { background: var(--mode, #e8913f); color: #10131a; }
+.view-tabs .tab { white-space: nowrap; }
