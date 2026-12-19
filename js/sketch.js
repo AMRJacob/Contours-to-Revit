@@ -288,6 +288,24 @@ export function createSketch(ctx) {
     for (const m of sk.model.masses) { if (info(m).sheet) continue; const mc = info(m).c, d = Math.hypot(mc[0] - c[0], mc[1] - c[1]); if (d < bd) { bd = d; best = mc; } }
     return best;
   }
+  /** Homes closer than the set separation (ft, edge to edge) to another home: Set of ids. Off when no separation is set. */
+  function homesTooClose() {
+    const sep = sk.model.homeSep;
+    if (!(sep > 0)) return new Set();
+    if (sk.sepC?.ver === sk.ver && sk.sepC.sep === sep) return sk.sepC.set;
+    const H = sk.model.masses.filter(m => m.home && m.prm?.pts), lim = sep * perFt(), out = new Set();
+    const segD = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)); return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]); };
+    const polyD = (P, Q) => { let d = Infinity; for (const p of P) for (let i = 0; i < Q.length; i++) d = Math.min(d, segD(p, Q[i], Q[(i + 1) % Q.length])); for (const q of Q) for (let i = 0; i < P.length; i++) d = Math.min(d, segD(q, P[i], P[(i + 1) % P.length])); return d; };
+    const bb = P => [Math.min(...P.map(p => p[0])), Math.min(...P.map(p => p[1])), Math.max(...P.map(p => p[0])), Math.max(...P.map(p => p[1]))];
+    const B = H.map(m => bb(m.prm.pts));
+    for (let i = 0; i < H.length; i++) for (let j = i + 1; j < H.length; j++) {
+      const a = B[i], b = B[j];
+      if (a[0] - lim > b[2] || b[0] - lim > a[2] || a[1] - lim > b[3] || b[1] - lim > a[3]) continue;
+      if (polyD(H[i].prm.pts, H[j].prm.pts) < lim - 1e-6) { out.add(H[i].id); out.add(H[j].id); }
+    }
+    sk.sepC = { ver: sk.ver, sep, set: out };
+    return out;
+  }
   /** Spaces one home needs: its type's own figure if set, else a per-unit ratio counts it as one unit. */
   function homeSpaces(m, r) {
     const T = homeTypeOf(m.home);
@@ -309,9 +327,9 @@ export function createSketch(ctx) {
     let prov = 0, acc = 0, van = 0, accReq = 0, short = 0;
     for (const l of sk.model.lots) { const L = lotLayout(l); prov += L.total; acc += L.acc; van += L.van; accReq += L.required.acc; short += L.short; }
     const down = sk.model.ratioSrc?.round === 'down';
-    const homes = {}; let units = 0, beds = 0;
+    const homes = {}; let units = 0, beds = 0; const tooClose = homesTooClose().size;
     for (const m of sk.model.masses) if (m.home) { homes[m.home] = (homes[m.home] || 0) + 1; units++; beds += homeTypeOf(m.home)?.beds || 0; }
-    return { units, homes, beds, byUse, gfa: [...byUse.values()].reduce((a, v) => a + v, 0), req: down ? Math.floor(req + 1e-9) : Math.ceil(req - 1e-9), reqBy, prov, acc, van, accReq, short };
+    return { units, homes, beds, tooClose, sepSet: sk.model.homeSep > 0, byUse, gfa: [...byUse.values()].reduce((a, v) => a + v, 0), req: down ? Math.floor(req + 1e-9) : Math.ceil(req - 1e-9), reqBy, prov, acc, van, accReq, short };
   }
 
   // ---------------------------------------------------------------- undo / change
@@ -604,6 +622,8 @@ export function createSketch(ctx) {
     drawRevit(g);
     // Solids from above: their upward faces, lowest first, shaded a little by slope; roof and step lines show.
     const ms = sk.model.masses.slice().sort((a, b) => massTop(a) - massTop(b));
+    const close = homesTooClose();
+    for (const m of ms) if (close.has(m.id) && path(m.prm.pts)) { g.lineWidth = 6; g.strokeStyle = 'rgba(255,80,80,0.85)'; g.stroke(); }
     for (const m of ms) {
       const I = info(m), sel = sk.sel?.id === m.id, col = massColor(m);
       const up = m.f.map((_, fi) => ({ fi, n: SO.faceNormal(m, fi), z: SO.faceVerts(m, fi).reduce((a, i) => a + m.v[i][2], 0) / SO.faceVerts(m, fi).length }))
@@ -807,6 +827,7 @@ export function createSketch(ctx) {
       + `<input type="number" step="1" min="8" max="80" value="${T.w}" data-fly="homeW" title="Width"><span>×</span><input type="number" step="1" min="8" max="120" value="${T.d}" data-fly="homeD" title="Depth"><span>ft</span>`
       + `<span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type">`
       + `<span>@</span><input type="number" step="1" min="6" max="200" value="${sk.homeOC || ''}" placeholder="${T.w + 10}" data-fly="homeOC" title="Row spacing on centre (ft)"><span>o.c.</span>`
+      + `<span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span>`
       + `<span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span>`;
   }
   function homeFlyRefresh() { const f = bar.querySelector('[data-for="home"]'); if (f) f.innerHTML = homeFly(); }
@@ -887,6 +908,7 @@ export function createSketch(ctx) {
     if (t.dataset.fly === 'walkW') sk.walkW = Math.max(2, Number.isFinite(v) ? v : 5);
     if (t.dataset.fly === 'utilSize') sk.utilSize = Number.isFinite(v) && v > 0 ? v : null;
     if (t.dataset.fly === 'homePark') { const T = homeTypeOf(sk.homeType); if (t.value === '') delete T.park; else if (Number.isFinite(v) && v >= 0) T.park = v; changed(true); }
+    if (t.dataset.fly === 'homeSep') { if (t.value === '' || !(v > 0)) delete sk.model.homeSep; else sk.model.homeSep = v; changed(true); }
     if (t.dataset.fly === 'homeOC') { sk.homeOC = Number.isFinite(v) && v > 0 ? v : null; draw(); }
     if (t.dataset.fly === 'homeRot') { sk.homeRot = Number.isFinite(v) ? ((v % 360) + 360) % 360 : 0; draw(); }
     if (t.dataset.fly === 'homeW' || t.dataset.fly === 'homeD') { const T = homeTypeOf(sk.homeType); if (Number.isFinite(v) && v >= 4) { T[t.dataset.fly === 'homeW' ? 'w' : 'd'] = v; changed(true); } homeFlyRefresh(); }
