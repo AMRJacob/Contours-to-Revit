@@ -129,6 +129,11 @@ https://gamasutra.com/design/how-colossal-order-turned-roads-into-the-backbone-o
   31–38 ms, undo+redo 22–29 ms, frame 40–44 ms (software GL — a real GPU will be faster).
 - Not verified: the live site with real USGS / imagery data; Revit plugin round-trip with homes / roads; mobile.
 
+### Ship
+- Pushed to main (checks passed). The `nightly-2026-12-18` tag could not be pushed — this session's git proxy refused
+  the tag push (HTTP 403); not retried. Rollback points: `00ec78e` (before tonight, v0.86.1) and the last commit of
+  tonight on main (v0.87.2).
+
 ### Next
 - Night 2: one grouped main toolbar and one key map (merge items 3–4 above, listing every moved letter);
   mode switching on the map; strip/popover placement on small screens.
