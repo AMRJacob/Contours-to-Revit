@@ -27,6 +27,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
     await page.waitForSelector('.sk-card select[data-k="curbL"]', { timeout: 3000 });
     await page.fill('.sk-card input[data-k="walkL"]', '5'); await page.keyboard.press('Enter');
     await page.selectOption('.sk-card select[data-k="curbR"]', 'roll');
+    await page.fill('.sk-card input[data-k="culR"]', '45'); await page.keyboard.press('Enter');
   });
   await page.waitForTimeout(300);
   await page.mouse.click(cx - 80, cy - 25, { button: 'right' });

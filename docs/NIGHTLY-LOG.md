@@ -60,6 +60,8 @@ a short yellow flash when a number changes. No explanatory text on the map; how-
   POND on the map and in the proposed DXF (POND BTM EL … WS EL …; non-pond DXF output unchanged); parking spaces per
   home type (blank = residential ratio); minimum home separation check (his figure, no default) — red outlines and
   a Spacing cell; the numbers strip now refreshes on the next frame instead of after the sketch's soft delay.
+  Roads: cul-de-sac bulb at the end (E) by pavement radius (his figure) — plan, 3D, paved area, surface SF and
+  bulb curb LF in the take-off.
 - Harness in `tools/harness/` (see its README); `?harness` exposes `window.__c2r`.
 
 ### Controls moved / removed (all functions still reachable)
@@ -126,7 +128,7 @@ https://gamasutra.com/design/how-colossal-order-turned-roads-into-the-backbone-o
 ### Next
 - Night 2: one grouped main toolbar and one key map (merge items 3–4 above, listing every moved letter);
   mode switching on the map; strip/popover placement on small screens.
-- Roads: centerline roads with curves, cul-de-sacs, intersections; driveways; offset a row of homes along a road.
+- Roads: curved centerlines, intersections with radii, driveways / curb cuts per home; offset a row of homes along a road.
 - Parking: wheel stops / striping LF from the actual layout; lot-by-lot assignment to home groups.
 - Water: pond on the map as water; swale ↔ pond flow; Rational Method runoff (cited) where used.
 - Utilities: hydrants / manholes / meters as points; spacing and slope checks with cited sources.
