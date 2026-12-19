@@ -7,7 +7,7 @@ Newest entries at the bottom. Each: date · version · changes · ease-of-use fi
 - Starting point: v0.86.1 (Site design tiles, smoother Lower brush, Walk view).
 - Next: night 1 — rebuild the harness into tools/harness/, set up the Hot Springs micro-home village scenario, first ease-of-use pass, start the toolbar/panel overhaul.
 
-## 2026-12-18/19 — night 1 (v0.87.0)
+## 2026-12-18/19 — night 1 (v0.87.0, then v0.87.1)
 Run started 22:41 CST Dec 18 (04:41 UTC).
 
 ### Visual direction (recorded once, applied from here on)
@@ -55,6 +55,11 @@ a short yellow flash when a number changes. No explanatory text on the map; how-
 - **Less text**: removed the "grading tools are on the map…" paragraph (now in the Grading tip), the empty Grading
   step, the Sketch panel's stat cards (the strip shows them) and the ADA / floors explanation paragraph (now `?` tips);
   map "tool notes" (coach banners) are **off by default** (Settings › General still turns them on).
+- **Later in the night**: Site design typed lengths / angles while clicking points (polygon pads, point-by-point
+  slopes, walls, swales) with a live segment readout; ponds drawn as water up to the water surface and labelled
+  POND on the map and in the proposed DXF (POND BTM EL … WS EL …; non-pond DXF output unchanged); parking spaces per
+  home type (blank = residential ratio); minimum home separation check (his figure, no default) — red outlines and
+  a Spacing cell; the numbers strip now refreshes on the next frame instead of after the sketch's soft delay.
 - Harness in `tools/harness/` (see its README); `?harness` exposes `window.__c2r`.
 
 ### Controls moved / removed (all functions still reachable)
@@ -108,8 +113,8 @@ https://paradoxinteractive.com/games/cities-skylines-ii/features/road-tools ·
 https://gamasutra.com/design/how-colossal-order-turned-roads-into-the-backbone-of-cities-skylines-ii
 
 ### Checks
-- All harness scenarios pass with no console errors (tour, village, options, budget, precision, pond, utilities,
-  perf, exports).
+- All harness scenarios pass with no console errors (tour, village, options, budget, precision,
+  precision-design, pond, utilities, perf, exports).
 - Existing-site DXF / CSV and proposed DXF / CSV byte-identical to v0.86.1 on the synthetic site
   (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c / 9098e3c68bbf).
 - Tour timings vs v0.86.1 (same harness, ms): mode-sketch 115–130 vs 134, block 685–811 vs 739, lot 606–709 vs
@@ -122,7 +127,7 @@ https://gamasutra.com/design/how-colossal-order-turned-roads-into-the-backbone-o
 - Night 2: one grouped main toolbar and one key map (merge items 3–4 above, listing every moved letter);
   mode switching on the map; strip/popover placement on small screens.
 - Roads: centerline roads with curves, cul-de-sacs, intersections; driveways; offset a row of homes along a road.
-- Parking: required counts per home type ratio; wheel stops / striping LF from the actual layout.
+- Parking: wheel stops / striping LF from the actual layout; lot-by-lot assignment to home groups.
 - Water: pond on the map as water; swale ↔ pond flow; Rational Method runoff (cited) where used.
 - Utilities: hydrants / manholes / meters as points; spacing and slope checks with cited sources.
 - Project file size (2.7 MB for two options on this site): pack the brush layer.

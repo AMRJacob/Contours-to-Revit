@@ -13,10 +13,11 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: �
 | Scenario | What it does |
 |---|---|
 | tour | every mode, a block, a lot, a pad, 3D, Walk, Diagram image |
-| village | the owner-meeting scenario: rows of homes, entry road with curbs and walk, lot, Option B, type swap, compare, Present |
+| village | the owner-meeting scenario: rows of homes, separation check, parking per type, entry road with curbs and walk, lot, Option B, type swap, compare, Present |
 | options | Options A/B, compare, rename, project file save → fresh browser → open |
 | budget | right-click components, cost table, CSV export / import, planting bed mix and plants |
 | precision | typed lengths and angles for a road and a lot (checks 300.5 ft and 18,000 sf) |
+| precision-design | Site design polygon pad from typed sides (checks 9,600 sf) |
 | pond | pad as detention pond, typed size, storage checked against the formula |
 | utilities | sewer by typed lengths, water by clicks, take-off keys |
 | perf | in-page medians: metrics, take-off, option switch, undo/redo, frame |
