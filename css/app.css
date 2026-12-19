@@ -1183,3 +1183,4 @@ body.presenting .dz-opts, body.presenting .coach, body.presenting .v3-hint, body
 #present-toggle[aria-pressed="true"] { background: var(--mode, #e8913f); color: #10131a; }
 .view-tabs .tab { white-space: nowrap; }
 .skc-home .hm-t { min-width: 24px; height: 22px; border-radius: 5px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: inherit; font-weight: 700; cursor: pointer; } .skc-home .hm-t.on { background: var(--mode, #9c9cf2); color: #10131a; }
+#design-panel details.step[data-art="grading"] { display: none; }   /* empty: the tools and their options are on the map */

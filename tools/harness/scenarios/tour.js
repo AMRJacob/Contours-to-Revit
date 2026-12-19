@@ -16,4 +16,13 @@ module.exports = async ({ page, shot, time, log }) => {
   await time('view-3d', async () => { await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1500); });
   await shot('05-3d');
   await page.click('.tab[data-view="map"]');
+  await time('walk', async () => { await page.click('.tab[data-view="walk"]'); await page.waitForTimeout(1200); });
+  await shot('06-walk');
+  await page.click('.tab[data-view="map"]');
+  await time('diagram-image', async () => {
+    await page.click('.mode[data-mode="diagram"]');
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#pres-save')]);
+    log('diagram image: ' + dl.suggestedFilename());
+  });
+  await shot('07-diagram');
 };
