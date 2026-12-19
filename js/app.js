@@ -18,6 +18,7 @@ import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.86.
 import { loadLidar, applyLidar } from './lidar.js?v=0.86.1';
 import { findTrees } from './trees.js?v=0.86.1';
 import { initRevit, revitSiteChanged } from './revit.js?v=0.86.1';
+import { createOptions, fileStore } from './options.js?v=0.86.1';
 import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.86.1';
 
 const VERSION = '0.86.1';
@@ -385,6 +386,7 @@ function fallbackZoneFor(lon, lat) {
 let detectSeq = 0;
 async function onSiteChanged(redetect) {
   const has = !!state.rect;
+  optLater();
   $('site-stats').hidden = !has;
   $('step-site').classList.toggle('done', has);
   if (!has) $('sum-site').textContent = 'Draw a boundary';
@@ -420,6 +422,7 @@ async function onSiteChanged(redetect) {
   const nPts = Math.round((Math.floor(wOut / spacing) + 1) * (Math.floor(hOut / spacing) + 1) * frac);
   const sqft = (box.xmax - box.xmin) * (box.ymax - box.ymin) * frac * (zone.unit === 'ft' ? 1 : (1200 / 3937 / 0.3048) ** 2);
   const acres = sqft / SQFT_PER_ACRE;
+  state.siteAcres = acres;
   $('st-size').textContent = `${fmt(wOut, 0)} × ${fmt(hOut, 0)} ${u}`;
   $('sum-site').textContent = `${fmt(wOut, 0)} × ${fmt(hOut, 0)} ${u} · ${fmt(acres, acres < 10 ? 2 : 1)} ac`;
   $('st-area').textContent = `${fmt(acres, acres < 10 ? 2 : 1)} ac`;
@@ -2728,7 +2731,7 @@ const sketch = createSketch({
   siteBox: () => state.result?.box || null,
   unitsPerFt: site => zoneUnitsPerMeter(site.zone) * 0.3048,
   mode: () => dz.mode,
-  onChange: () => { projTouch(); syncWalkGrades(); try { dzTreeSummary(); } catch { /* (before the design is set up) */ } v3Dirty(); if (sunS?.on) sunLater(); dgMapStyle(); if (windS?.on) windKick(); if (dz.mode === 'design') dzDraw(); },
+  onChange: () => { projTouch(); optLater(); syncWalkGrades(); try { dzTreeSummary(); } catch { /* (before the design is set up) */ } v3Dirty(); if (sunS?.on) sunLater(); dgMapStyle(); if (windS?.on) windKick(); if (dz.mode === 'design') dzDraw(); },
   // Diagram paint bucket: keys for existing trees and buildings, and what's under a plan point.
   treeKey: t => treeKey(t),
   pickContext: (xy, kind) => pickContext(xy, kind),
@@ -3768,6 +3771,7 @@ function dzEarthwork() {
   $('ew-more').textContent = des.changed
     ? `${net > 0 ? `Import ${vol(net)} needed` : net < 0 ? `Export ${vol(-net)} needed` : 'Balanced'}. Deepest cut ${fmt(ew.maxCut, 1)} ${u}, highest fill ${fmt(ew.maxFill, 1)} ${u}, over ${u === 'm' ? `${fmt(ew.area, 0)} m²` : `${fmt(ew.area / SQFT_PER_ACRE, 2)} ac`}. Preliminary — grid-based, no shrink/swell.`
     : 'No changes yet — pick a tool and drag on the map.';
+  optLater();
   $('sum-earth').textContent = des.changed ? `C ${vol(ew.cut)} · F ${vol(ew.fill)}` : 'no changes';
   $('dz-undo').disabled = !des.undo.length;
   $('dz-redo').disabled = !des.redo.length;
@@ -4732,6 +4736,9 @@ MAKERS.newCsv = (s, v) => ({ name: `${baseName(s)}_new_points.csv`, data: makeNe
 // =====================================================================================================
 // Saving is manual: Save overwrites the open project, Save as new makes another. Changes since the last save are
 // flagged in the bar. Opening another project first offers to save the current work, then zooms to the project.
+/** Refresh the options strip soon (safe to call before it exists). */
+var optQ = 0;
+function optLater() { if (!optQ) optQ = setTimeout(() => { optQ = 0; try { optRender(); } catch { /* (not set up yet) */ } }, 120); }
 var PROJ = { current: null, list: [], dirty: false, opening: false, savedAt: null, confirmDel: null, renaming: null, pending: null, recover: null };
 
 async function projLoadList() {
@@ -4762,6 +4769,7 @@ function projSnapshot() {
     design: des && des.edited ? des.serialize() : null,
     summary: des ? { features: des.features.length } : null,
     sketch: JSON.parse(JSON.stringify(sketch.model)),
+    options: OPTS.exportAll(),
     present: pres.zone || north.on ? { zone: pres.zone ? JSON.parse(JSON.stringify(pres.zone)) : null, north: { on: north.on, at: north.at, epsg: north.epsg, color: north.color, lift: north.lift } } : null,
   };
 }
@@ -4887,7 +4895,8 @@ async function projOpen(id) {
       if (state.result && snap.mode === 'design') { setMode('design'); await dzEnsure(); }
       if (state.result && (snap.mode === 'sketch' || snap.mode === 'diagram')) setMode(snap.mode);
       if (state.result) setStatus(`Opened “${meta.name}”.`);
-    } else setStatus(`Opened “${meta.name}” (no site boundary yet).`);
+      OPTS.importAll(state.result ? snap.options : null);
+    } else { OPTS.importAll(null); setStatus(`Opened “${meta.name}” (no site boundary yet).`); }
   } finally {
     PROJ.opening = false;
     PROJ.dirty = false;
@@ -4928,6 +4937,175 @@ function projDetach() {
   PROJ.current = null;
   try { localStorage.removeItem('c2r-project'); } catch { /* ignore */ }
   projRender();
+}
+
+
+// =====================================================================================================
+// ---------- Options (iterations) and the live numbers strip on the map ----------
+// =====================================================================================================
+/** Live numbers for the plan on the map. Quantities only — no costs until a cost table exists. */
+function planMetrics() {
+  const site = state.result, m = { units: site?.units || 'ft' };
+  if (!site) return m;
+  m.acres = state.siteAcres || null;
+  if (dz.design && dz.site === site) {
+    const ew = dz.design.earthwork((site.grid.s * site.toOut) ** 2);
+    m.cut = ew.cut; m.fill = ew.fill; m.graded = dz.design.changed;
+    m.features = dz.design.features.length;
+  }
+  try {
+    const st = sketch.stats();
+    Object.assign(m, { units: st.units, beds: st.beds, gfa: st.gfa, prov: st.prov, req: st.req, acc: st.acc, accReq: st.accReq, blocks: sketch.model.masses.length });
+  } catch { /* (before the sketch is set up) */ }
+  return m;
+}
+const OPTS = createOptions({
+  capture() {
+    const site = state.result;
+    const des = dz.design && dz.site === site && dz.design.edited ? dz.design.serialize() : null;
+    return { design: des ? { ...des, brush: f32ToB64(des.brush) } : null, sketch: sketch.getPlan() };
+  },
+  apply(plan) {
+    const site = state.result;
+    if (dz.design && dz.site === site) {
+      const d = plan?.design;
+      let ok = false;
+      if (d) { dz.design.checkpoint(); ok = dz.design.load({ ...d, brush: typeof d.brush === 'string' ? b64ToF32(d.brush) : d.brush }); }
+      if (!ok) { dz.design.reset(); }
+      dz.sel = null; dz.contourVer = -1;
+      dzAfterChange();
+    }
+    sketch.setPlan(plan?.sketch || null);
+  },
+  metrics: planMetrics,
+  changed() { projTouch(); optRender(); },
+});
+
+const optEl = document.createElement('div');
+optEl.className = 'mstrip';
+optEl.id = 'mstrip';
+optEl.hidden = true;
+optEl.innerHTML = `<div class="opt-chips" id="opt-chips"></div>
+  <button type="button" class="opt-add" id="opt-add" data-tip="opt-add" aria-label="New option">+</button>
+  <button type="button" class="opt-more" id="opt-more" data-tip="opt-more" aria-label="Option menu">▾</button>
+  <div class="ms-nums" id="ms-nums" data-tip="metrics"></div>
+  <button type="button" class="opt-cmp" id="opt-cmp" data-tip="opt-compare" aria-label="Compare options"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>
+  <div class="opt-menu" id="opt-menu" hidden>
+    <button type="button" data-oa="dup">Duplicate</button><button type="button" data-oa="blank">New blank</button>
+    <button type="button" data-oa="ren">Rename</button><button type="button" data-oa="del">Delete</button>
+  </div>
+  <div class="opt-cmp-pop" id="opt-cmp-pop" hidden></div>`;
+(document.querySelector('.stage') || map.getContainer()).appendChild(optEl);
+L.DomEvent.disableClickPropagation(optEl); L.DomEvent.disableScrollPropagation(optEl);
+optEl.addEventListener('contextmenu', e => e.stopPropagation());
+
+const optVol = (v, u) => v == null ? '—' : u === 'm' ? `${fmt(v, 0)} m³` : `${fmt(v / 27, 0)} cy`;
+const optArea = (v, u) => v == null ? '—' : `${fmt(v, 0)} ${u === 'm' ? 'm²' : 'sf'}`;
+/** Each number: [key, label, text, state ('ok' | 'warn' | 'bad' | '')]. */
+function metricCells(m) {
+  const u = m.units, cells = [];
+  if (m.units) {
+    cells.push(['units', 'Homes', fmt(m.units, 0), '']);
+    if (m.acres) cells.push(['dens', 'Homes / ac', fmt(m.units / m.acres, 1), '']);
+  }
+  if (!m.units || m.blocks > m.units) cells.push(['blocks', 'Blocks', m.blocks != null ? fmt(m.blocks - (m.units || 0), 0) : '—', '']);
+  cells.push(['gfa', 'Floor area', m.gfa ? optArea(m.gfa, u) : '—', '']);
+  if (m.gfa && m.acres) cells.push(['far', 'FAR', fmt(m.gfa / (m.acres * SQFT_PER_ACRE * (u === 'm' ? 0.092903 : 1)), 2), '']);
+  const pk = m.prov != null ? `${fmt(m.prov, 0)} / ${fmt(m.req || 0, 0)}` : '—';
+  cells.push(['park', 'Parking', pk, m.prov == null || (!m.prov && !m.req) ? '' : m.prov >= m.req ? 'ok' : m.prov >= m.req * 0.9 ? 'warn' : 'bad']);
+  if (m.prov) cells.push(['ada', 'ADA', `${fmt(m.acc || 0, 0)} / ${fmt(m.accReq || 0, 0)}`, (m.acc || 0) >= (m.accReq || 0) ? 'ok' : 'bad']);
+  cells.push(['cut', 'Cut', m.graded ? optVol(m.cut, u) : '—', '']);
+  cells.push(['fill', 'Fill', m.graded ? optVol(m.fill, u) : '—', '']);
+  if (m.graded) { const n = m.fill - m.cut; cells.push(['net', 'Net', `${n > 0 ? '+' : n < 0 ? '−' : ''}${optVol(Math.abs(n), u)}`, '']); }
+  return cells;
+}
+const optPrev = new Map();
+function optRenderNums() {
+  if (optEl.hidden) return;
+  const cells = metricCells(planMetrics());
+  const box = $('ms-nums');
+  const html = cells.map(([k, l, t, st]) => `<span class="ms-c${st ? ' ' + st : ''}" data-k="${k}"><small>${l}</small><b>${escapeHtml(t)}</b></span>`).join('');
+  if (box.dataset.html === html) return;
+  box.dataset.html = html;
+  box.innerHTML = html;
+  for (const [k, , t] of cells) {               // a brief flash on each number that changed
+    if (optPrev.has(k) && optPrev.get(k) !== t) { const c = box.querySelector(`[data-k="${k}"]`); c?.classList.add('flash'); }
+    optPrev.set(k, t);
+  }
+}
+function optRender() {
+  optEl.hidden = !state.result;
+  if (optEl.hidden) return;
+  OPTS.ensure();
+  // Rebuild the chips only when the list changes (keeps a double-click on a chip working across the switch).
+  const sig = OPTS.list.map(o => o.id + '\u0001' + o.name).join('\u0002'), box = $('opt-chips');
+  if (box.dataset.sig !== sig || !box.querySelector('.opt-chip')) {
+    box.dataset.sig = sig;
+    box.innerHTML = OPTS.list.map(o => `<button type="button" class="opt-chip" data-oid="${o.id}" data-tip="opt-chip">${escapeHtml(o.name.replace(/^Option /, ''))}</button>`).join('');
+  }
+  box.querySelectorAll('.opt-chip').forEach(b => b.classList.toggle('on', b.dataset.oid === OPTS.cur));
+  optRenderNums();
+  if (!$('opt-cmp-pop').hidden) optCompare();
+}
+function optCompare() {
+  const rows = OPTS.compare();
+  const keys = [], labels = new Map(), vals = rows.map(r => { const m = new Map(); for (const [k, l, t, st] of metricCells({ units: state.result?.units, ...r.m })) { if (!labels.has(k)) { labels.set(k, l); keys.push(k); } m.set(k, [t, st]); } return m; });
+  $('opt-cmp-pop').innerHTML = `<table><thead><tr><th></th>${rows.map(r => `<th class="${r.cur ? 'on' : ''}" data-oid="${r.id}">${escapeHtml(r.name)}</th>`).join('')}</tr></thead><tbody>${keys.map(k => `<tr><td>${labels.get(k)}</td>${vals.map(v => { const [t, st] = v.get(k) || ['—', '']; return `<td class="${st}">${escapeHtml(t)}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
+  if (!rows.length) $('opt-cmp-pop').hidden = true;
+}
+function optRenameInline(id) {
+  const chip = $('opt-chips').querySelector(`[data-oid="${id}"]`);
+  const o = OPTS.list.find(x => x.id === id);
+  if (!chip || !o) return;
+  const inp = document.createElement('input');
+  inp.className = 'opt-ren'; inp.value = o.name; inp.spellcheck = false;
+  chip.replaceWith(inp); inp.focus(); inp.select();
+  let fin = false;
+  const done = ok => { if (fin) return; fin = true; $('opt-chips').dataset.sig = ''; if (ok && inp.value.trim() && inp.value.trim() !== o.name) OPTS.rename(id, inp.value); else optRender(); };
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); });
+  inp.addEventListener('blur', () => done(true));
+}
+optEl.addEventListener('click', async e => {
+  const b = e.target.closest('button, th[data-oid]'); if (!b) return;
+  if (b.dataset.oid) { OPTS.switchTo(b.dataset.oid); return; }
+  if (b.id === 'opt-add') { OPTS.duplicate(); return; }
+  if (b.id === 'opt-more') { $('opt-menu').hidden = !$('opt-menu').hidden; $('opt-cmp-pop').hidden = true; return; }
+  if (b.id === 'opt-cmp') { const p = $('opt-cmp-pop'); p.hidden = !p.hidden; $('opt-menu').hidden = true; if (!p.hidden) optCompare(); return; }
+  const a = b.dataset.oa; if (!a) return;
+  $('opt-menu').hidden = true;
+  if (a === 'dup') OPTS.duplicate();
+  if (a === 'blank') OPTS.blank();
+  if (a === 'ren') optRenameInline(OPTS.cur);
+  if (a === 'del') { const o = OPTS.current(); if (o && OPTS.list.length > 1) { OPTS.remove(o.id); setStatus(`Deleted ${o.name}.`); } }
+});
+optEl.addEventListener('dblclick', e => { const b = e.target.closest('.opt-chip'); if (b) optRenameInline(b.dataset.oid); });
+document.addEventListener('mousedown', e => { if (!e.target.closest('#mstrip')) { $('opt-menu').hidden = true; $('opt-cmp-pop').hidden = true; } });
+
+$('proj-file-save').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileSave(); });
+$('proj-file-open').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileOpen(); });
+// ----- Project file (download / open). Storage goes through one interface (fileStore) so a shared drive can be added. -----
+const PROJECT_STORE = fileStore;
+async function projFileSave() {
+  const meta = PROJ.list.find(p => p.id === PROJ.current);
+  const snap = projSnapshot();
+  if (snap.design?.brush instanceof Float32Array) snap.design = { ...snap.design, brush: f32ToB64(snap.design.brush) };
+  const name = meta?.name || `Site ${new Date().toLocaleDateString()}`;
+  await PROJECT_STORE.save(name, snap);
+  setStatus(`Project file saved: ${name}.`);
+}
+async function projFileOpen() {
+  const got = await PROJECT_STORE.open();
+  if (!got) return;
+  if (got.error) { setStatus(`Couldn't open that file: ${got.error}.`, true); return; }
+  if (!(await projAskSave(`Opening “${got.name}” replaces what's on the map.`))) return;
+  const snap = got.data;
+  if (snap.design && typeof snap.design.brush === 'string') snap.design = { ...snap.design, brush: b64ToF32(snap.design.brush) };
+  await projLoadList();
+  const id = `p${Date.now().toString(36)}`;
+  PROJ.list.unshift({ id, name: got.name, created: new Date().toISOString(), updated: new Date().toISOString(), place: '', rect: snap.rect || null, features: snap.summary?.features || 0 });
+  await idb.set(projDataKey(id), snap).catch(() => {});
+  await projStoreList();
+  await projOpen(id);
 }
 
 // ----- Recovering autosaved designs that aren't in a saved project -----
@@ -5049,6 +5227,7 @@ $('proj-new').addEventListener('click', async () => {
   projDetach();
   if (dz.mode === 'design' || dz.mode === 'sketch' || dz.mode === 'diagram') setMode('existing');
   clearAll();
+  OPTS.reset();
   pres.trace = null; pres.edit = null; pres.pick = null; pres.zone = null; presZoneStore(); presUi();
   PROJ.dirty = false; projRender();
   setStatus('Started a new blank project. Draw a site boundary to begin.');
@@ -7198,7 +7377,7 @@ for (const [id, m] of [['sk-hint', 'sketch'], ['dg-hint', 'diagram'], ['tool-hin
   const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === '1'; } catch { return d; } };
   const setPref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* ignore */ } };
   const apply = () => { document.body.classList.toggle('no-tips', !$('set-tips').checked); document.body.classList.toggle('no-coach', !$('set-coach').checked); };
-  $('set-tips').checked = pref('c2r-tips', true); $('set-coach').checked = pref('c2r-coach', true); apply();
+  $('set-tips').checked = pref('c2r-tips', true); $('set-coach').checked = pref('c2r-coach', false); apply();
   $('set-tips').addEventListener('change', e => { setPref('c2r-tips', e.target.checked); apply(); });
   $('set-coach').addEventListener('change', e => { setPref('c2r-coach', e.target.checked); apply(); });
   // Interface style: 'legend' (painted backdrops, framed menus) or 'classic'.

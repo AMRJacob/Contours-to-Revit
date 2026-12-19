@@ -52,6 +52,7 @@
           </div>
           <div class="proj-title" data-tip="projects">Projects <span class="qm">?</span></div>
           <ul class="proj-list" id="proj-list"></ul>
+          <div class="proj-file-row"><button type="button" class="btn" id="proj-file-save" data-tip="proj-file-save">Save project file</button><button type="button" class="btn" id="proj-file-open" data-tip="proj-file-open">Open project file…</button></div>
           <button type="button" class="btn btn-quiet btn-block" id="proj-new">Start a new blank project</button>
           <button type="button" class="btn btn-quiet btn-block" id="proj-recover" title="Find site designs the app autosaved that aren't in any saved project">Recover autosaved designs…</button>
           <ul class="proj-list" id="proj-recover-list" hidden></ul>
@@ -313,7 +314,6 @@
                 <button type="button" class="tool" data-tool="trees" title="Remove trees — click a tree to remove it or bring it back; drag across trees to remove several (Shift keeps them)"><svg viewBox="0 0 24 24"><circle cx="11" cy="9" r="6"/><path d="M11 15v6"/><path d="M15 15l6 6M21 15l-6 6" stroke="#ef4444"/></svg><span>Trees</span></button>
                 <button type="button" class="tool" data-tool="bldgs" title="Remove buildings — click a building to remove it or bring it back; drag across buildings to remove several (Shift keeps them)"><svg viewBox="0 0 24 24"><path d="M4 21V9l7-5 7 5v12z"/><path d="M14 13l7 7M21 13l-7 7" stroke="#ef4444"/></svg><span>Buildings</span></button>
               </div>
-              <p class="hint">The grading tools are on the map — <b>Brush</b>: Raise R, Lower L, Flatten F, Smooth M · <b>Grade</b>: Slope S, Wall W, Pad P, Swale D. Their options open beside the toolbar. They work in plan and in 3D (right-drag orbits there).</p>
               <p class="hint tool-hint coach-src" id="tool-hint"></p>
               <div class="field" id="f-amount">
                 <label for="dz-amount">Height change <span class="sub">per stroke</span></label>
@@ -503,7 +503,7 @@
           <h4 class="set-h">Help</h4>
           <label class="check"><input type="checkbox" id="set-tips" checked><span><strong>Hover help</strong> — tooltips on buttons and titles (they lock after a moment so you can hover the highlighted terms)</span></label>
           <div class="set-row"><label for="set-tipdelay">Hover before a tip shows</label><input type="range" id="set-tipdelay" min="0.5" max="6" step="0.5" value="2"><output id="set-tipdelay-v">2 s</output></div>
-          <label class="check"><input type="checkbox" id="set-coach" checked><span><strong>Tool notes</strong> — a short note at the bottom of the map when you pick a tool</span></label>
+          <label class="check"><input type="checkbox" id="set-coach"><span><strong>Tool notes</strong> — a short note at the bottom of the map when you pick a tool</span></label>
         </section>
         <section class="set-sec" data-sec="topo">
           <label class="check">

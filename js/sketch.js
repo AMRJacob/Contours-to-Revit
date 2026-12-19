@@ -20,6 +20,7 @@ import { CODES, codeFor, spacesFor } from './parking-codes.js?v=0.51.1';
 const TOOLS = [
   { id: 'select', key: 'V', label: 'Select', icon: '<path d="M5 3l14 8-6 1.5L10 19z"/>' },
   { id: 'mass', key: 'M', group: 'Building', label: 'Shapes', icon: '<path d="M4 9l8-4 8 4v9l-8 4-8-4z"/><path d="M4 9l8 4 8-4M12 13v9" opacity=".6"/>' },
+  { id: 'home', key: 'H', label: 'Home', icon: '<path d="M4 11l8-6 8 6v9H4z"/><path d="M10 20v-5h4v5" opacity=".6"/>' },
   { id: 'point', key: 'A', label: 'Add point', icon: '<path d="M3 17L21 7" opacity=".6"/><rect x="9" y="9" width="6" height="6" fill="currentColor"/>' },
   { id: 'pen', key: 'L', label: 'Draw', icon: '<path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3" opacity=".6"/>' },
   { id: 'push', key: 'U', label: 'Push/Pull', icon: '<path d="M5 14h14v6H5z"/><path d="M12 12V3M8.5 6.5L12 3l3.5 3.5"/>' },
@@ -58,6 +59,12 @@ const DG_PRESETS = {
 };
 const DG_ROWS = [['bldg', 'Existing buildings'], ['tree', 'Trees'], ['mass', 'New blocks']];
 const SIZES = ['S', 'M', 'L'];
+// Home types: starting footprints only (feet) — not from any code or product; set them to the real plans.
+export const HOME_TYPES0 = [
+  { id: 'A', name: 'Type A', w: 16, d: 24, floors: 1, beds: 1 },
+  { id: 'B', name: 'Type B', w: 20, d: 28, floors: 1, beds: 2 },
+  { id: 'C', name: 'Type C', w: 24, d: 32, floors: 1, beds: 2 },
+];
 const SHAPES = [
   { id: 'box', key: '1', label: 'Box or outline', icon: '<rect x="5" y="6" width="14" height="12"/>' },
   { id: 'circle', key: '2', label: 'Round (drag from the centre)', icon: '<circle cx="12" cy="12" r="7.5"/>' },
@@ -94,8 +101,10 @@ export function createSketch(ctx) {
   const sk = {
     model: blank(), tool: 'select', shape: 'box', sel: null, drag: null, draw: null, op: null, hov: null, undo: [], redo: [], ver: 0,
     site: null, key: null, layouts: new Map(), infos: new Map(), ngeo: new Map(), active: false, v3: null, pitch: 6,
-    radius: 10, walkW: 5, treeD: 25, set: 'sketch', style: { color: 'arrow', size: 1, stand: false, curve: true }, showLabels: false,
+    radius: 10, walkW: 5, treeD: 25, homeType: 'A', homeRot: 0, homeAt: null, set: 'sketch', style: { color: 'arrow', size: 1, stand: false, curve: true }, showLabels: false,
   };
+  const homeTypes = () => (sk.model.homeTypes ||= JSON.parse(JSON.stringify(HOME_TYPES0)));
+  const homeTypeOf = id => homeTypes().find(t => t.id === id) || homeTypes()[0];
   function blank() {
     return { v: 3, masses: [], lots: [], islands: [], drives: [], notes: [], walks: [], plants: [], trees: [], rvbs: [], dg: { ...DG0 }, paint: {}, scheme: JSON.parse(JSON.stringify(BUILTIN_SCHEMES[0])), ratios: JSON.parse(JSON.stringify(DEFAULT_RATIOS)) };
   }
@@ -268,7 +277,9 @@ export function createSketch(ctx) {
     let prov = 0, acc = 0, van = 0, accReq = 0, short = 0;
     for (const l of sk.model.lots) { const L = lotLayout(l); prov += L.total; acc += L.acc; van += L.van; accReq += L.required.acc; short += L.short; }
     const down = sk.model.ratioSrc?.round === 'down';
-    return { byUse, gfa: [...byUse.values()].reduce((a, v) => a + v, 0), req: down ? Math.floor(req + 1e-9) : Math.ceil(req - 1e-9), reqBy, prov, acc, van, accReq, short };
+    const homes = {}; let units = 0, beds = 0;
+    for (const m of sk.model.masses) if (m.home) { homes[m.home] = (homes[m.home] || 0) + 1; units++; beds += homeTypeOf(m.home)?.beds || 0; }
+    return { units, homes, beds, byUse, gfa: [...byUse.values()].reduce((a, v) => a + v, 0), req: down ? Math.floor(req + 1e-9) : Math.ceil(req - 1e-9), reqBy, prov, acc, van, accReq, short };
   }
 
   // ---------------------------------------------------------------- undo / change
@@ -388,6 +399,7 @@ export function createSketch(ctx) {
     drawRadiusHover(g);
     drawHover(g);
     drawInProgress(g);
+    drawHomeGhost(g);
     drawOp(g);
     drawSnap(g);
   }
@@ -579,8 +591,8 @@ export function createSketch(ctx) {
   const treeKeyOf = t => `${Math.round(t.pts[0][0])},${Math.round(t.pts[0][1])}`;
   const showTags = () => !diagramOn() || sk.showLabels;
   const useLabel = m => scheme().uses.find(x => x.key === m.use)?.label || m.use;
-  const massTitle = m => (info(m).sheet ? `${useLabel(m)} · flat shape` : `${useLabel(m)} · ${info(m).floors} fl`);
-  const massSub = m => (info(m).sheet ? 'pull it up (U)' : fmtArea(massGfa(m)));
+  const massTitle = m => m.home ? m.home : (info(m).sheet ? `${useLabel(m)} · flat shape` : `${useLabel(m)} · ${info(m).floors} fl`);
+  const massSub = m => m.home ? '' : (info(m).sheet ? 'pull it up (U)' : fmtArea(massGfa(m)));
   /** A label spot on top of the block (not over a courtyard). */
   function labelPt(m) {
     const I = info(m);
@@ -728,6 +740,35 @@ export function createSketch(ctx) {
   const swatchKeys = () => [...scheme().site.filter(u => !['lot', 'stripe', 'accessible'].includes(u.key)), ...scheme().uses];
   const swatchHtml = cur => swatchKeys().map(u => `<button type="button" class="dg-sw${cur === u.key ? ' on' : ''}" data-col="${u.key}" title="${escapeHtml(u.label)}" style="background:${u.color}"></button>`).join('')
     + `<label class="dg-sw dg-custom${cur?.startsWith?.('#') ? ' on' : ''}" title="Any colour"><input type="color" data-col="custom" value="${cur?.startsWith?.('#') ? cur : '#e8913f'}"></label>`;
+  function homeFly() {
+    const T = homeTypeOf(sk.homeType);
+    return `<span class="hm-types">${homeTypes().map(t => `<button type="button" class="hm-t${t.id === T.id ? ' on' : ''}" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}</span>`
+      + `<input type="number" step="1" min="8" max="80" value="${T.w}" data-fly="homeW" title="Width"><span>×</span><input type="number" step="1" min="8" max="120" value="${T.d}" data-fly="homeD" title="Depth"><span>ft</span>`
+      + `<span>⟳</span><input type="number" step="15" value="${sk.homeRot}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span>`;
+  }
+  function homeFlyRefresh() { const f = bar.querySelector('[data-for="home"]'); if (f) f.innerHTML = homeFly(); }
+  /** Corners of a home footprint centred at c (native units), turned by the tool's angle. */
+  function homeRing(c, T) {
+    const a = sk.homeRot * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const hw = T.w * perFt() / 2, hd = T.d * perFt() / 2;
+    return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([x, y]) => [c[0] + x * ca - y * sa, c[1] + x * sa + y * ca]);
+  }
+  function placeHome(c) {
+    const T = homeTypeOf(sk.homeType);
+    before();
+    const uses = scheme().uses, use = uses.some(u => u.key === 'residential') ? 'residential' : uses[0].key;
+    const o = { id: uid(), use, ftf: metric() ? 3 : 10, home: T.id, prm: { pts: homeRing(c, T), floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } };
+    regen(o);
+    sk.model.masses.push(o);
+    sk.sel = { kind: 'mass', id: o.id };
+    changed();
+  }
+  function drawHomeGhost(g) {
+    if (sk.tool !== 'home' || !sk.homeAt || sk.drag || sk.op) return;
+    const P = homeRing(sk.homeAt, homeTypeOf(sk.homeType));
+    const zf = sk.v3 ? (p => zGround(p) + 0.3) : null;
+    if (sPath(g, P, zf, true)) { g.fillStyle = colorOf(scheme(), 'residential'); g.globalAlpha = 0.5; g.fill(); g.globalAlpha = 1; g.setLineDash([5, 3]); g.strokeStyle = ORANGE; g.lineWidth = 2; g.stroke(); g.setLineDash([]); }
+  }
   function buildBar() {
     const T = tools();
     bar.dataset.set = sk.set;
@@ -741,6 +782,7 @@ export function createSketch(ctx) {
         : `<div class="sk-fly" data-for="mass" hidden>${SHAPES.map(sh => `<button type="button" class="sk-tool sk-mini" data-shape="${sh.id}" title="${sh.label} (${sh.key})" aria-label="${sh.label}">${svg(sh.icon)}<kbd>${sh.key}</kbd></button>`).join('')}</div>`
           + '<div class="sk-fly sk-num" data-for="push" hidden><span>Distance</span><input type="number" step="0.5" data-fly="dist" title="Type an exact distance for the last push/pull"><span class="sk-u"></span></div>'
           + `<div class="sk-fly sk-num" data-for="walk" hidden><span>Width</span><input type="number" step="0.5" min="2" max="40" value="${sk.walkW}" data-fly="walkW" title="Sidewalk width"><span class="sk-u"></span></div>`
+          + `<div class="sk-fly sk-num sk-home" data-for="home" hidden>${homeFly()}</div>`
           + `<div class="sk-fly sk-num" data-for="tree" hidden><span>Crown ⌀</span><input type="number" step="1" min="3" max="120" value="${sk.treeD}" data-fly="treeD" title="Crown diameter for a click (drag to size it instead)"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num" data-for="radius" hidden><span>Radius</span><input type="number" step="1" min="0" max="500" value="${sk.radius}" data-fly="radius" title="Radius for the next corner you click"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num" data-for="slope" hidden><span>Pitch</span><input type="number" step="0.5" min="0" max="48" value="${sk.pitch}" data-fly="pitch" title="Rise per 12 of run"><span>: 12</span></div>`);
@@ -752,6 +794,7 @@ export function createSketch(ctx) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.tool) setTool(b.dataset.tool);
     if (b.dataset.shape) setShape(b.dataset.shape);
+    if (b.dataset.ht) { sk.homeType = b.dataset.ht; homeFlyRefresh(); draw(); }
     if (b.dataset.act === 'undo') doUndo();
     if (b.dataset.act === 'redo') doRedo();
     if (b.dataset.col) setStyle({ color: b.dataset.col });
@@ -759,6 +802,8 @@ export function createSketch(ctx) {
   bar.addEventListener('change', e => {
     const t = e.target, v = Number(t.value);
     if (t.dataset.fly === 'walkW') sk.walkW = Math.max(2, Number.isFinite(v) ? v : 5);
+    if (t.dataset.fly === 'homeRot') { sk.homeRot = Number.isFinite(v) ? ((v % 360) + 360) % 360 : 0; draw(); }
+    if (t.dataset.fly === 'homeW' || t.dataset.fly === 'homeD') { const T = homeTypeOf(sk.homeType); if (Number.isFinite(v) && v >= 4) { T[t.dataset.fly === 'homeW' ? 'w' : 'd'] = v; changed(true); } homeFlyRefresh(); }
     if (t.dataset.fly === 'treeD') sk.treeD = Math.max(3, Number.isFinite(v) ? v : 25);
     if (t.dataset.fly === 'radius') sk.radius = Math.max(0, Number.isFinite(v) ? v : 10);
     if (t.dataset.fly === 'pitch') { sk.pitch = Math.max(0, Math.min(48, Number.isFinite(v) ? v : 6)); redoLast('slope'); }
@@ -933,7 +978,7 @@ export function createSketch(ctx) {
     cardEl.hidden = false;
     // Pinned at the bottom-left of the view (beside the toolbar), so it never covers the blocks you're clicking.
     void x1; void y0; void W; void H;
-    cardEl.style.left = '78px'; cardEl.style.top = 'auto'; cardEl.style.bottom = '14px';
+    cardEl.style.left = '78px'; cardEl.style.top = 'auto'; cardEl.style.bottom = '70px';
   }
   function floorsBy(o, dir) {
     if (o.prm) { o.prm.floors = Math.max(1, Math.min(120, o.prm.floors + dir)); if (o.prm.step && o.prm.step.at >= o.prm.floors) o.prm.step = null; regen(o); return true; }
@@ -1894,6 +1939,7 @@ export function createSketch(ctx) {
     }
     if (t === 'point') { addPoint(ev); return true; }
     if (t === 'radius') { applyRadius(ev); return true; }
+    if (t === 'home') { const xy = groundSnap(ev, null); if (xy) placeHome(xy); return true; }
     if (t === 'tree') { const xy = groundSnap(ev, null); if (!xy) return true; sk.draw = { treeDraw: true, c: xy, r: sk.treeD / 2 * perFt(), cp: [ev.sx, ev.sy] }; draw(); return true; }
     if (t === 'pen') {
       if (sk.draw?.face) {                       // clicking out a line on a face
@@ -2027,6 +2073,7 @@ export function createSketch(ctx) {
       const pre = ['mass', 'lot', 'island', 'drive', 'walk', 'plant', 'tree'].includes(sk.tool) || (sk.tool === 'pen' && !h);
       const had = !!sk.snap;
       if (pre) groundSnap(ev, null); else sk.snap = null;
+      if (sk.tool === 'home') { sk.homeAt = groundSnap(ev, null); draw(); }
       if (key !== (sk.hovKey || '') || pre || had) { sk.hov = h; sk.hovKey = key; draw(); }
       return;
     }
@@ -2228,6 +2275,8 @@ export function createSketch(ctx) {
     if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return true; }
     if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'y') { e.preventDefault(); doRedo(); return true; }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (sk.tool === 'home' && (k === '[' || k === ']')) { e.preventDefault(); sk.homeRot = (sk.homeRot + (k === ']' ? 15 : 345)) % 360; homeFlyRefresh(); draw(); return true; }
+    if (sk.tool === 'home' && /^[1-9]$/.test(k) && homeTypes()[Number(k) - 1]) { e.preventDefault(); sk.homeType = homeTypes()[Number(k) - 1].id; homeFlyRefresh(); draw(); return true; }
     const t = tools().find(x => x.key.toLowerCase() === k.toLowerCase());
     if (t) { e.preventDefault(); setTool(t.id); return true; }
     const s = sk.set === 'sketch' && SHAPES.find(x => x.key === k);
@@ -2268,7 +2317,7 @@ export function createSketch(ctx) {
         <div><small>Parking provided</small><b>${st.prov}</b></div><div><small>Required</small><b>${st.req || '—'}</b></div>
         <div><small>${diff >= 0 ? 'Surplus' : 'Short'}</small><b>${st.req ? Math.abs(diff) : '—'}</b></div></div>
       <p class="hint sk-req-src">${(() => { const c = sk.model.ratioSrc?.id && CODES.find(x => x.id === sk.model.ratioSrc.id); return c ? `Required spaces: ${escapeHtml(c.place)}, ${c.state} code${sk.model.ratioSrc.edited ? ' (edited)' : ''} <span class="qm" data-tip-text="${escapeHtml(`${c.title}. ${c.amended}. Checked ${c.checked}.`)}">?</span> — <button type="button" class="linkish" data-settings="sketch" data-focus="sk-ratios">ratios</button>` : `Required spaces use example ratios — ${jurName() ? `no verified code for ${escapeHtml(jurName())} yet` : 'no verified code for this site'}. <button type="button" class="linkish" data-settings="sketch" data-focus="sk-ratios">Set ratios</button>`; })()}</p>
-      <p class="hint">${st.acc} accessible provided (${st.accReq} required${st.van ? `, ${st.van} van` : ''})${st.short ? ` — <strong>${st.short} short: a row is too short for the accessible group</strong>` : ''}. Accessible counts per lot by the 2010 ADA Standards (Table 208.2, 208.2.4). Floors are counted every floor-to-floor height where at least half the floor has full headroom.</p>`;
+      <p class="hint">${st.acc} accessible provided (${st.accReq} required${st.van ? `, ${st.van} van` : ''})${st.short ? ` — <strong>${st.short} short: a row is too short for the accessible group</strong>` : ''} <span class="qm" data-tip="ada">?</span> <span class="qm" data-tip="floors">fl</span></p>`;
     schemeUi(); ratiosUi(); listUi(); dgColorsUi();
   }
   /** Quick colour selectors for whole categories in the Diagram panel. */
@@ -2287,7 +2336,8 @@ export function createSketch(ctx) {
   function listUi() {
     const el = $('sk-list'); if (!el) return;
     const rows = [
-      ...sk.model.masses.map(m => ({ kind: 'mass', o: m, t: `${useLabel(m)} · ${info(m).sheet ? 'flat shape' : `${info(m).floors} fl · ${fmtArea(massGfa(m))}`}`, c: colorOf(scheme(), m.use) })),
+      ...Object.entries(sk.model.masses.reduce((a, m) => { if (m.home) (a[m.home] ||= []).push(m); return a; }, {})).map(([id, ms]) => ({ kind: 'mass', o: ms[0], t: `Homes · ${homeTypeOf(id)?.name || id} × ${ms.length} · ${fmtArea(ms.reduce((a, m) => a + massGfa(m), 0))}`, c: colorOf(scheme(), ms[0].use) })),
+      ...sk.model.masses.filter(m => !m.home).map(m => ({ kind: 'mass', o: m, t: `${useLabel(m)} · ${info(m).sheet ? 'flat shape' : `${info(m).floors} fl · ${fmtArea(massGfa(m))}`}`, c: colorOf(scheme(), m.use) })),
       ...sk.model.lots.map(l => ({ kind: 'lot', o: l, t: `Parking · ${lotLayout(l).total} spaces · ${l.stall}°`, c: colorOf(scheme(), 'lot') })),
       ...sk.model.drives.map(d => ({ kind: 'drive', o: d, t: `Drive aisle · ${d.w || 24} ${uLen()}`, c: colorOf(scheme(), 'lot') })),
       ...sk.model.islands.map(i => ({ kind: 'island', o: i, t: `Island · ${fmtArea(area(i.pts) * sfPerNative2())}`, c: colorOf(scheme(), 'green') })),
@@ -2532,6 +2582,10 @@ export function createSketch(ctx) {
     },
     /** A building from Revit replaces the one sent before (one per site for now). */
     setRevitBuilding(o) { before(); const prev = sk.model.rvbs[0]; if (prev) o.use = prev.use || o.use; sk.model.rvbs = [o]; sk.rvCache?.clear(); sk.sel = { kind: 'revit', id: o.id }; changed(); },
+    /** The drawn plan (everything undoable) as a JSON string, for options / iterations. */
+    getPlan: () => snapshot(),
+    /** Replace the drawn plan (undoable). null → empty plan. */
+    setPlan(s) { before(); restore(s || JSON.stringify({})); },
     get version() { return sk.ver; },
     get model() { return sk.model; },
     onSite,

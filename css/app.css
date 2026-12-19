@@ -1114,3 +1114,47 @@ body.theme-legend .dz-opts-h b { font-family: var(--display); color: var(--brass
   .layers-panel.lp-folded .lp-title { margin: 0; }
   .layers-panel:not(.lp-folded) { max-height: calc(46svh - 70px); overflow-y: auto; }
 }
+
+/* ---------- Options + live numbers strip (bottom of the map) ---------- */
+.mstrip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 820; display: flex; align-items: stretch; gap: 6px;
+  padding: 5px; border-radius: 12px; background: rgba(14, 18, 28, .88); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 6px 24px rgba(0,0,0,.35);
+  color: #e8ecf4; font: 12px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; backdrop-filter: blur(6px); max-width: calc(100% - 140px); }
+.mstrip[hidden] { display: none; }
+.mstrip button { font: inherit; color: inherit; cursor: pointer; }
+.opt-chips { display: flex; gap: 3px; }
+.opt-chip, .opt-add, .opt-more, .opt-cmp { min-width: 30px; padding: 0 9px; border-radius: 8px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); font-weight: 700; letter-spacing: .02em; transition: background .12s, transform .08s, border-color .12s; }
+.opt-chip:hover, .opt-add:hover, .opt-more:hover, .opt-cmp:hover { background: rgba(255,255,255,.14); }
+.opt-chip:active, .opt-add:active { transform: scale(.94); }
+.opt-chip.on { background: var(--mode, #e8913f); border-color: transparent; color: #10131a; }
+.opt-add { font-size: 16px; }
+.opt-more { min-width: 22px; padding: 0 5px; }
+.opt-cmp svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; vertical-align: middle; }
+.opt-ren { width: 90px; border-radius: 8px; border: 1px solid var(--mode, #e8913f); background: #0b0e15; color: #fff; padding: 0 6px; font: inherit; }
+.ms-nums { display: flex; gap: 2px; padding: 0 4px; border-left: 1px solid rgba(255,255,255,.12); margin-left: 2px; overflow: hidden; }
+.ms-c { display: flex; flex-direction: column; justify-content: center; padding: 2px 8px; border-radius: 7px; white-space: nowrap; }
+.ms-c small { font-size: 9.5px; text-transform: uppercase; letter-spacing: .08em; color: #9aa3b5; }
+.ms-c b { font: 600 13px/1.25 ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.ms-c.ok b { color: #5ad19a; } .ms-c.warn b { color: #f2c14e; } .ms-c.bad b { color: #ff6b6b; }
+.ms-c.flash { animation: ms-flash .7s ease-out; }
+@keyframes ms-flash { 0% { background: rgba(255, 214, 102, .45); } 100% { background: transparent; } }
+.opt-menu, .opt-cmp-pop { position: absolute; bottom: calc(100% + 8px); border-radius: 10px; background: rgba(14, 18, 28, .96); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 8px 28px rgba(0,0,0,.4); padding: 6px; }
+.opt-menu { left: 0; display: flex; flex-direction: column; min-width: 170px; }
+.opt-menu[hidden], .opt-cmp-pop[hidden] { display: none; }
+.opt-menu button { text-align: left; padding: 6px 10px; border: 0; border-radius: 6px; background: none; }
+.opt-menu button:hover { background: rgba(255,255,255,.1); }
+.opt-menu hr { border: 0; border-top: 1px solid rgba(255,255,255,.12); margin: 4px 0; }
+.opt-cmp-pop { right: 0; max-height: 60vh; overflow: auto; }
+.opt-cmp-pop table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.opt-cmp-pop th, .opt-cmp-pop td { padding: 4px 10px; text-align: right; white-space: nowrap; }
+.opt-cmp-pop td:first-child { text-align: left; color: #9aa3b5; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.opt-cmp-pop th { cursor: pointer; border-bottom: 1px solid rgba(255,255,255,.14); }
+.opt-cmp-pop th.on { color: var(--mode, #e8913f); }
+.opt-cmp-pop td { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.opt-cmp-pop td.ok { color: #5ad19a; } .opt-cmp-pop td.warn { color: #f2c14e; } .opt-cmp-pop td.bad { color: #ff6b6b; }
+@media (max-width: 820px) { .mstrip { bottom: 6px; max-width: calc(100% - 12px); } .ms-nums { display: none; } }
+.proj-file-row { display: flex; gap: 6px; margin: 6px 0; } .proj-file-row .btn { flex: 1; }
+.sk-home { gap: 4px; }
+.sk-home .hm-types { display: inline-flex; gap: 2px; margin-right: 4px; }
+.sk-home .hm-t { min-width: 24px; height: 24px; border-radius: 6px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: inherit; font-weight: 700; cursor: pointer; }
+.sk-home .hm-t.on { background: var(--mode, #9c9cf2); color: #10131a; border-color: transparent; }
+.sk-home input[type="number"] { width: 46px; }
