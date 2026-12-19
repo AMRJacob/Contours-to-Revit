@@ -5124,6 +5124,8 @@ function costImport() {
   inp.click();
 }
 
+// Test harness hook (tools/harness): only with ?harness in the address.
+if (new URLSearchParams(location.search).has('harness')) window.__c2r = { sketch, OPTS, dz, state, map, planMetrics };
 $('proj-file-save').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileSave(); });
 $('proj-file-open').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileOpen(); });
 // ----- Project file (download / open). Storage goes through one interface (fileStore) so a shared drive can be added. -----

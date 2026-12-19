@@ -107,6 +107,9 @@ export const TIPS = {
   trees: { t: 'Existing trees', b: 'Read from the USGS ' + term('lidar', 'lidar') + ' over the whole site at about 1–2 points per m²: a canopy height model (vegetation height above the lidar\'s own ground), treetops as local highs, and each crown grown down from its top. Gives position, height and crown spread — fine for diagrams, context and shade, not a tree survey (species, trunk size and condition need one). Leaf-off flights show smaller crowns.' },
   'curb-defaults': { t: 'Starting sizes', b: 'Stalls 9×18 ft; aisles 24 ft (90°), 18 ft one-way (60°), 13 ft one-way (45°); islands 9 ft wide with 3 ft corners; drive turn radius 15 ft. Typical starting sizes, not a code — change them per lot or aisle.' },
 };
+// Precision: every click-drawn outline or line takes typed lengths.
+for (const k of ['sk-mass', 'sk-walk', 'sk-plant', 'sk-lot', 'sk-island', 'sk-drive']) TIPS[k].b += ' While clicking points, type a length — ' + K("24'6\"") + ', ' + K('24-6') + ' or ' + K('24.5') + ' — and optionally ' + K(',90') + ' for the angle (° counter-clockwise from east), then ' + K('Enter') + ' to place the next point exactly. Without an angle it goes toward the cursor. The live length and angle show beside the cursor.';
+TIPS['sk-drive'].b += ' In its card: curb type each side (curb & gutter, rollover, ribbon, none) and a sidewalk along either side.';
 
 // ---------------------------------------------------------------- tooltip engine
 const LOCK_MS = 850;

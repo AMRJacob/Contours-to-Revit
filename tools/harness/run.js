@@ -52,7 +52,7 @@ const RECT = [[C.lat - dLat, C.lng - dLng], [C.lat + dLat, C.lng + dLng]];
   const shot = async name => { await page.screenshot({ path: path.join(OUT, name + '.png') }); return path.join(OUT, name + '.png'); };
   const timings = {};
   const time = async (name, fn) => { const t = Date.now(); const r = await fn(); timings[name] = Date.now() - t; log(`  ${name}: ${timings[name]} ms`); return r; };
-  await time('load', async () => { await page.goto(`http://127.0.0.1:${PORT}/index.html`); await page.waitForLoadState('networkidle'); });
+  await time('load', async () => { await page.goto(`http://127.0.0.1:${PORT}/index.html?harness`); await page.waitForLoadState('networkidle'); });
   await time('survey', async () => {
     await page.waitForSelector('#generate:not([disabled])', { timeout: 15000 });
     await page.click('#generate');

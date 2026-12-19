@@ -721,6 +721,14 @@ export function createSketch(ctx) {
       tag(g, q, `⌀ ${fmtLen(d.r * 2)}`); return;
     }
     if (d.face) return drawPenFace(g, d);
+    if (d.pts?.length) {                              // live dimension of the segment being drawn, and any typed value
+      const last = d.pts.at(-1), h = d.hover, q = scr(h || last);
+      if (q) {
+        const seg = h ? Math.hypot(h[0] - last[0], h[1] - last[1]) : 0, ang = h ? ((Math.atan2(h[1] - last[1], h[0] - last[0]) * 180 / Math.PI) + 360) % 360 : 0;
+        if (sk.typed) tag(g, [q[0] + 16, q[1] + 22], `⌨ ${sk.typed}`);
+        else if (seg > 0) tag(g, [q[0] + 16, q[1] + 22], `${fmtLen(seg)} · ${ang.toFixed(1)}°`);
+      }
+    }
     const P = drawPts();
     if (P.length > 1) {
       const cl = !isLine(d.kind) && (d.rect || P.length > 2);
@@ -1507,6 +1515,7 @@ export function createSketch(ctx) {
 
   // ---------------------------------------------------------------- creating things on the ground
   function finishDraw(pts) {
+    sk.typed = '';
     const d = sk.draw;
     sk.draw = null;
     const kind = d.kind;
@@ -2366,6 +2375,31 @@ export function createSketch(ctx) {
     draw(); card();
   }
 
+  /** A typed length in the site's units → native, or null. 24'6" · 24'6 · 24-6 (feet-inches) · 24.5 · 6" · 7.5 (m on a metric site). */
+  function parseLen(t) {
+    t = String(t).trim(); if (!t) return null;
+    const ftIn = t.match(/^(-?\d+(?:\.\d+)?)\s*(?:'|ft)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|in)?)?$/) || t.match(/^(\d+)-(\d+(?:\.\d+)?)"?$/);
+    const inOnly = t.match(/^(\d+(?:\.\d+)?)\s*(?:"|in)$/);
+    let ft = null;
+    if (ftIn) ft = Number(ftIn[1]) + (ftIn[2] ? Number(ftIn[2]) / 12 : 0);
+    else if (inOnly) ft = Number(inOnly[1]) / 12;
+    if (ft != null) return Number.isFinite(ft) ? ft * perFt() : null;
+    const v = Number(t);
+    return Number.isFinite(v) ? v * kz() : null;             // plain number: the site's own units
+  }
+  /** Place the next point from the typed length / angle (angle in degrees, counter-clockwise from east). */
+  function typedPoint() {
+    const d = sk.draw, raw = (sk.typed || '').trim(); sk.typed = '';
+    if (!d?.pts?.length || !raw) return;
+    const [lenS, angS] = raw.split(/[<,]/);
+    const L = parseLen(lenS); if (!L || L <= 0) { flash('Type a length, e.g. 24\'6" or 24.5'); return; }
+    const last = d.pts.at(-1);
+    let ux, uy;
+    if (angS != null && angS.trim() !== '' && Number.isFinite(Number(angS))) { const a = Number(angS) * Math.PI / 180; ux = Math.cos(a); uy = Math.sin(a); }
+    else { const h = d.hover || last, Lh = Math.hypot(h[0] - last[0], h[1] - last[1]); if (Lh < 1e-9) { flash('Point the cursor the way the line should go'); return; } ux = (h[0] - last[0]) / Lh; uy = (h[1] - last[1]) / Lh; }
+    d.pts.push([last[0] + ux * L, last[1] + uy * L]);
+    d.hover = null;
+  }
   const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && !['range', 'checkbox', 'radio'].includes(e.target.type);
   // Capture phase, so keys used here (arrows) don't also pan the map.
   document.addEventListener('keydown', e => {
@@ -2377,6 +2411,17 @@ export function createSketch(ctx) {
     if (e.key === 'Escape' && sk.rpopClose && !rpop.hidden) { sk.rpopClose(); return true; }
     if (typing(e)) { if (e.key === 'Escape' || e.key === 'Enter') e.target.blur(); return false; }
     const k = e.key;
+    // Precision: while an outline or line is being drawn, typing a length (and ,angle or <angle) then Enter
+    // places the next point exactly — no dialog. The typed text shows beside the cursor.
+    const ground = sk.draw?.pts && !sk.draw.face && sk.set === 'sketch';
+    if (ground && !e.ctrlKey && !e.metaKey && !e.altKey && (/^[0-9.'"<,-]$/.test(k) || (sk.typed && (k === 'Backspace' || k === 'Enter' || k === 'Escape')))) {
+      e.preventDefault();
+      if (k === 'Escape') sk.typed = '';
+      else if (k === 'Backspace') sk.typed = sk.typed.slice(0, -1);
+      else if (k === 'Enter') typedPoint();
+      else sk.typed = (sk.typed || '') + k;
+      draw(); return true;
+    }
     if (k === 'Escape') {
       if (sk.op) { const m = massById(sk.op.id); if (m) resetOp(m); sk.op = null; sk.baseLock = null; sk.undo.pop(); changed(true); }
       else if (sk.draw?.kind === 'drive' && sk.draw.pts?.length >= 2) finishOutline();
