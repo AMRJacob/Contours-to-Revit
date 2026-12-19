@@ -53,5 +53,9 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await page.click('#opt-cmp');
   await time('3d', async () => { await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1500); });
   await shot('22-village-3d');
-  await page.click('.tab[data-view="map"]');
+  await time('present', async () => { await page.keyboard.press('`'); await page.waitForTimeout(400); });
+  await shot('23-present-3d');
+  await page.click('.tab[data-view="map"]'); await page.waitForTimeout(400);
+  await shot('24-present-plan');
+  await page.keyboard.press('Escape');
 };

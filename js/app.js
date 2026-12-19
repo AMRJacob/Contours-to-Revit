@@ -5167,6 +5167,19 @@ function costImport() {
   inp.click();
 }
 
+// ----- Presentation: the plan (or 3D) full screen with only the views, options and numbers -----
+function setPresenting(on) {
+  const c = map.getCenter();
+  document.body.classList.toggle('presenting', on);
+  $('present-toggle').setAttribute('aria-pressed', String(on));
+  setTimeout(() => { map.invalidateSize(); map.setView(c, map.getZoom(), { animate: false }); window.dispatchEvent(new Event('resize')); }, 30);
+}
+$('present-toggle').addEventListener('click', () => setPresenting(!document.body.classList.contains('presenting')));
+document.addEventListener('keydown', e => {
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === '`') { e.preventDefault(); setPresenting(!document.body.classList.contains('presenting')); }
+  else if (e.key === 'Escape' && document.body.classList.contains('presenting')) setPresenting(false);
+});
 // Test harness hook (tools/harness): only with ?harness in the address.
 if (new URLSearchParams(location.search).has('harness')) window.__c2r = { sketch, OPTS, dz, state, map, planMetrics };
 $('proj-file-save').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileSave(); });
