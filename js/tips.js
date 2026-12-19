@@ -112,6 +112,7 @@ export const TIPS = {
 };
 // Precision: every click-drawn outline or line takes typed lengths.
 for (const k of ['sk-mass', 'sk-walk', 'sk-plant', 'sk-lot', 'sk-island', 'sk-drive', 'sk-util']) TIPS[k].b += ' While clicking points, type a length — ' + K("24'6\"") + ', ' + K('24-6') + ' or ' + K('24.5') + ' — and optionally ' + K(',90') + ' for the angle (° counter-clockwise from east), then ' + K('Enter') + ' to place the next point exactly. Without an angle it goes toward the cursor. The live length and angle show beside the cursor.';
+TIPS.grading.b += ' While clicking points (polygon pads; slopes, walls and swales drawn point by point), type a length and optionally ' + K(',90') + ' for the angle, then ' + K('Enter') + ' — the readout shows what you typed. A selected pad takes an exact width, depth or diameter in its editor.';
 TIPS['sk-drive'].b += ' In its card: curb type each side (curb & gutter, rollover, ribbon, none) and a sidewalk along either side.';
 
 // ---------------------------------------------------------------- tooltip engine

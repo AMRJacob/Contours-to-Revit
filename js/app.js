@@ -4289,6 +4289,10 @@ function dzReadout(xy) {
     extra = dz.drawing.kind === 'pad' && dz.drawing.shape === 'circle' ? ` · ⌀ ${fmt(L * 2, 0)} ${u}` : dz.drawing.kind === 'pad' ? (() => { const cs = Design.padCorners({ a: dz.drawing.a, b: dz.drawing.b }, dzDrawRot(dz.drawing)), turn = dz.drawing.rot ? ` · turned ${fmt(((dz.drawing.rot % 360) + 360) % 360, 1)}°` : dz.drawing.shape === 'rect' ? ' · Shift to turn' : ''; return ` · ${fmt(Math.hypot(cs[1][0] - cs[0][0], cs[1][1] - cs[0][1]) * dz.site.toOut, 0)} × ${fmt(Math.hypot(cs[3][0] - cs[0][0], cs[3][1] - cs[0][1]) * dz.site.toOut, 0)} ${u}${turn}`; })() : ` · ${fmt(L, 0)} ${u}`;
   }
   if (dz.edit?.handle === 'rot' && dz.edit.moved) extra = ` · rotated ${dz.edit.angle >= 0 ? '' : '−'}${Math.abs(dz.edit.angle).toFixed(1)}° ${dz.edit.angle >= 0 ? 'clockwise' : 'counter-clockwise'}${Math.abs(dz.edit.angle) % 15 === 0 ? '' : ' (Shift: 15° steps)'}`;
+  else if (dz.poly && (dz.typed || dz.cursor)) {
+    const last = dz.poly.pts.at(-1), h = dz.cursor || last, seg = Math.hypot(h[0] - last[0], h[1] - last[1]) * dz.site.toOut, ang = ((Math.atan2(h[1] - last[1], h[0] - last[0]) * 180 / Math.PI) + 360) % 360;
+    extra = dz.typed ? ` · ⌨ ${escapeHtml(dz.typed)}` : ` · ${fmt(seg, 1)} ${u} at ${ang.toFixed(1)}°`;
+  }
   else if (dz.poly) extra = dz.poly.kind === 'pad'
     ? ` · ${dz.poly.pts.length} corner${dz.poly.pts.length === 1 ? '' : 's'} — double-click or Enter to close`
     : ` · ${dz.poly.pts.length} point${dz.poly.pts.length === 1 ? '' : 's'}, ${fmt(dz.poly.pts.reduce((a, q, i, arr) => a + (i ? Math.hypot(q[0] - arr[i - 1][0], q[1] - arr[i - 1][1]) : 0), 0) * dz.site.toOut, 0)} ${u} — double-click or Enter to finish`;
@@ -4578,8 +4582,39 @@ map.on('move zoom resize viewreset', () => { if (dz.mode === 'design') dzDraw();
 map.on('zoomstart', () => { if (dz.mode === 'design') dzCanvas.style.visibility = 'hidden'; });
 map.on('zoomend', () => { dzCanvas.style.visibility = ''; if (dz.mode === 'design') dzDraw(); });
 const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox' && e.target.type !== 'radio';
+/** A typed length (site units, or feet-inches) → native, or null. Same forms as Sketch: 24'6" · 24-6 · 24.5 · 6". */
+function dzParseLen(t) {
+  t = String(t).trim(); if (!t) return null;
+  const fi = t.match(/^(\d+(?:\.\d+)?)\s*(?:'|ft)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|in)?)?$/) || t.match(/^(\d+)-(\d+(?:\.\d+)?)"?$/), io = t.match(/^(\d+(?:\.\d+)?)\s*(?:"|in)$/);
+  const out = v => v / dz.site.toOut;
+  const ftToOut = ft => (dz.site.units === 'm' ? ft * 0.3048 : ft);
+  if (fi) return out(ftToOut(Number(fi[1]) + (fi[2] ? Number(fi[2]) / 12 : 0)));
+  if (io) return out(ftToOut(Number(io[1]) / 12));
+  const v = Number(t); return Number.isFinite(v) ? out(v) : null;
+}
+/** Place the next point of a clicked line / outline from the typed length and optional ,angle (° CCW from east). */
+function dzTypedPoint() {
+  const raw = (dz.typed || '').trim(); dz.typed = '';
+  if (!dz.poly?.pts.length || !raw) return;
+  const [ls, as] = raw.split(/[<,]/), L = dzParseLen(ls);
+  if (!L || L <= 0) return;
+  const last = dz.poly.pts.at(-1);
+  let ux, uy;
+  if (as != null && as.trim() !== '' && Number.isFinite(Number(as))) { const a = Number(as) * Math.PI / 180; ux = Math.cos(a); uy = Math.sin(a); }
+  else { const h = dz.cursor || last, Lh = Math.hypot(h[0] - last[0], h[1] - last[1]); if (Lh < 1e-9) return; ux = (h[0] - last[0]) / Lh; uy = (h[1] - last[1]) / Lh; }
+  dz.poly.pts.push([last[0] + ux * L, last[1] + uy * L]);
+}
 document.addEventListener('keydown', e => {
   if (dz.mode !== 'design') return;
+  if (dz.poly && !typing(e) && !e.ctrlKey && !e.metaKey && !e.altKey && (/^[0-9.'"<,-]$/.test(e.key) || (dz.typed && ['Backspace', 'Enter', 'Escape'].includes(e.key)))) {
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === 'Escape') dz.typed = '';
+    else if (e.key === 'Backspace') dz.typed = dz.typed.slice(0, -1);
+    else if (e.key === 'Enter') dzTypedPoint();
+    else dz.typed = (dz.typed || '') + e.key;
+    dzDraw(); if (dz.cursor) dzReadout(dz.cursor);
+    return;
+  }
   if (e.key === 'Escape') { if (dz.poly) { dz.poly = null; dzDraw(); } else if (dz.drawing) { dz.drawing = null; dzDraw(); } else if (dz.sel) { dz.sel = null; if (dz.fromSelect) { dz.tool = 'select'; dz.fromSelect = false; } dzApplyTool(); dzFeatureList(); } if (typing(e)) e.target.blur(); return; }
   if (typing(e)) { if (e.key === 'Enter') e.target.blur(); return; }
   if (e.code === 'Space' && !dz.spaceDown) { dz.spaceDown = true; dzApplyTool(); e.preventDefault(); return; }
