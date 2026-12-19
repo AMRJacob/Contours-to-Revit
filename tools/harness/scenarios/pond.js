@@ -9,6 +9,13 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await drag(cx + 60, cy + 60, cx + 110, cy + 100); await page.keyboard.press('Enter');
   await page.waitForTimeout(400);
   const elev = Number(await page.inputValue('.dz-pop [data-k="elev"]'));
+  // Exact size typed into the pad's editor.
+  await page.fill('.dz-pop [data-k="pw"]', '160'); await page.keyboard.press('Enter');
+  await page.fill('.dz-pop [data-k="pd"]', '120'); await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  const wh = await page.evaluate(() => { const f = window.__c2r.dz.design.features.at(-1); return [f.out.w, f.out.h]; });
+  log('pad size: ' + wh.map(v => v.toFixed(2)).join(' x '));
+  if (Math.abs(wh[0] - 160) > 0.01 || Math.abs(wh[1] - 120) > 0.01) fail('typed pad size not applied');
   await time('pond-on', async () => { await page.check('.dz-pop [data-k="pond"]'); await page.waitForSelector('#pond-vol'); });
   await page.fill('.dz-pop [data-k="elev"]', String((elev - 6).toFixed(2))); await page.keyboard.press('Enter');
   await page.fill('.dz-pop [data-k="wse"]', String((elev - 1).toFixed(2))); await page.keyboard.press('Enter');

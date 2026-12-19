@@ -3359,6 +3359,7 @@ function dzPopBuild() {
       <div class="pop-row">${ratioSel}<label>High side<button type="button" class="pop-btn" data-act="flip">⇄ Flip</button></label></div>`;
   } else if (f.type === 'pad') {
     body = `<div class="pop-row">${num('elev', `${f.p.pond ? 'Bottom' : 'Elevation'} (${u})`)}${ratioSel}</div>
+      ${(f.geom.shape || 'rect') === 'rect' ? `<div class="pop-row">${num('pw', `Width (${u})`)}${num('pd', `Depth (${u})`)}</div>` : f.geom.shape === 'circle' ? `<div class="pop-row">${num('pdia', `Diameter (${u})`)}</div>` : ''}
       ${f.geom.shape === 'poly' ? '<label class="pop-check"><input type="checkbox" data-k="smooth"> Curved through the points</label>' : ''}
       <label class="pop-check" data-tip="pond"><input type="checkbox" data-k="pond"> Detention pond</label>
       ${f.p.pond ? `<div class="pop-row">${num('wse', `Water surface (${u})`)}</div><p class="pop-note" id="pond-vol"></p>` : ''}`;
@@ -3423,7 +3424,7 @@ function dzPopRefresh() {
   const o = f.out || {};
   const v = {};
   if (f.type === 'wall' && o.ends) Object.assign(v, { tw0: o.ends[0].tw, tw1: o.ends[2].tw, bw0: o.ends[0].bw, bw1: o.ends[2].bw, thick: f.p.thick, shelf: f.p.shelf, front: f.p.front ?? 5, ratio: f.p.ratio });
-  if (f.type === 'pad') Object.assign(v, { elev: o.elev, ratio: f.p.ratio, smooth: !!f.geom.smooth, pond: !!f.p.pond, wse: pondOf(f)?.wse });
+  if (f.type === 'pad') Object.assign(v, { elev: o.elev, ratio: f.p.ratio, smooth: !!f.geom.smooth, pond: !!f.p.pond, wse: pondOf(f)?.wse, pw: o.w, pd: o.h, pdia: f.geom.r != null ? f.geom.r * 2 * dz.site.toOut : null });
   pondNote();
   if (f.type === 'slope' && o.zA != null) Object.assign(v, { za: o.zA, zb: o.zB, pct: f.p.slope * 100, width: f.p.width, smooth: !!f.geom.smooth, mode: f.p.mode || 'exact' });
   if (f.type === 'swale' && o.fA != null) Object.assign(v, { za: o.fA, zb: o.fB, pct: f.p.slope * 100, width: f.p.width, depth: f.p.depth, ratio: f.p.ratio, smooth: !!f.geom.smooth });
@@ -3503,6 +3504,22 @@ function dzPopInput(k, raw) {
       dz.wallElev = { ...cur };
     }
   } else if (f.type === 'pad') {
+    if (k === 'pw' || k === 'pd' || k === 'pdia') {
+      // Exact size: keep the first corner (or the centre of a circle) and the turn; move the far corner.
+      if (!(val > 0)) return;
+      const n = val / dz.site.toOut;
+      let geom;
+      if (k === 'pdia') geom = { r: n / 2 };
+      else {
+        const r = (f.p.rot || 0) * Math.PI / 180, ex = [Math.cos(r), -Math.sin(r)], ey = [Math.sin(r), Math.cos(r)], a = f.geom.a, b = f.geom.b;
+        let ub = (b[0] - a[0]) * ex[0] + (b[1] - a[1]) * ex[1], vb = (b[0] - a[0]) * ey[0] + (b[1] - a[1]) * ey[1];
+        if (k === 'pw') ub = (ub < 0 ? -1 : 1) * n; else vb = (vb < 0 ? -1 : 1) * n;
+        geom = { b: [a[0] + ub * ex[0] + vb * ey[0], a[1] + ub * ex[1] + vb * ey[1]] };
+      }
+      dz.design.updateFeature(f.id, { geom });
+      dzAfterChange();
+      return;
+    }
     if (k === 'elev') { patch = { elev: val }; dz.padElev = val; } else { patch = { ratio: val }; dz.params.ratio = val; }
   } else if (f.type === 'swale') {
     const len = o.len || 1, fa = Number.isFinite(f.p.startElev) ? f.p.startElev : o.fA;
@@ -5057,17 +5074,17 @@ function metricCells(m) {
     cells.push(['units', 'Homes', fmt(m.units, 0), '']);
     if (m.acres) cells.push(['dens', 'Homes / ac', fmt(m.units / m.acres, 1), '']);
   }
-  if (!m.units || m.blocks > m.units) cells.push(['blocks', 'Blocks', m.blocks != null ? fmt(m.blocks - (m.units || 0), 0) : '—', '']);
-  cells.push(['gfa', 'Floor area', m.gfa ? optArea(m.gfa, u) : '—', '']);
+  if (m.blocks > (m.units || 0)) cells.push(['blocks', 'Blocks', fmt(m.blocks - (m.units || 0), 0), '']);
+  if (m.gfa) cells.push(['gfa', 'Floor area', optArea(m.gfa, u), '']);
   if (m.gfa && m.acres) cells.push(['far', 'FAR', fmt(m.gfa / (m.acres * SQFT_PER_ACRE * (u === 'm' ? 0.092903 : 1)), 2), '']);
   const pk = m.prov != null ? `${fmt(m.prov, 0)} / ${fmt(m.req || 0, 0)}` : '—';
-  cells.push(['park', 'Parking', pk, m.prov == null || (!m.prov && !m.req) ? '' : m.prov >= m.req ? 'ok' : m.prov >= m.req * 0.9 ? 'warn' : 'bad']);
+  if (m.prov || m.req) cells.push(['park', 'Parking', pk, m.prov == null || (!m.prov && !m.req) ? '' : m.prov >= m.req ? 'ok' : m.prov >= m.req * 0.9 ? 'warn' : 'bad']);
   if (m.prov) cells.push(['ada', 'ADA', `${fmt(m.acc || 0, 0)} / ${fmt(m.accReq || 0, 0)}`, (m.acc || 0) >= (m.accReq || 0) ? 'ok' : 'bad']);
-  cells.push(['cut', 'Cut', m.graded ? optVol(m.cut, u) : '—', '']);
-  cells.push(['fill', 'Fill', m.graded ? optVol(m.fill, u) : '—', '']);
+  if (m.graded) { cells.push(['cut', 'Cut', optVol(m.cut, u), '']); cells.push(['fill', 'Fill', optVol(m.fill, u), '']); }
   if (m.storage != null) cells.push(['store', 'Detention', u === 'm' ? `${fmt(m.storage, 0)} m³` : `${fmt(m.storage, 0)} cf`, '']);
   if (m.graded) { const n = m.fill - m.cut; cells.push(['net', 'Net', `${n > 0 ? '+' : n < 0 ? '−' : ''}${optVol(Math.abs(n), u)}`, '']); }
-  cells.push(['cost', 'Cost', m.cost != null ? `$${fmt(m.cost, 0)}` : '—', m.cost != null && m.unpriced ? 'warn' : '']);
+  if (m.cost != null) cells.push(['cost', 'Cost', `$${fmt(m.cost, 0)}`, m.unpriced ? 'warn' : '']);
+  if (!cells.length) cells.push(['none', 'Plan', '—', '']);
   if (m.cost != null && m.units) cells.push(['cpu', '$ / home', `$${fmt(m.cost / m.units, 0)}`, m.unpriced ? 'warn' : '']);
   return cells;
 }
