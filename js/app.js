@@ -3316,6 +3316,29 @@ function popAnchor(f) {
   return pathMid(featPath(f)).pt;
 }
 
+/**
+ * A pad used as a detention pond: storage between its bottom and the water surface (typed, else the existing ground
+ * at the pond's centre). Exact for a convex basin with uniform side slopes r (H:V):
+ *   V = A·h + P·r·h²/2 + π·r²·h³/3   (A, P = bottom area and perimeter, h = depth). Preliminary.
+ */
+function pondOf(f) {
+  if (f?.type !== 'pad' || !f.p.pond || !f.out || !dz.site) return null;
+  const site = dz.site, k = site.toOut, poly = Design.padOutline(f.geom, f.p.rot);
+  let A = 0, P = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { A += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1]; P += Math.hypot(poly[i][0] - poly[j][0], poly[i][1] - poly[j][1]); }
+  A = Math.abs(A) / 2 * k * k; P *= k;
+  const c = centroidOf(poly), ground = dz.design.existingAt(c[0], c[1]);
+  const wse = Number.isFinite(f.p.wse) ? f.p.wse : ground;
+  const h = Math.max(0, wse - f.out.elev), r = f.p.ratio || 3;
+  const V = A * h + P * r * h * h / 2 + Math.PI * r * r * h * h * h / 3;
+  return { wse, h, V, A, typed: Number.isFinite(f.p.wse) };
+}
+function pondNote() {
+  const el = $('pond-vol'), f = dz.sel && dz.design?.feature(dz.sel), q = pondOf(f);
+  if (!el) return;
+  const u = dz.site.units;
+  el.textContent = q ? `Storage ${u === 'm' ? `${fmt(q.V, 0)} m³` : `${fmt(q.V, 0)} cf · ${fmt(q.V / 27, 0)} cy`} · ${fmt(q.h, 2)} ${u} deep${q.typed ? '' : ' (to existing ground)'}` : '';
+}
 function dzPopClose() { dz.sel = null; dzApplyTool(); dzFeatureList(); dzPopBuild(); dzDraw(); }
 
 function dzPopBuild() {
@@ -3333,8 +3356,10 @@ function dzPopBuild() {
       <div class="pop-row">${num('thick', `Thick (${u})`)}${num('shelf', `Level behind`)}${num('front', `Level front`)}</div>
       <div class="pop-row">${ratioSel}<label>High side<button type="button" class="pop-btn" data-act="flip">⇄ Flip</button></label></div>`;
   } else if (f.type === 'pad') {
-    body = `<div class="pop-row">${num('elev', `Elevation (${u})`)}${ratioSel}</div>
-      ${f.geom.shape === 'poly' ? '<label class="pop-check"><input type="checkbox" data-k="smooth"> Curved through the points</label>' : ''}`;
+    body = `<div class="pop-row">${num('elev', `${f.p.pond ? 'Bottom' : 'Elevation'} (${u})`)}${ratioSel}</div>
+      ${f.geom.shape === 'poly' ? '<label class="pop-check"><input type="checkbox" data-k="smooth"> Curved through the points</label>' : ''}
+      <label class="pop-check" data-tip="pond"><input type="checkbox" data-k="pond"> Detention pond</label>
+      ${f.p.pond ? `<div class="pop-row">${num('wse', `Water surface (${u})`)}</div><p class="pop-note" id="pond-vol"></p>` : ''}`;
   } else if (f.type === 'swale') {
     body = `<div class="pop-row">${num('za', `Flowline A (${u})`)}${num('zb', `Flowline B (${u})`)}</div>
       <div class="pop-row">${num('pct', 'Slope %')}${num('width', `Top width`)}${num('depth', `Depth`)}</div>
@@ -3396,7 +3421,8 @@ function dzPopRefresh() {
   const o = f.out || {};
   const v = {};
   if (f.type === 'wall' && o.ends) Object.assign(v, { tw0: o.ends[0].tw, tw1: o.ends[2].tw, bw0: o.ends[0].bw, bw1: o.ends[2].bw, thick: f.p.thick, shelf: f.p.shelf, front: f.p.front ?? 5, ratio: f.p.ratio });
-  if (f.type === 'pad') Object.assign(v, { elev: o.elev, ratio: f.p.ratio, smooth: !!f.geom.smooth });
+  if (f.type === 'pad') Object.assign(v, { elev: o.elev, ratio: f.p.ratio, smooth: !!f.geom.smooth, pond: !!f.p.pond, wse: pondOf(f)?.wse });
+  pondNote();
   if (f.type === 'slope' && o.zA != null) Object.assign(v, { za: o.zA, zb: o.zB, pct: f.p.slope * 100, width: f.p.width, smooth: !!f.geom.smooth, mode: f.p.mode || 'exact' });
   if (f.type === 'swale' && o.fA != null) Object.assign(v, { za: o.fA, zb: o.fB, pct: f.p.slope * 100, width: f.p.width, depth: f.p.depth, ratio: f.p.ratio, smooth: !!f.geom.smooth });
   dzPop.querySelectorAll('[data-k]').forEach(el => {
@@ -3431,6 +3457,20 @@ function dzPopInput(k, raw) {
     dz.params.smode = raw;
     dz.design.updateFeature(f.id, { p: { mode: raw } });
     dzAfterChange(); dzSyncUi(); dzPopBuild();
+    return;
+  }
+  if (k === 'pond') {
+    dz.design.checkpoint();
+    dz.design.updateFeature(f.id, { p: { pond: !!raw } });
+    dzAfterChange(); dzPopBuild();
+    return;
+  }
+  if (k === 'wse') {
+    const v = raw === '' ? null : Number(raw);
+    if (v !== null && !Number.isFinite(v)) return;
+    if (!dz.popCheckpoint) { dz.design.checkpoint(); dz.popCheckpoint = true; }
+    dz.design.updateFeature(f.id, { p: { wse: v } });
+    pondNote(); optLater();
     return;
   }
   if (k === 'smooth') {
@@ -4953,6 +4993,8 @@ function planMetrics() {
     const ew = dz.design.earthwork((site.grid.s * site.toOut) ** 2);
     m.cut = ew.cut; m.fill = ew.fill; m.graded = dz.design.changed;
     m.features = dz.design.features.length;
+    const ponds = dz.design.features.map(pondOf).filter(Boolean);
+    if (ponds.length) m.storage = ponds.reduce((a, q) => a + q.V, 0);
   }
   try {
     const st = sketch.stats();
@@ -5021,9 +5063,10 @@ function metricCells(m) {
   if (m.prov) cells.push(['ada', 'ADA', `${fmt(m.acc || 0, 0)} / ${fmt(m.accReq || 0, 0)}`, (m.acc || 0) >= (m.accReq || 0) ? 'ok' : 'bad']);
   cells.push(['cut', 'Cut', m.graded ? optVol(m.cut, u) : '—', '']);
   cells.push(['fill', 'Fill', m.graded ? optVol(m.fill, u) : '—', '']);
+  if (m.storage != null) cells.push(['store', 'Detention', u === 'm' ? `${fmt(m.storage, 0)} m³` : `${fmt(m.storage, 0)} cf`, '']);
+  if (m.graded) { const n = m.fill - m.cut; cells.push(['net', 'Net', `${n > 0 ? '+' : n < 0 ? '−' : ''}${optVol(Math.abs(n), u)}`, '']); }
   cells.push(['cost', 'Cost', m.cost != null ? `$${fmt(m.cost, 0)}` : '—', m.cost != null && m.unpriced ? 'warn' : '']);
   if (m.cost != null && m.units) cells.push(['cpu', '$ / home', `$${fmt(m.cost / m.units, 0)}`, m.unpriced ? 'warn' : '']);
-  if (m.graded) { const n = m.fill - m.cut; cells.push(['net', 'Net', `${n > 0 ? '+' : n < 0 ? '−' : ''}${optVol(Math.abs(n), u)}`, '']); }
   return cells;
 }
 const optPrev = new Map();

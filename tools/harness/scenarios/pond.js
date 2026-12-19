@@ -1,0 +1,30 @@
+// Water: a pad turned into a detention pond 6 ft below grade; storage in the pad editor and the numbers strip.
+module.exports = async ({ page, shot, time, log, errors }) => {
+  const box = await page.locator('#map').boundingBox();
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
+  const drag = async (x0, y0, x1, y1) => { await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move(x1, y1, { steps: 6 }); await page.mouse.up(); };
+  await page.click('.mode[data-mode="design"]');
+  await page.locator('[data-tool="pad"]:visible').first().click();
+  await drag(cx + 60, cy + 60, cx + 110, cy + 100); await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  const elev = Number(await page.inputValue('.dz-pop [data-k="elev"]'));
+  await time('pond-on', async () => { await page.check('.dz-pop [data-k="pond"]'); await page.waitForSelector('#pond-vol'); });
+  await page.fill('.dz-pop [data-k="elev"]', String((elev - 6).toFixed(2))); await page.keyboard.press('Enter');
+  await page.fill('.dz-pop [data-k="wse"]', String((elev - 1).toFixed(2))); await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  const note = await page.$eval('#pond-vol', e => e.textContent);
+  log('pond: ' + note);
+  const st = await page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' '));
+  log('strip: ' + st);
+  if (!/5\.00 ft deep/.test(note)) fail('pond depth should be 5.00 ft');
+  if (!/DETENTION/i.test(st)) fail('no detention storage in the strip');
+  // Independent check of the formula from the pad's own numbers.
+  const chk = await page.evaluate(() => { const { dz } = window.__c2r; const f = dz.design.features.at(-1); return { p: f.p, out: { w: f.out.w, h: f.out.h, elev: f.out.elev } }; });
+  const A = chk.out.w * chk.out.h, P = 2 * (chk.out.w + chk.out.h), r = chk.p.ratio, h = 5;
+  const V = A * h + P * r * h * h / 2 + Math.PI * r * r * h ** 3 / 3;
+  log(`expected ≈ ${Math.round(V)} cf (pad ${chk.out.w.toFixed(1)} x ${chk.out.h.toFixed(1)}, ${r}:1)`);
+  const got = Number(note.replace(/,/g, '').match(/Storage (\d+)/)?.[1]);
+  if (!(Math.abs(got - V) / V < 0.01)) fail(`storage ${got} vs ${Math.round(V)}`);
+  await shot('50-pond');
+};
