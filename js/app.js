@@ -754,6 +754,8 @@ async function generate() {
   site.meta = buildMeta(site);
   state.result = site;
   sketch.onSite(site, sketchPending); sketchPending = null;
+  // Options belong to one site: a different site (not a project being opened) starts a fresh list.
+  try { const key = sketch._sk.key; if (!PROJ.opening && optSiteKey && optSiteKey !== key) OPTS.reset(); optSiteKey = key; } catch { /* (not set up yet) */ }
 
   showResults(site);
   drawContoursOnMap(site);
@@ -4778,7 +4780,7 @@ MAKERS.newCsv = (s, v) => ({ name: `${baseName(s)}_new_points.csv`, data: makeNe
 // Saving is manual: Save overwrites the open project, Save as new makes another. Changes since the last save are
 // flagged in the bar. Opening another project first offers to save the current work, then zooms to the project.
 /** Refresh the options strip soon (safe to call before it exists). */
-var optQ = 0;
+var optQ = 0, optSiteKey = null;
 function optLater() { if (!optQ) optQ = setTimeout(() => { optQ = 0; try { optRender(); } catch { /* (not set up yet) */ } }, 120); }
 var PROJ = { current: null, list: [], dirty: false, opening: false, savedAt: null, confirmDel: null, renaming: null, pending: null, recover: null };
 
