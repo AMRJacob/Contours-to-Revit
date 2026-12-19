@@ -16,6 +16,7 @@ import * as SO from './solid.js?v=0.86.1';
 import { noteGeom, WIDTHS } from './notes.js?v=0.86.1';
 import { booleanSolids } from './bool.js?v=0.86.1';
 import { CODES, codeFor, spacesFor } from './parking-codes.js?v=0.51.1';
+import { componentsOf, takeoff } from './components.js?v=0.86.1';
 
 const TOOLS = [
   { id: 'select', key: 'V', label: 'Select', icon: '<path d="M5 3l14 8-6 1.5L10 19z"/>' },
@@ -980,6 +981,42 @@ export function createSketch(ctx) {
     return `<div class="skc-row"><span>Planter island</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
       <div class="skc-row skc-note">Round its corners with the Radius tool (F).</div><div class="skc-row skc-read" data-o="read"></div>`;
   }
+  // ---------------------------------------------------------------- components and quantities (budget take-off)
+  const lenOf = P => { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return L; };
+  const ringLen = P => lenOf([...P, P[0]]);
+  /** Catalogue category and measures (sf, lf, stalls…) of one item. */
+  function measure(kind, o) {
+    const sf2 = sfPerNative2(), ft = 1 / perFt();
+    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; return { cat: o.home ? 'home' : 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0 } }; }
+    if (kind === 'lot') { const L = lotLayout(o), P = shapeOf(o); return { cat: 'lot', m: { sf: area(P) * sf2, lf: ringLen(P) * ft, stalls: L.total, acc: L.acc } }; }
+    if (kind === 'drive' || kind === 'walk') { const L = lenOf(o.pts) * ft, w = o.w || (kind === 'walk' ? 5 : 24); return { cat: kind, m: { sf: L * w, lf: L } }; }
+    if (kind === 'island' || kind === 'plant') { const P = shapeOf(o, kind); return { cat: kind, m: { sf: area(P) * sf2, lf: ringLen(P) * ft } }; }
+    if (kind === 'tree') return { cat: 'tree', m: { ea: 1 } };
+    return null;
+  }
+  /** Every item with its measures, for the take-off. */
+  function quantities() {
+    const items = [];
+    const add = (kind, arr) => { for (const o of arr) { const r = measure(kind, o); if (r) items.push({ cat: r.cat, o, m: r.m }); } };
+    add('mass', sk.model.masses); add('lot', sk.model.lots); add('drive', sk.model.drives); add('walk', sk.model.walks);
+    add('island', sk.model.islands); add('plant', sk.model.plants); add('tree', sk.model.trees);
+    return takeoff(items);
+  }
+  const fmtQ = (q, u) => `${q >= 100 ? Math.round(q).toLocaleString() : Math.round(q * 10) / 10} ${u}`;
+  function compHtml(kind, o) {
+    const r = measure(kind, o); if (!r) return '';
+    const C = componentsOf(r.cat, o); if (!C.length) return '';
+    return `<details class="skc-comp"${sk.compOpen ? ' open' : ''}><summary data-tip="components">Components</summary>${C.map(c => `<label class="skc-chk skc-c"><input type="checkbox" data-comp="${c.id}"${c.checked ? ' checked' : ''}><span>${c.label}</span><em>${fmtQ(c.qty(r.m) || 0, c.unit)}</em></label>`).join('')}</details>`;
+  }
+  cardEl.addEventListener('change', e => {
+    const t = e.target; if (!t.dataset?.comp) return;
+    const o = findSel(); if (!o) return;
+    before(); o.comp = { ...(o.comp || {}), [t.dataset.comp]: t.checked };
+    // A home: the same choice for every home of its type, so a type is set once.
+    if (sk.sel.kind === 'mass' && o.home) for (const m of sk.model.masses) if (m.home === o.home && m !== o) m.comp = { ...(m.comp || {}), [t.dataset.comp]: t.checked };
+    changed(true);
+  });
+  cardEl.addEventListener('toggle', e => { if (e.target.classList?.contains('skc-comp')) sk.compOpen = e.target.open; }, true);
   function card() {
     const o = findSel();
     if (!o || !sk.active || !sk.site || sk.drag || sk.draw || sk.op || (sk.set === 'sketch' && sk.tool !== 'select') || (sk.set === 'diagram' && sk.tool !== 'select' && !(sk.tool === 'label' && o.type === 'label')) || (sk.v3 && !sk.v3.visible)) { cardEl.hidden = true; return; }
@@ -989,8 +1026,8 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa])}`;
-    if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o); }
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen])}`;
+    if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + compHtml(kind, o); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
       const I = info(o), fl = cardEl.querySelector('[data-o="floors"]');
@@ -2238,6 +2275,15 @@ export function createSketch(ctx) {
   };
   map.on('mousedown', e => { if (sk.v3 || !sk.site || !sk.active || e.originalEvent.button !== 0) return; if (down(mapEv(e))) map.dragging.disable(); });
   map.on('mousemove', e => { if (!sk.v3 && sk.site && sk.active) move(mapEv(e)); });
+  // Right-click an item: select it and open its properties with the components list.
+  map.on('contextmenu', e => {
+    if (sk.v3 || !sk.site || !sk.active || sk.set !== 'sketch' || sk.draw || sk.op) return;
+    const h = hit(mapEv(e)); if (!h || h.h) return;
+    e.originalEvent.preventDefault();
+    if (sk.tool !== 'select') setTool('select');
+    sk.sel = { kind: h.kind, id: h.id }; sk.compOpen = true; cardEl.dataset.sig = '';
+    draw(); card(); panel();
+  });
   map.on('mouseup', e => { if (!sk.v3 && sk.active && sk.site) { map.dragging.enable(); up(mapEv(e)); } });
   document.addEventListener('mouseup', e => {
     if (sk.v3 || !(sk.drag || sk.op || (sk.draw && !sk.draw.pts))) return;
@@ -2607,7 +2653,11 @@ export function createSketch(ctx) {
     return { paved, keep };
   }
   return {
-    trees3d, exportShapes, revit3d, pavedAreas,
+    trees3d, exportShapes, revit3d, pavedAreas, quantities,
+    get costs() { return sk.model.costs || {}; },
+    /** The user's cost table (and contingency %), kept with the project. */
+    setCosts(costs, cont) { sk.model.costs = costs; if (cont !== undefined) sk.model.contingency = cont; save(); ctx.onChange?.(); },
+    get contingency() { return Number.isFinite(sk.model.contingency) ? sk.model.contingency : null; },
     /** What the sketch shows, for an image legend: [{ label, color }]. */
     legendItems() {
       const d = dgs(), S = scheme(), out = [], M = sk.model;

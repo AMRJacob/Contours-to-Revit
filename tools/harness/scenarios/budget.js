@@ -1,0 +1,40 @@
+// Components and costs: right-click a lot, untick a component, enter two unit costs, export and re-import the CSV.
+const fs = require('fs'); const path = require('path');
+module.exports = async ({ page, shot, time, log, errors, out }) => {
+  const box = await page.locator('#map').boundingBox();
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
+  const nums = () => page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' '));
+  const drag = async (x0, y0, x1, y1) => { await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move(x1, y1, { steps: 6 }); await page.mouse.up(); };
+  await page.click('.mode[data-mode="sketch"]');
+  await page.keyboard.press('h'); await page.keyboard.down('Alt'); await drag(cx - 170, cy - 60, cx - 40, cy - 60); await page.keyboard.up('Alt');
+  await page.keyboard.press('p'); await drag(cx + 40, cy - 90, cx + 150, cy + 20); await page.keyboard.press('v');
+  await page.waitForTimeout(300);
+  await time('rclick-props', async () => { await page.mouse.click(cx + 95, cy - 35, { button: 'right' }); await page.waitForSelector('.skc-comp[open]', { timeout: 3000 }); });
+  log('components: ' + await page.$eval('.skc-comp', e => e.innerText.replace(/\s+/g, ' ')));
+  await page.locator('.skc-comp input[data-comp="curb"]').uncheck();
+  await shot('30-props');
+  await time('cost-open', async () => { await page.click('#opt-cost'); await page.waitForSelector('#cost-pop:not([hidden])'); });
+  const keys = await page.$$eval('#cost-pop [data-ck]', is => is.map(i => i.dataset.ck));
+  log('lines: ' + keys.join(' '));
+  if (keys.includes('lot.curb')) fail('unticked curb still in take-off');
+  await page.fill('#cost-pop [data-ck="lot.surface"]', '2.5'); await page.keyboard.press('Enter');
+  await page.fill('#cost-pop [data-ck="home.unit"]', '85000'); await page.keyboard.press('Enter');
+  await page.fill('#cost-cont', '10'); await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await shot('31-costs');
+  const n = await nums(); log('strip: ' + n);
+  if (!/COST \$/.test(n)) fail('no cost in the strip');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-cost="export"]')]);
+  const f = path.join(out, 'budget.csv'); await dl.saveAs(f);
+  const csv = fs.readFileSync(f, 'utf8'); log('csv lines: ' + csv.trim().split('\n').length + ' | ' + csv.split('\n').find(l => l.startsWith('total')));
+  // Re-import with a changed cost.
+  const csv2 = csv.replace(/^(lot\.base,[^,]*,[^,]*,[^,]*,)/m, '$1' + '1.25');
+  fs.writeFileSync(path.join(out, 'budget2.csv'), csv2);
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-cost="import"]')]);
+  await fc.setFiles(path.join(out, 'budget2.csv'));
+  await page.waitForTimeout(400);
+  const v = await page.$eval('#cost-pop [data-ck="lot.base"]', i => i.value).catch(() => '');
+  log('lot.base after import: ' + v);
+  if (v !== '1.25') fail('import did not set lot.base');
+};

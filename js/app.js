@@ -19,6 +19,7 @@ import { loadLidar, applyLidar } from './lidar.js?v=0.86.1';
 import { findTrees } from './trees.js?v=0.86.1';
 import { initRevit, revitSiteChanged } from './revit.js?v=0.86.1';
 import { createOptions, fileStore } from './options.js?v=0.86.1';
+import { budget, budgetCsv, parseCostCsv, KIND_LABEL } from './components.js?v=0.86.1';
 import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.86.1';
 
 const VERSION = '0.86.1';
@@ -4955,6 +4956,8 @@ function planMetrics() {
   }
   try {
     const st = sketch.stats();
+    const b = budget(sketch.quantities(), sketch.costs, sketch.contingency);
+    m.cost = b.priced ? b.total : null; m.unpriced = b.unpriced;
     Object.assign(m, { units: st.units, beds: st.beds, gfa: st.gfa, prov: st.prov, req: st.req, acc: st.acc, accReq: st.accReq, blocks: sketch.model.masses.length });
   } catch { /* (before the sketch is set up) */ }
   return m;
@@ -4989,12 +4992,14 @@ optEl.innerHTML = `<div class="opt-chips" id="opt-chips"></div>
   <button type="button" class="opt-add" id="opt-add" data-tip="opt-add" aria-label="New option">+</button>
   <button type="button" class="opt-more" id="opt-more" data-tip="opt-more" aria-label="Option menu">▾</button>
   <div class="ms-nums" id="ms-nums" data-tip="metrics"></div>
+  <button type="button" class="opt-cost" id="opt-cost" data-tip="opt-cost" aria-label="Quantities and costs">$</button>
   <button type="button" class="opt-cmp" id="opt-cmp" data-tip="opt-compare" aria-label="Compare options"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>
   <div class="opt-menu" id="opt-menu" hidden>
     <button type="button" data-oa="dup">Duplicate</button><button type="button" data-oa="blank">New blank</button>
     <button type="button" data-oa="ren">Rename</button><button type="button" data-oa="del">Delete</button>
   </div>
-  <div class="opt-cmp-pop" id="opt-cmp-pop" hidden></div>`;
+  <div class="opt-cmp-pop" id="opt-cmp-pop" hidden></div>
+  <div class="opt-cmp-pop cost-pop" id="cost-pop" hidden></div>`;
 (document.querySelector('.stage') || map.getContainer()).appendChild(optEl);
 L.DomEvent.disableClickPropagation(optEl); L.DomEvent.disableScrollPropagation(optEl);
 optEl.addEventListener('contextmenu', e => e.stopPropagation());
@@ -5016,6 +5021,8 @@ function metricCells(m) {
   if (m.prov) cells.push(['ada', 'ADA', `${fmt(m.acc || 0, 0)} / ${fmt(m.accReq || 0, 0)}`, (m.acc || 0) >= (m.accReq || 0) ? 'ok' : 'bad']);
   cells.push(['cut', 'Cut', m.graded ? optVol(m.cut, u) : '—', '']);
   cells.push(['fill', 'Fill', m.graded ? optVol(m.fill, u) : '—', '']);
+  cells.push(['cost', 'Cost', m.cost != null ? `$${fmt(m.cost, 0)}` : '—', m.cost != null && m.unpriced ? 'warn' : '']);
+  if (m.cost != null && m.units) cells.push(['cpu', '$ / home', `$${fmt(m.cost / m.units, 0)}`, m.unpriced ? 'warn' : '']);
   if (m.graded) { const n = m.fill - m.cut; cells.push(['net', 'Net', `${n > 0 ? '+' : n < 0 ? '−' : ''}${optVol(Math.abs(n), u)}`, '']); }
   return cells;
 }
@@ -5046,6 +5053,7 @@ function optRender() {
   box.querySelectorAll('.opt-chip').forEach(b => b.classList.toggle('on', b.dataset.oid === OPTS.cur));
   optRenderNums();
   if (!$('opt-cmp-pop').hidden) optCompare();
+  costRender();
 }
 function optCompare() {
   const rows = OPTS.compare();
@@ -5070,7 +5078,10 @@ optEl.addEventListener('click', async e => {
   if (b.dataset.oid) { OPTS.switchTo(b.dataset.oid); return; }
   if (b.id === 'opt-add') { OPTS.duplicate(); return; }
   if (b.id === 'opt-more') { $('opt-menu').hidden = !$('opt-menu').hidden; $('opt-cmp-pop').hidden = true; return; }
-  if (b.id === 'opt-cmp') { const p = $('opt-cmp-pop'); p.hidden = !p.hidden; $('opt-menu').hidden = true; if (!p.hidden) optCompare(); return; }
+  if (b.id === 'opt-cmp') { const p = $('opt-cmp-pop'); p.hidden = !p.hidden; $('opt-menu').hidden = true; $('cost-pop').hidden = true; if (!p.hidden) optCompare(); return; }
+  if (b.id === 'opt-cost') { const p = $('cost-pop'); p.hidden = !p.hidden; $('opt-menu').hidden = true; $('opt-cmp-pop').hidden = true; if (!p.hidden) costRender(); return; }
+  if (b.dataset.cost === 'export') { const b2 = budget(sketch.quantities(), sketch.costs, sketch.contingency); saveBlob(`${state.result ? baseName(state.result) : 'site'}_budget.csv`, budgetCsv(b2, sketch.contingency), 'text/csv'); return; }
+  if (b.dataset.cost === 'import') { costImport(); return; }
   const a = b.dataset.oa; if (!a) return;
   $('opt-menu').hidden = true;
   if (a === 'dup') OPTS.duplicate();
@@ -5079,7 +5090,39 @@ optEl.addEventListener('click', async e => {
   if (a === 'del') { const o = OPTS.current(); if (o && OPTS.list.length > 1) { OPTS.remove(o.id); setStatus(`Deleted ${o.name}.`); } }
 });
 optEl.addEventListener('dblclick', e => { const b = e.target.closest('.opt-chip'); if (b) optRenameInline(b.dataset.oid); });
-document.addEventListener('mousedown', e => { if (!e.target.closest('#mstrip')) { $('opt-menu').hidden = true; $('opt-cmp-pop').hidden = true; } });
+document.addEventListener('mousedown', e => { if (!e.target.closest('#mstrip')) { $('opt-menu').hidden = true; $('opt-cmp-pop').hidden = true; $('cost-pop').hidden = true; } });
+
+// ----- Quantities and costs: the take-off from every item's components, priced only from the user's own table -----
+const money = v => v == null ? '' : `$${fmt(v, v < 100 ? 2 : 0)}`;
+function costRender() {
+  const pop = $('cost-pop'); if (pop.hidden) return;
+  const b = budget(sketch.quantities(), sketch.costs, sketch.contingency);
+  const focus = document.activeElement?.dataset?.ck || (document.activeElement?.id === 'cost-cont' ? '#cont' : null);
+  const html = `<table><thead><tr><th style="text-align:left">Item</th><th>Qty</th><th>$ / unit</th><th>Total</th></tr></thead><tbody>${b.lines.map(l => `<tr><td style="text-align:left">${escapeHtml(KIND_LABEL[l.cat] || l.cat)} — ${escapeHtml(l.label)}</td><td class="cq">${fmt(l.qty, Number.isInteger(Math.round(l.qty * 1000) / 1000) || l.qty >= 100 ? 0 : 1)} ${l.unit}</td><td><input type="text" inputmode="decimal" data-ck="${l.key}" value="${l.unitCost ?? ''}" placeholder="no source"></td><td class="cq">${money(l.total) || '—'}</td></tr>`).join('') || '<tr><td colspan="4" style="text-align:left">—</td></tr>'}</tbody>
+    <tfoot><tr><td style="text-align:left">Subtotal <span class="src">${b.priced} of ${b.lines.length} priced</span></td><td></td><td></td><td class="cq">${money(b.subtotal)}</td></tr>
+    <tr><td style="text-align:left">Contingency</td><td></td><td><input type="text" inputmode="decimal" id="cost-cont" value="${sketch.contingency ?? ''}" placeholder="%"></td><td class="cq">${money(b.contingency)}</td></tr>
+    <tr><td style="text-align:left">Total</td><td></td><td></td><td class="cq">${money(b.total)}</td></tr></tfoot></table>
+    <div class="cost-acts"><button type="button" data-cost="import" data-tip="cost-import">Import costs…</button><button type="button" data-cost="export" data-tip="cost-export">Export CSV</button></div>`;
+  if (pop.dataset.html === html) return;
+  pop.dataset.html = html; pop.innerHTML = html;
+  if (focus) { const el = focus === '#cont' ? $('cost-cont') : pop.querySelector(`[data-ck="${focus}"]`); el?.focus(); }
+}
+function costNum(v) { const n = Number(String(v).replace(/[$,%\s]/g, '')); return String(v).trim() === '' || !Number.isFinite(n) ? null : n; }
+optEl.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset?.ck) { const c = { ...sketch.costs }; const n = costNum(t.value); if (n == null) delete c[t.dataset.ck]; else c[t.dataset.ck] = n; sketch.setCosts(c); costRender(); optRenderNums(); }
+  if (t.id === 'cost-cont') { sketch.setCosts({ ...sketch.costs }, costNum(t.value)); costRender(); optRenderNums(); }
+});
+optEl.addEventListener('keydown', e => { if (e.target.matches?.('#cost-pop input')) { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); } });
+function costImport() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.csv,text/csv';
+  inp.addEventListener('change', async () => {
+    const f = inp.files?.[0]; if (!f) return;
+    try { const c = parseCostCsv(await f.text()); sketch.setCosts({ ...sketch.costs, ...c }); setStatus(`Imported ${Object.keys(c).length} unit costs from ${f.name}.`); costRender(); optRenderNums(); }
+    catch (err) { setStatus(`Couldn't read that cost table: ${err.message}.`, true); }
+  });
+  inp.click();
+}
 
 $('proj-file-save').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileSave(); });
 $('proj-file-open').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileOpen(); });

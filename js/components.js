@@ -1,0 +1,120 @@
+// What each sketched item is built from, and how much of each (quantities only).
+// Unit costs are never built in: every cost comes from the user's own table (typed or imported as CSV).
+//
+// A measure object m for one item: { sf: area (sf), lf: perimeter or length (lf), ea: 1, stalls, acc, gfa }.
+// Each component: { id, label, unit: 'SF' | 'LF' | 'EA' | 'CY', qty: m => number, on: default checked }.
+
+const C = (id, label, unit, qty, on = true) => ({ id, label, unit, qty, on });
+
+export const CATALOG = {
+  home: [
+    C('unit', 'Home (each)', 'EA', m => 1),
+    C('slab', 'Slab / foundation', 'SF', m => m.sf),
+    C('porch', 'Porch / stoop', 'EA', m => 1, false),
+    C('water', 'Water service + meter', 'EA', m => 1),
+    C('sewer', 'Sewer service', 'EA', m => 1),
+    C('power', 'Electric service', 'EA', m => 1),
+    C('walkup', 'Walk to door', 'EA', m => 1, false),
+  ],
+  mass: [
+    C('gfa', 'Building floor area', 'SF', m => m.gfa),
+    C('slab', 'Slab / foundation', 'SF', m => m.sf),
+  ],
+  lot: [
+    C('surface', 'Asphalt surface', 'SF', m => m.sf),
+    C('base', 'Aggregate base', 'SF', m => m.sf),
+    C('curb', 'Curb & gutter (perimeter)', 'LF', m => m.lf),
+    C('stripe', 'Striping (per stall)', 'EA', m => m.stalls),
+    C('stops', 'Wheel stops', 'EA', m => m.stalls, false),
+    C('adasign', 'Accessible signs', 'EA', m => m.acc),
+  ],
+  drive: [
+    C('surface', 'Asphalt surface', 'SF', m => m.sf),
+    C('base', 'Aggregate base', 'SF', m => m.sf),
+    C('curb', 'Curb & gutter (both sides)', 'LF', m => m.lf * 2),
+  ],
+  walk: [
+    C('surface', 'Concrete walk', 'SF', m => m.sf),
+    C('base', 'Aggregate base', 'SF', m => m.sf, false),
+    C('ramps', 'Curb ramps', 'EA', m => 2, false),
+  ],
+  island: [
+    C('curb', 'Curb', 'LF', m => m.lf),
+    C('planting', 'Planting', 'SF', m => m.sf),
+  ],
+  plant: [
+    C('fabric', 'Filter fabric', 'SF', m => m.sf),
+    C('mix', 'Planting mix', 'SF', m => m.sf),
+    C('edging', 'Perimeter edging', 'LF', m => m.lf),
+    C('mulch', 'Mulch', 'SF', m => m.sf),
+    C('irrigation', 'Irrigation', 'SF', m => m.sf, false),
+  ],
+  tree: [
+    C('tree', 'Tree (each)', 'EA', m => 1),
+  ],
+};
+
+export const KIND_LABEL = { home: 'Homes', mass: 'Buildings', lot: 'Parking lots', drive: 'Drive aisles', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', tree: 'Trees' };
+
+/** Components of one item, with its on/off choices (o.comp overrides the defaults). */
+export function componentsOf(cat, o) {
+  return (CATALOG[cat] || []).map(c => ({ ...c, checked: o.comp?.[c.id] ?? c.on }));
+}
+
+/** Totals by cost key `${cat}.${id}` over items [{ cat, o, m }]: { key → { cat, id, label, unit, qty } }. */
+export function takeoff(items) {
+  const out = new Map();
+  for (const { cat, o, m } of items) {
+    for (const c of componentsOf(cat, o)) {
+      if (!c.checked) continue;
+      const q = Number(c.qty(m)) || 0;
+      if (!q) continue;
+      const key = `${cat}.${c.id}`;
+      const row = out.get(key) || { key, cat, id: c.id, label: c.label, unit: c.unit, qty: 0 };
+      row.qty += q;
+      out.set(key, row);
+    }
+  }
+  return [...out.values()];
+}
+
+/** Budget from a takeoff and the user's cost table { key → $/unit }. Lines without a cost are listed, not priced. */
+export function budget(rows, costs = {}, contingencyPct = null) {
+  let sub = 0, priced = 0;
+  const lines = rows.map(r => {
+    const u = costs[r.key];
+    const has = Number.isFinite(u);
+    const total = has ? r.qty * u : null;
+    if (has) { sub += total; priced++; }
+    return { ...r, unitCost: has ? u : null, total };
+  });
+  const cont = Number.isFinite(contingencyPct) ? sub * contingencyPct / 100 : 0;
+  return { lines, subtotal: sub, contingency: cont, total: sub + cont, priced, unpriced: lines.length - priced };
+}
+
+const csvCell = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+/** Takeoff + budget as CSV (key, item, quantity, unit, unit cost, total, source). */
+export function budgetCsv(b, contingencyPct) {
+  const rows = [['key', 'item', 'quantity', 'unit', 'unit_cost', 'total', 'cost_source']];
+  for (const l of b.lines) rows.push([l.key, `${KIND_LABEL[l.cat] || l.cat} — ${l.label}`, Math.round(l.qty * 100) / 100, l.unit, l.unitCost ?? '', l.total != null ? Math.round(l.total * 100) / 100 : '', l.unitCost != null ? 'yours' : 'no source - enter yours']);
+  rows.push(['subtotal', '', '', '', '', Math.round(b.subtotal * 100) / 100, '']);
+  if (Number.isFinite(contingencyPct)) rows.push(['contingency', `Contingency ${contingencyPct}%`, '', '', '', Math.round(b.contingency * 100) / 100, 'yours']);
+  rows.push(['total', '', '', '', '', Math.round(b.total * 100) / 100, '']);
+  return rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+/** A cost table from CSV: a `key` column and a `unit_cost` column (header names, any order). Returns { key → $ }. */
+export function parseCostCsv(text) {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+  const split = l => { const out = []; let cur = '', q = false; for (let i = 0; i < l.length; i++) { const ch = l[i]; if (q) { if (ch === '"' && l[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; } else if (ch === '"') q = true; else if (ch === ',') { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map(s => s.trim()); };
+  const head = split(lines.shift() || '').map(h => h.toLowerCase());
+  const ki = head.indexOf('key'), ci = head.findIndex(h => h === 'unit_cost' || h === 'unit cost' || h === 'cost');
+  if (ki < 0 || ci < 0) throw new Error('the file needs "key" and "unit_cost" columns');
+  const out = {};
+  for (const l of lines) {
+    const c = split(l), k = c[ki], v = Number(String(c[ci] || '').replace(/[$,\s]/g, ''));
+    if (k && /^[a-z]+\.[a-z]+$/.test(k) && Number.isFinite(v) && String(c[ci]).trim() !== '') out[k] = v;
+  }
+  return out;
+}
