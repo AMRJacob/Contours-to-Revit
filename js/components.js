@@ -31,7 +31,11 @@ export const CATALOG = {
   drive: [
     C('surface', 'Asphalt surface', 'SF', m => m.sf),
     C('base', 'Aggregate base', 'SF', m => m.sf),
-    C('curb', 'Curb & gutter (both sides)', 'LF', m => m.lf * 2),
+    C('curb', 'Curb & gutter', 'LF', m => m.cg ?? m.lf * 2),
+    C('rollcurb', 'Rollover curb', 'LF', m => m.roll || 0),
+    C('ribbon', 'Ribbon curb', 'LF', m => m.ribbon || 0),
+    C('walk', 'Sidewalk along', 'SF', m => m.walkSf || 0),
+    C('stripe', 'Centerline striping', 'LF', m => m.lf, false),
   ],
   walk: [
     C('surface', 'Concrete walk', 'SF', m => m.sf),
@@ -54,7 +58,7 @@ export const CATALOG = {
   ],
 };
 
-export const KIND_LABEL = { home: 'Homes', mass: 'Buildings', lot: 'Parking lots', drive: 'Drive aisles', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', tree: 'Trees' };
+export const KIND_LABEL = { home: 'Homes', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', tree: 'Trees' };
 
 /** Components of one item, with its on/off choices (o.comp overrides the defaults). */
 export function componentsOf(cat, o) {

@@ -176,6 +176,19 @@ export function createSketch(ctx) {
   const cutsOf = d => (Array.isArray(d.cut) ? d.cut.slice(0, 2) : [d.cut !== false, d.cut !== false]);
   const zGround = p => { const z = ctx.zAt(p[0], p[1]); return Number.isFinite(z) ? z : 0; };
   const isLine = kind => kind === 'drive' || kind === 'walk';
+  /** Sidewalks along a road / drive: [a, b, width] strips (native), each side offset past the curb. */
+  function roadWalks(d) {
+    const out = [], w = (d.w || 24) * perFt();
+    for (const [k, sgn] of [['walkL', 1], ['walkR', -1]]) {
+      const ww = (d[k] || 0) * perFt(); if (!ww) continue;
+      const off = w / 2 + 0.5 * perFt() + ww / 2;           // half a foot of curb between pavement and walk
+      for (let i = 0; i < d.pts.length - 1; i++) {
+        const a = d.pts[i], b = d.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L * sgn * off, ny = (b[0] - a[0]) / L * sgn * off;
+        out.push([[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], ww]);
+      }
+    }
+    return out;
+  }
   const closed = kind => !isLine(kind);
   const massById = id => sk.model.masses.find(m => m.id === id);
 
@@ -272,7 +285,8 @@ export function createSketch(ctx) {
     const reqBy = [];
     // Per block, so a code's step-downs for large buildings apply to each building.
     const per = new Map();
-    for (const m of sk.model.masses) { const r = sk.model.ratios[m.use]; if (!r) continue; per.set(m.use, (per.get(m.use) || 0) + spacesFor(r, massGfa(m))); }
+    // A home is one dwelling unit: per-unit ratios count homes, not floor area ÷ average unit size.
+    for (const m of sk.model.masses) { const r = sk.model.ratios[m.use]; if (!r) continue; per.set(m.use, (per.get(m.use) || 0) + (m.home && r.mode === 'unit' ? (r.r || 0) : spacesFor(r, massGfa(m)))); }
     for (const o of sk.model.rvbs) { const r = sk.model.ratios[o.use || 'office']; if (r && o.gfa) per.set(o.use || 'office', (per.get(o.use || 'office') || 0) + spacesFor(r, o.gfa)); }
     for (const [use, n] of per) { req += n; reqBy.push([use, n]); }
     let prov = 0, acc = 0, van = 0, accReq = 0, short = 0;
@@ -545,6 +559,7 @@ export function createSketch(ctx) {
       const w = (d.w || 24) * perFt();
       for (let i = 0; i < d.pts.length - 1; i++) { path(lanePoly(d.pts[i], d.pts[i + 1], w)); g.fillStyle = siteColor(`d:${d.id}`, 'lot'); g.globalAlpha = 0.9; g.fill(); g.globalAlpha = 1; }
     }
+    for (const d of sk.model.drives) for (const [a, b, ww] of roadWalks(d)) { path(lanePoly(a, b, ww)); g.fillStyle = colorOf(scheme(), 'plaza'); g.globalAlpha = 0.9; g.fill(); g.globalAlpha = 1; }
     for (const W of J.wedges) { path(W); g.fillStyle = colorOf(scheme(), 'lot'); g.globalAlpha = 0.9; g.fill(); g.globalAlpha = 1; }
     for (const d of sk.model.drives) {
       if (!d.oneWay) { path(d.pts, false); g.setLineDash([8, 6]); g.strokeStyle = '#fde047'; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]); }
@@ -959,6 +974,8 @@ export function createSketch(ctx) {
         <div class="skc-row"><span title="Flared apron and depressed curb where an end leaves all paving (at the street)">Curb cut</span>
           <label class="skc-chk" title="The end you started drawing from (marked S)"><input type="checkbox" data-k="cut0"${cutsOf(o)[0] ? ' checked' : ''}> start</label>
           <label class="skc-chk" title="The end you finished drawing at (marked E)"><input type="checkbox" data-k="cut1"${cutsOf(o)[1] ? ' checked' : ''}> end</label></div>
+        <div class="skc-row"><span title="Curb each side (left / right looking from the start, S)">Curb</span>${['curbL', 'curbR'].map(k => `<select data-k="${k}">${[['cg', 'Curb & gutter'], ['roll', 'Rollover'], ['ribbon', 'Ribbon'], ['none', 'None']].map(([v, l]) => `<option value="${v}"${(o[k] || 'cg') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
+        <div class="skc-row"><span title="Sidewalk along each side (0 = none)">Walk</span>${num('walkL', o.walkL || 0, 0, 30, 1, 38)}${num('walkR', o.walkR || 0, 0, 30, 1, 38)}<span>${uLen()} wide</span></div>
         <div class="skc-row"><label class="skc-chk" title="Traffic one way — arrows on the aisle"><input type="checkbox" data-k="oneWay"${o.oneWay ? ' checked' : ''}> One way</label>
           ${o.oneWay ? '<button type="button" data-k="flipDir" title="Turn the arrows around">⇄ reverse</button>' : ''}</div>
         <div class="skc-row skc-read" data-o="read"></div>`;
@@ -989,7 +1006,11 @@ export function createSketch(ctx) {
     const sf2 = sfPerNative2(), ft = 1 / perFt();
     if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; return { cat: o.home ? 'home' : 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0 } }; }
     if (kind === 'lot') { const L = lotLayout(o), P = shapeOf(o); return { cat: 'lot', m: { sf: area(P) * sf2, lf: ringLen(P) * ft, stalls: L.total, acc: L.acc } }; }
-    if (kind === 'drive' || kind === 'walk') { const L = lenOf(o.pts) * ft, w = o.w || (kind === 'walk' ? 5 : 24); return { cat: kind, m: { sf: L * w, lf: L } }; }
+    if (kind === 'drive') {
+      const L = lenOf(o.pts) * ft, w = o.w || 24, side = t => ['curbL', 'curbR'].filter(k => (o[k] || 'cg') === t).length * L;
+      return { cat: 'drive', m: { sf: L * w, lf: L, cg: side('cg'), roll: side('roll'), ribbon: side('ribbon'), walkSf: L * ((o.walkL || 0) + (o.walkR || 0)) } };
+    }
+    if (kind === 'walk') { const L = lenOf(o.pts) * ft, w = o.w || 5; return { cat: kind, m: { sf: L * w, lf: L } }; }
     if (kind === 'island' || kind === 'plant') { const P = shapeOf(o, kind); return { cat: kind, m: { sf: area(P) * sf2, lf: ringLen(P) * ft } }; }
     if (kind === 'tree') return { cat: 'tree', m: { ea: 1 } };
     return null;
@@ -1005,7 +1026,7 @@ export function createSketch(ctx) {
   const fmtQ = (q, u) => `${q >= 100 ? Math.round(q).toLocaleString() : Math.round(q * 10) / 10} ${u}`;
   function compHtml(kind, o) {
     const r = measure(kind, o); if (!r) return '';
-    const C = componentsOf(r.cat, o); if (!C.length) return '';
+    const C = componentsOf(r.cat, o).filter(c => (c.qty(r.m) || 0) > 0); if (!C.length) return '';
     return `<details class="skc-comp"${sk.compOpen ? ' open' : ''}><summary data-tip="components">Components</summary>${C.map(c => `<label class="skc-chk skc-c"><input type="checkbox" data-comp="${c.id}"${c.checked ? ' checked' : ''}><span>${c.label}</span><em>${fmtQ(c.qty(r.m) || 0, c.unit)}</em></label>`).join('')}</details>`;
   }
   cardEl.addEventListener('change', e => {
@@ -1026,7 +1047,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.curbL, o.curbR, o.walkL, o.walkR])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + compHtml(kind, o); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -1096,6 +1117,7 @@ export function createSketch(ctx) {
   });
   cardEl.addEventListener('change', e => {
     if (e.target.dataset.k === 'ff') { sk.ffPushed = false; changed(true); return; }
+    if (e.target.dataset.comp) return;                // components: their own handler
     const o = findSel(); if (!o) return;
     const t = e.target, k = t.dataset.k, v = Number(t.value), p = o.prm;
     before();
@@ -1134,6 +1156,8 @@ export function createSketch(ctx) {
     if (k === 'r') o.r = Math.max(0, Number.isFinite(v) ? v : 0);
     if (k === 'cut0' || k === 'cut1') { const c = cutsOf(o); c[k === 'cut0' ? 0 : 1] = t.checked; o.cut = c; }
     if (k === 'oneWay') { o.oneWay = t.checked; t.blur(); }
+    if (k === 'curbL' || k === 'curbR') o[k] = t.value;
+    if (k === 'walkL' || k === 'walkR') o[k] = Math.max(0, Math.min(30, Number.isFinite(v) ? v : 0));
     if (t.name === 'skc-wg') { o.grade = t.value === 'slope' ? { slope: o.grade?.slope ?? 2, mode: o.grade?.mode || 'exact' } : null; t.blur(); }
     if (k === 'wslope' && o.grade) o.grade = { ...o.grade, slope: Math.max(0, Math.min(25, Number.isFinite(v) ? v : 2)) };
     if (k === 'wmode' && o.grade) o.grade = { ...o.grade, mode: t.value };
@@ -2278,7 +2302,7 @@ export function createSketch(ctx) {
   // Right-click an item: select it and open its properties with the components list.
   map.on('contextmenu', e => {
     if (sk.v3 || !sk.site || !sk.active || sk.set !== 'sketch' || sk.draw || sk.op) return;
-    const h = hit(mapEv(e)); if (!h || h.h) return;
+    const h = hit(mapEv(e)); if (!h) return;
     e.originalEvent.preventDefault();
     if (sk.tool !== 'select') setTool('select');
     sk.sel = { kind: h.kind, id: h.id }; sk.compOpen = true; cardEl.dataset.sig = '';
@@ -2428,7 +2452,7 @@ export function createSketch(ctx) {
       ...Object.entries(sk.model.masses.reduce((a, m) => { if (m.home) (a[m.home] ||= []).push(m); return a; }, {})).map(([id, ms]) => ({ kind: 'mass', o: ms[0], t: `Homes · ${homeTypeOf(id)?.name || id} × ${ms.length} · ${fmtArea(ms.reduce((a, m) => a + massGfa(m), 0))}`, c: colorOf(scheme(), ms[0].use) })),
       ...sk.model.masses.filter(m => !m.home).map(m => ({ kind: 'mass', o: m, t: `${useLabel(m)} · ${info(m).sheet ? 'flat shape' : `${info(m).floors} fl · ${fmtArea(massGfa(m))}`}`, c: colorOf(scheme(), m.use) })),
       ...sk.model.lots.map(l => ({ kind: 'lot', o: l, t: `Parking · ${lotLayout(l).total} spaces · ${l.stall}°`, c: colorOf(scheme(), 'lot') })),
-      ...sk.model.drives.map(d => ({ kind: 'drive', o: d, t: `Drive aisle · ${d.w || 24} ${uLen()}`, c: colorOf(scheme(), 'lot') })),
+      ...sk.model.drives.map(d => ({ kind: 'drive', o: d, t: `${d.walkL || d.walkR ? 'Road' : 'Drive aisle'} · ${d.w || 24} ${uLen()}`, c: colorOf(scheme(), 'lot') })),
       ...sk.model.islands.map(i => ({ kind: 'island', o: i, t: `Island · ${fmtArea(area(i.pts) * sfPerNative2())}`, c: colorOf(scheme(), 'green') })),
       ...sk.model.walks.map(w => ({ kind: 'walk', o: w, t: `Sidewalk · ${w.w || 5} ${uLen()} wide`, c: colorOf(scheme(), 'plaza') })),
       ...sk.model.plants.map(pl => ({ kind: 'plant', o: pl, t: `Planting · ${fmtArea(area(pl.pts) * sfPerNative2())}`, c: colorOf(scheme(), 'green') })),
@@ -2610,6 +2634,11 @@ export function createSketch(ctx) {
     for (const w of sk.model.walks) {
       const arr = []; extra.push({ tris: arr, color: siteColor(`w:${w.id}`, 'plaza'), role: 'walk' });
       for (let i = 0; i < w.pts.length - 1; i++) drape(w.pts[i], w.pts[i + 1], (w.w || 5) * perFt(), arr, false);
+    }
+    for (const d of sk.model.drives) {
+      const S = roadWalks(d); if (!S.length) continue;
+      const arr = []; extra.push({ tris: arr, color: colorOf(scheme(), 'plaza'), role: 'walk' });
+      for (const [a, b, ww] of S) drape(a, b, ww, arr, false);
     }
     for (const pl of sk.model.plants) {
       const arr = []; extra.push({ tris: arr, color: siteColor(`g:${pl.id}`, 'green'), role: 'planting' });

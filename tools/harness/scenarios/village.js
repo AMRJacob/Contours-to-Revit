@@ -19,6 +19,21 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await page.waitForTimeout(400);
   let n = await nums(); log('A: ' + n + ` (${clicks} clicks)`);
   if (!/HOMES 20/i.test(n)) fail('expected 20 homes, strip says ' + n);
+  // Entry road: a drive aisle drawn through the village, then curbs and a 5 ft walk on one side in its card.
+  await time('road', async () => {
+    await page.keyboard.press('d');
+    await page.mouse.click(cx - 200, cy - 25); await page.mouse.dblclick(cx + 40, cy - 25);
+    await page.keyboard.press('v'); await page.mouse.click(cx - 80, cy - 25);
+    await page.waitForSelector('.sk-card select[data-k="curbL"]', { timeout: 3000 });
+    await page.fill('.sk-card input[data-k="walkL"]', '5'); await page.keyboard.press('Enter');
+    await page.selectOption('.sk-card select[data-k="curbR"]', 'roll');
+  });
+  await page.waitForTimeout(300);
+  await page.mouse.click(cx - 80, cy - 25, { button: 'right' });
+  await page.waitForTimeout(200);
+  log('road components: ' + await page.$eval('.skc-comp', e => e.innerText.replace(/\s+/g, ' ')).catch(() => 'none'));
+  await shot('19-road');
+  await page.keyboard.press('Escape');
   await time('lot', async () => { await page.keyboard.press('p'); await drag(cx + 60, cy - 90, cx + 170, cy + 40); await page.keyboard.press('Escape'); });
   await page.waitForTimeout(300);
   await shot('20-village-A');
