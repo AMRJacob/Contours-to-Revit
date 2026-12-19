@@ -30,6 +30,17 @@ module.exports = async ({ page, shot, time, log, errors }) => {
     await page.fill('.sk-card input[data-k="culR"]', '45'); await page.keyboard.press('Enter');
   });
   await page.waitForTimeout(300);
+  // Homes along the road: type C, setback 10 ft, both sides — the existing rows block some spots.
+  const before = await nums();
+  await page.keyboard.press('h'); await page.keyboard.press('3'); await page.keyboard.press('v');
+  await page.mouse.click(cx - 80, cy - 25); await page.waitForSelector('.sk-card [data-k="setback"]');
+  await page.fill('.sk-card [data-k="setback"]', '10'); await page.keyboard.press('Enter');
+  await time('homes-along', async () => { await page.click('.sk-card [data-k="along"][data-side="LR"]'); });
+  await page.waitForTimeout(300);
+  const after = await nums(); log('homes along: ' + before.match(/HOMES \d+/)[0] + ' → ' + after.match(/HOMES \d+/)[0]);
+  await shot('19b-along');
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
+  if ((await nums()).match(/HOMES \d+/)[0] !== before.match(/HOMES \d+/)[0]) fail('undo should remove the homes along the road in one step');
   await page.mouse.click(cx - 80, cy - 25, { button: 'right' });
   await page.waitForTimeout(200);
   log('road components: ' + await page.$eval('.skc-comp', e => e.innerText.replace(/\s+/g, ' ')).catch(() => 'none'));

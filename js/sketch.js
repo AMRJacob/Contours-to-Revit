@@ -852,19 +852,51 @@ export function createSketch(ctx) {
     const ux = L ? (b[0] - a[0]) / L : 1, uy = L ? (b[1] - a[1]) / L : 0;
     return Array.from({ length: n }, (_, i) => [a[0] + ux * s * i, a[1] + uy * s * i]);
   }
-  function placeHomes(cs) {
+  function placeHomes(cs, opts) {
     const T = homeTypeOf(sk.homeType);
     if (!cs.length) return;
     before();
     const uses = scheme().uses, use = uses.some(u => u.key === 'residential') ? 'residential' : uses[0].key;
     let o;
+    const keep = sk.homeRot;
     for (const c of cs) {
-      o = { id: uid(), use, ftf: metric() ? 3 : 10, home: T.id, prm: { pts: homeRing(c, T), floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } };
+      if (c.rot != null) sk.homeRot = c.rot;              // a home with its own turn (along a road)
+      const at = c.c || c;
+      o = { id: uid(), use, ftf: metric() ? 3 : 10, home: T.id, prm: { pts: homeRing(at, T), floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } };
       regen(o);
       sk.model.masses.push(o);
     }
+    sk.homeRot = keep;
+    if (opts?.keepSel) { changed(); return; }
     sk.sel = { kind: 'mass', id: o.id };
     changed();
+  }
+  /**
+   * Homes along both or one side of a road / drive: type and on-centre spacing from the Home tool, set back
+   * from the back of the walk (or the curb) by `setback` ft, width along the road. Skips spots that hit a home
+   * already there or the cul-de-sac bulb.
+   */
+  function homesAlong(d, sides, setback) {
+    const T = homeTypeOf(sk.homeType), oc = homeOC(T) * perFt(), w = (d.w || 24) * perFt(), out = [];
+    const bulb = culBulb(d), taken = sk.model.masses.filter(m => m.home && m.prm?.pts).map(m => m.prm.pts);
+    const clash = ring => taken.some(P => ring.some(p => inPoly(P, ...p)) || P.some(p => inPoly(ring, ...p))) || (bulb && ring.some(p => inPoly(bulb, ...p)));
+    for (const [side, sgn] of [['L', 1], ['R', -1]]) {
+      if (!sides.includes(side)) continue;
+      const walk = (d['walk' + side] || 0) * perFt();
+      const off = w / 2 + (walk ? walk + 0.5 * perFt() : 0.5 * perFt()) + (setback || 0) * perFt() + T.d * perFt() / 2;
+      for (let i = 0; i < d.pts.length - 1; i++) {
+        const a = d.pts[i], b = d.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < oc) continue;
+        const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = -uy * sgn, ny = ux * sgn, rot = Math.atan2(uy, ux) * 180 / Math.PI;
+        const n = Math.floor((L - T.w * perFt()) / oc) + 1, start = (L - (n - 1) * oc) / 2;
+        for (let k = 0; k < n; k++) {
+          const t = start + k * oc, c = [a[0] + ux * t + nx * off, a[1] + uy * t + ny * off];
+          const keep = sk.homeRot; sk.homeRot = rot; const ring = homeRing(c, T); sk.homeRot = keep;
+          if (clash(ring)) continue;
+          taken.push(ring); out.push({ c, rot });
+        }
+      }
+    }
+    return out;
   }
   const placeHome = c => placeHomes([c]);
   function drawHomeGhost(g) {
@@ -1064,6 +1096,7 @@ export function createSketch(ctx) {
           <label class="skc-chk" title="The end you finished drawing at (marked E)"><input type="checkbox" data-k="cut1"${cutsOf(o)[1] ? ' checked' : ''}> end</label></div>
         <div class="skc-row"><span title="Curb each side (left / right looking from the start, S)">Curb</span>${['curbL', 'curbR'].map(k => `<select data-k="${k}">${[['cg', 'Curb & gutter'], ['roll', 'Rollover'], ['ribbon', 'Ribbon'], ['none', 'None']].map(([v, l]) => `<option value="${v}"${(o[k] || 'cg') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
         <div class="skc-row"><span title="Cul-de-sac at the end (E): pavement radius, blank = none">Cul-de-sac R</span>${num('culR', o.culR ?? '', 0, 200, 1, 46)}<span>${uLen()}</span></div>
+        <div class="skc-row"><span title="Homes of the Home tool's type and spacing along this road, set back from the back of walk / curb">Homes</span><button type="button" data-k="along" data-side="L" title="Left side">L</button><button type="button" data-k="along" data-side="R" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button>${num('setback', sk.homeSetback ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">${uLen()} back</span></div>
         <div class="skc-row"><span title="Sidewalk along each side (0 = none)">Walk</span>${num('walkL', o.walkL || 0, 0, 30, 1, 38)}${num('walkR', o.walkR || 0, 0, 30, 1, 38)}<span>${uLen()} wide</span></div>
         <div class="skc-row"><label class="skc-chk" title="Traffic one way — arrows on the aisle"><input type="checkbox" data-k="oneWay"${o.oneWay ? ' checked' : ''}> One way</label>
           ${o.oneWay ? '<button type="button" data-k="flipDir" title="Turn the arrows around">⇄ reverse</button>' : ''}</div>
@@ -1172,6 +1205,13 @@ export function createSketch(ctx) {
     if (sw && on && sk.sel.kind === 'note') { before(); on.color = sw.dataset.col; cardEl.dataset.sig = ''; changed(true); return; }
     const b = e.target.closest('button[data-k]'); const o = findSel(); if (!b || !o) return;
     const k = b.dataset.k;
+    if (k === 'along' && sk.sel.kind === 'drive') {
+      const spots = homesAlong(o, b.dataset.side, sk.homeSetback || 0);
+      if (!spots.length) { flash('No room for homes there'); return; }
+      placeHomes(spots, { keepSel: true });
+      flash(`${spots.length} homes`);
+      return;
+    }
     if (k === 'htype' && o.home && b.dataset.ht !== o.home) {
       before();
       const from = o.home, list = sk.homeAll ? sk.model.masses.filter(m => m.home === from) : [o];
@@ -1263,6 +1303,7 @@ export function createSketch(ctx) {
     if (k === 'ut' && sk.sel.kind === 'util') { o.ut = t.value; sk.utilType = t.value; }
     if (k === 'size' && sk.sel.kind === 'util') { if (t.value === '') delete o.size; else o.size = Math.max(0, Number.isFinite(v) ? v : 0); }
     if (k === 'mixIn' || k === 'plants') { if (t.value === '') delete o[k]; else o[k] = Math.max(0, Number.isFinite(v) ? v : 0); }
+    if (k === 'setback' && sk.sel.kind === 'drive') { sk.homeSetback = t.value === '' ? null : Math.max(0, Number.isFinite(v) ? v : 0); sk.undo.pop(); return; }
     if (k === 'culR') { if (t.value === '' || !(v > 0)) delete o.culR; else o.culR = Math.min(200, v); }
     if (k === 'walkL' || k === 'walkR') o[k] = Math.max(0, Math.min(30, Number.isFinite(v) ? v : 0));
     if (t.name === 'skc-wg') { o.grade = t.value === 'slope' ? { slope: o.grade?.slope ?? 2, mode: o.grade?.mode || 'exact' } : null; t.blur(); }
