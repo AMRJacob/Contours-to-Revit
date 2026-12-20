@@ -40,5 +40,17 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   if (Math.abs(L3 - 500) > 0.05) fail('blank R should restore the corner');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100);
   const L4 = await len(); if (Math.abs(L4 - L2) > 0.05) fail('undo should bring back R 150: ' + L4);
-  await page.keyboard.press('Escape');
+  // Homes along the rounded road (R 150): spaced along the curve too; driveway length from curb to front wall.
+  await page.keyboard.press('h'); await page.keyboard.press('1'); await page.keyboard.press('v');
+  await page.mouse.click(cx - 100, cy + 120); await page.waitForSelector('.sk-card [data-k="setback"]');
+  await page.fill('.sk-card [data-k="setback"]', '12'); await page.keyboard.press('Enter');
+  await page.click('.sk-card [data-k="along"][data-side="LR"]'); await page.waitForTimeout(300);
+  const hs = await page.evaluate(() => window.__c2r.sketch._sk.model.masses.filter(m => m.home).map(m => m.drv));
+  log(`homes along rounded road: ${hs.length}, driveways ${[...new Set(hs)].join(' / ')} ft`);
+  if (hs.length < 20) fail('too few homes along the rounded road: ' + hs.length);
+  if (!hs.includes(17.5) || !hs.includes(12.5)) fail('driveway lengths should be 17.5 (5 ft walk + 0.5 + 12) and 12.5 ft: ' + [...new Set(hs)]);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  await page.evaluate(([x, y]) => { const m = window.__c2r.map; m.setZoomAround(m.containerPointToLatLng([x, y]), 18, { animate: false }); }, [cx - 40 - box.x, cy + 90 - box.y]);
+  await page.waitForTimeout(600);
+  await shot('42-homes-on-curve');
 };

@@ -15,6 +15,8 @@ export const CATALOG = {
     C('sewer', 'Sewer service', 'EA', m => 1),
     C('power', 'Electric service', 'EA', m => 1),
     C('walkup', 'Walk to door', 'EA', m => 1, false),
+    C('drive', 'Driveway (curb to house, along a road)', 'LF', m => m.drv || 0, false),
+    C('curbcut', 'Curb cut (along a road)', 'EA', m => (m.drv ? 1 : 0), false),
   ],
   mass: [
     C('gfa', 'Building floor area', 'SF', m => m.gfa),

@@ -894,6 +894,7 @@ export function createSketch(ctx) {
       if (c.rot != null) sk.homeRot = c.rot;              // a home with its own turn (along a road)
       const at = c.c || c;
       o = { id: uid(), use, ftf: metric() ? 3 : 10, home: T.id, prm: { pts: homeRing(at, T), floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } };
+      if (c.drv > 0) o.drv = Math.round(c.drv * 10) / 10;   // placed along a road: curb to front wall (ft)
       regen(o);
       sk.model.masses.push(o);
     }
@@ -915,16 +916,28 @@ export function createSketch(ctx) {
       if (!sides.includes(side)) continue;
       const walk = (d['walk' + side] || 0) * perFt();
       const off = w / 2 + (walk ? walk + 0.5 * perFt() : 0.5 * perFt()) + (setback || 0) * perFt() + T.d * perFt() / 2;
+      const drv = (walk ? walk + 0.5 * perFt() : 0.5 * perFt()) / perFt() + (setback || 0);   // back of curb → front wall
+      const put = (a, ux, uy, t) => {
+        const nx = -uy * sgn, ny = ux * sgn, rot = Math.atan2(uy, ux) * 180 / Math.PI, c = [a[0] + ux * t + nx * off, a[1] + uy * t + ny * off];
+        const keep = sk.homeRot; sk.homeRot = rot; const ring = homeRing(c, T); sk.homeRot = keep;
+        if (clash(ring)) return;
+        taken.push(ring); out.push({ c, rot, drv });
+      };
+      if (bendOf(d)) {
+        // A rounded road: homes at even spacing along the whole centerline, each square to it where it stands.
+        const seg = []; let Lt = 0;
+        for (let i = 0; i < d.pts.length - 1; i++) { const a = d.pts[i], b = d.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > 1e-9) { seg.push({ a, L, s: Lt, ux: (b[0] - a[0]) / L, uy: (b[1] - a[1]) / L }); Lt += L; } }
+        if (Lt >= oc) {
+          const n = Math.floor((Lt - T.w * perFt()) / oc) + 1, start = (Lt - (n - 1) * oc) / 2;
+          for (let k = 0; k < n; k++) { const t = start + k * oc, S = seg.find(q => t <= q.s + q.L) || seg.at(-1); put(S.a, S.ux, S.uy, t - S.s); }
+        }
+        continue;
+      }
       for (let i = 0; i < d.pts.length - 1; i++) {
         const a = d.pts[i], b = d.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < oc) continue;
-        const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = -uy * sgn, ny = ux * sgn, rot = Math.atan2(uy, ux) * 180 / Math.PI;
+        const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
         const n = Math.floor((L - T.w * perFt()) / oc) + 1, start = (L - (n - 1) * oc) / 2;
-        for (let k = 0; k < n; k++) {
-          const t = start + k * oc, c = [a[0] + ux * t + nx * off, a[1] + uy * t + ny * off];
-          const keep = sk.homeRot; sk.homeRot = rot; const ring = homeRing(c, T); sk.homeRot = keep;
-          if (clash(ring)) continue;
-          taken.push(ring); out.push({ c, rot });
-        }
+        for (let k = 0; k < n; k++) put(a, ux, uy, start + k * oc);
       }
     }
     return out;
@@ -1072,6 +1085,7 @@ export function createSketch(ctx) {
     const T = homeTypeOf(id), P = m.prm?.pts; if (!P || !T) return;
     const c = [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2], keep = sk.homeRot;
     sk.homeRot = Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]) * 180 / Math.PI;
+    if (m.drv > 0) { const T0 = homeTypeOf(m.home); if (T0) m.drv = Math.max(0, Math.round((m.drv + (T0.d - T.d) / 2) * 10) / 10); }   // same centre: the front wall moves
     m.prm.pts = homeRing(c, T); m.prm.floors = T.floors || 1; m.home = T.id; regen(m);
     sk.homeRot = keep;
   }
@@ -1168,7 +1182,7 @@ export function createSketch(ctx) {
   /** Catalogue category and measures (sf, lf, stalls…) of one item. */
   function measure(kind, o) {
     const sf2 = sfPerNative2(), ft = 1 / perFt();
-    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; return { cat: o.home ? 'home' : 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0 } }; }
+    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; return { cat: o.home ? 'home' : 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0 } }; }
     if (kind === 'lot') { const L = lotLayout(o), P = shapeOf(o); return { cat: 'lot', m: { sf: area(P) * sf2, lf: ringLen(P) * ft, stalls: L.total, acc: L.acc } }; }
     if (kind === 'drive') {
       const L = lenOf(o.pts) * ft, w = o.w || 24, side = t => ['curbL', 'curbR'].filter(k => (o[k] || 'cg') === t).length * L;
