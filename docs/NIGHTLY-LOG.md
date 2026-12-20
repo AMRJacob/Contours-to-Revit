@@ -146,3 +146,115 @@ https://gamasutra.com/design/how-colossal-order-turned-roads-into-the-backbone-o
 ### Needs Jacob
 - Home type sizes, spacing and parking ratio per home are placeholders until he gives the real ones.
 - His unit-cost table (CSV with `key,unit_cost`) — the app ships none.
+
+## 2026-12-19/20 — night 2 (v0.87.2 → v0.88.0)
+Run started 22:41 CST Dec 19 (04:41 UTC). Projects tool not available in this session — `claude/build-notes.md` not updated.
+
+### What changed
+- **One map toolbar for Site design and Sketch**, grouped Select · Grade · Roads · Parking · Buildings · Landscape ·
+  Water · Utilities · Existing, two columns (three on short screens), under the zoom buttons. Both modes show the same
+  bar; picking a tool of the other mode switches mode and tool in one click (the other mode's buttons are slightly
+  dimmed). Diagram keeps its own annotation bar.
+- **One key map** (no letter used twice; works from either mode and switches mode): V Select · B Brush (again: Raise →
+  Lower → Flatten → Smooth) · G Slope · W Wall · P Pad · D Drive aisle · F Radius · E Sidewalk · K Lot · I Island ·
+  H Home · M Shapes · L Draw · A Add point · U Push/Pull · Q Pitch · J Planting · T Tree · X Remove trees ·
+  O Pond · S Swale · N Utility · C Demolish (remove buildings). Not in Walk, Present or Diagram.
+- **One undo history**: Ctrl+Z / Ctrl+Y step back through changes in the order they were made across grading and
+  sketching, switching to the mode of each change.
+- **Brush**: the four brushes are one button; the kind is a 4-chip row at the top of its options (and `B` cycles).
+- **Pond** button (Water): draws a pad that is already a detention pond. A pond whose bottom is typed sets the depth
+  below ground that the next pond starts at (his figure, no default).
+- **Grading under the Sketch**: once the site design has changes, Sketch shows the proposed contours, pads, ponds and
+  walls (no handles) instead of the existing contours — the owner sees the pond while homes are placed.
+- **Roads**: `Bends R` in a road's card rounds every bend with a circular curve of that centerline radius (blank =
+  sharp; the corner points are kept, so blank puts them back). Intersections with curb returns already existed
+  (Turn radius). Homes L / R / Both on a rounded road follow the curve.
+- **Homes along a road** record the driveway length (back of curb to front wall); components "Driveway" (LF) and
+  "Curb cut" (EA), off by default.
+- **Utility structures**: Utility tool chips FH hydrant, WV valve, WM meter, MH manhole, CO cleanout, CI inlet,
+  SMH storm manhole, TX transformer, LP light pole — click to place; card to retype / delete; each in the cost table.
+  **FH reach** (his figure, blank = off): dashed reach circles, homes outside every hydrant's reach outlined red,
+  "Hydrants n out" on the strip. Measured straight line to the home's centre.
+- **Landscape areas**: the Planting tool draws a planting bed, lawn, patio / pavers, playground, dog park or
+  community garden (chips before drawing, select in the card), each with its own colour, label and components
+  (fence LF and gates for a dog park, pavers + base + edge restraint for a patio, …).
+- **Impervious %** on the strip (roofs, paving, walks, patios drawn ÷ site area; overlaps not netted).
+  Clicking it opens **C hard surface / C other / i (in/hr)** — his own figures — and the strip adds **Peak Q** =
+  C·i·A (cfs, area-weighted C, A = site acres), the Rational Method as given in FHWA HEC-22; preliminary, feet
+  sites only.
+- **Proposed DXF** carries the Sketch on its own layers, draped on the proposed grade: A-BLDG-PROP (+TEXT "HOME TYPE
+  A"), C-ROAD-CNTR, C-ROAD-EDGE, C-WALK, C-PRKG, L-PLNT-BED / L-PLNT-TURF / L-SITE-PAVR / -PLAY / -DOGP / -GRDN,
+  L-PLNT-TREE, C-UTIL-WATR / -SSWR / -STRM / -POWR / -NGAS / -COMM (+TEXT, structures as small circles + code).
+  Layer names follow the file's existing C-/L-/A- pattern; not checked against a CAD standard.
+- **Image ▾** on the view bar: This view (the plan or 3D as shown — the former Diagram "Save image") or Print sheet
+  (the former Existing-site "PNG map").
+- **Less text in the UI**: removed or moved into hover tips — 3D / Walk key hints on the map, the lot card's
+  "nearest the building — drag to move", Site design option hints (pad shape, pad north, slope mode, path), label
+  sub-texts ("blank = ground…", "Alt+click…", "from where you start"), card notes (island radius, walk slope, flat
+  shape, hand-edited, cut), status lines that gave instructions ("Type an elevation…", "Click Survey the site…",
+  "Draw a new site boundary…"), empty states ("pick a tool and drag…", "use Slope, Wall or Pad").
+- Strip: tighter cells, then a second row, when the numbers don't fit (Net was being cut off).
+- Fixed: the strip used the home count as the unit system (`m.units`), so metric sites would have shown cy.
+
+### Controls moved / removed (all functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| Raise / Lower / Flatten / Smooth (R L F M) | 4 Site design buttons | Brush (B) + kind chips in its options; B cycles |
+| Slope (Site design) | S | G |
+| Swale | D | S |
+| Remove buildings | B | C (label "Demolish") |
+| Remove trees | X (label "Trees") | X (label "Remove") |
+| Sketch Slope | S "Slope" | Q "Pitch" |
+| Sketch Lot | P | K |
+| Sidewalk | W | E |
+| Planting | G | J |
+| Mode switching for tools | side-panel tabs only | any tool on the map bar (tabs still there) |
+| Earthwork Cut / Fill / Net cards | Site design panel | numbers strip (detail line kept) |
+| Save design / Open design… | Site design › Save & export | project menu: Export site design / Import site design… |
+| PNG map | Existing site export grid | Image ▾ › Print sheet |
+| Save image | Diagram › Export image | Image ▾ › This view (its options stay in that step) |
+| Clear (map control) | every mode | Existing site only |
+| 3D / Walk key hints | text on the 3D view | 3D and Walk tab tips |
+
+### Ease-of-use findings (owner-meeting run on the test site)
+- Option C "add a pond and another row": before tonight Site design tab → P → drag → tick pond → type bottom →
+  Sketch tab → H → drag (8 actions); now + → O → drag → type bottom → H → drag (6), 1.4–2.1 s scripted. A second
+  pond now starts at the typed depth (one action fewer again).
+- Cross-mode tool key: median 27–30 ms to switch mode + tool (scripted, software GL).
+- Friction found and fixed tonight: the pond was invisible while placing homes (Sketch showed existing contours);
+  the property card overlapped the wider bar; the bar covered the boundary Clear control and the 3D Proposed /
+  Existing switch; Net cut off the strip; Ctrl+Z after switching mode undid the wrong thing.
+- Still open: after placing a row of homes the last home stays selected and its card opens when the tool goes back
+  to Select; homes on the inside of a tight curve sit closer than their spacing (spacing is along the centerline);
+  the run-to-run lot count in the village scenario varies (503 / 340 spaces) with drag timing in the harness.
+
+### Checks
+- All 13 harness scenarios pass with no console errors (new: toolbar, roads, structures; tour now exports through
+  Image ▾ in plan, 3D and print sheet).
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to v0.87.2 on the synthetic site
+  (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c / 9098e3c68bbf; the empty Sketch adds nothing).
+- Tour timings (ms, tonight vs night 1): mode-sketch 95–144 vs 115–130, block 672–768 vs 685–811, lot 469–573 vs
+  606–709, pad 1314–1430 vs 1453–1541, 3D 1570–1641 vs 1635–1653, Walk 1791–2073 vs 1787.
+- In-page medians (52–58 homes): metrics 5–6.5 ms (was 3–5; impervious area added, cached per change), take-off
+  0.7–0.8, option switch 39–43 (was 31–38; same harness on v0.87.2 tonight gave 36–41), undo+redo 23–33, frame
+  17–40 (software GL).
+- Screenshots looked at: grouped bar in Sketch / Site design / 3D at 1600×950 and 1366×768, rounded road + walk,
+  homes on a curve, structures + reach, landscape areas, runoff popover, strip.
+- Not verified: live site with real USGS / imagery; Revit plugin round-trip; mobile; the new DXF layers opened in
+  AutoCAD / Revit (checked only by reading the file).
+
+### Ship
+- See the end of this entry.
+
+### Next
+- Night 3: home selection/card noise after placing rows; homes on curves spaced at their own offset; swale → pond
+  flow; utilities and structures in 3D; building pad (FFE + side slopes) on homes (overlap 1); research slice
+  (city-builder road / zoning UX) — none done tonight.
+- Parking: lot-by-lot assignment to home groups; wheel stops / striping LF from the actual layout.
+
+### Needs Jacob
+- Home type sizes, spacing and parking ratio per home are still placeholders until he gives the real ones.
+- His unit-cost table (CSV `key,unit_cost`); new keys tonight: home.drive, home.curbcut, hydrant.each, valve.each,
+  meter.each, manhole.each, cleanout.each, inlet.each, stormmh.each, transformer.each, light.each, lawn.*, pavers.*,
+  play.*, dogpark.*, garden.* (Export CSV lists the exact keys).
+- Runoff C values and design rainfall intensity, and the hydrant reach figure, are his to enter — none ship.
