@@ -244,7 +244,9 @@ Run started 22:41 CST Dec 19 (04:41 UTC). Projects tool not available in this se
   AutoCAD / Revit (checked only by reading the file).
 
 ### Ship
-- See the end of this entry.
+- Pushed to main (checks passed), v0.88.0 at `1a61f11`. The `nightly-2026-12-19` tag push was cut off by the
+  session's git proxy and the API route is refused (HTTP 403), same as night 1. Rollback points: `a1a9174` (before
+  tonight, v0.87.2) and `1a61f11`.
 
 ### Next
 - Night 3: home selection/card noise after placing rows; homes on curves spaced at their own offset; swale → pond
