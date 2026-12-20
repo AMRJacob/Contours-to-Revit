@@ -21,8 +21,18 @@ module.exports = async ({ page, shot, time, log }) => {
   await page.click('.tab[data-view="map"]');
   await time('diagram-image', async () => {
     await page.click('.mode[data-mode="diagram"]');
-    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#pres-save')]);
+    await page.click('#img-toggle');
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#img-menu [data-img="view"]')]);
     log('diagram image: ' + dl.suggestedFilename());
   });
   await shot('07-diagram');
+  // The one Image menu from Sketch (plan and 3D) and the print sheet.
+  await page.click('.mode[data-mode="sketch"]');
+  for (const [k, view] of [['view', 'map'], ['view', '3d'], ['sheet', 'map']]) {
+    await page.click(`.tab[data-view="${view}"]`); await page.waitForTimeout(view === '3d' ? 1200 : 200);
+    await page.click('#img-toggle');
+    const [d2] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.click(`#img-menu [data-img="${k}"]`)]);
+    log(`image ${k} in ${view}: ${d2.suggestedFilename()}`);
+  }
+  await page.click('.tab[data-view="map"]');
 };

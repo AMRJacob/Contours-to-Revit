@@ -57,6 +57,7 @@ export const TIPS = {
   'proj-file-save': { t: 'Save project file', b: 'Downloads the whole project — site, settings, every option\'s design and sketch — as one .c2r.json file to keep, send or open on another computer.' },
   'dz-save': { t: 'Export site design', b: 'Downloads only the grading of the current option (pads, walls, slopes, swales, brush work) as a design .json — into the project folder when one is chosen. The project file holds this too.' },
   'dz-open': { t: 'Import site design', b: 'Loads a design .json into the current option. A design made for a different site restores that site\'s boundary and settings, and opens after the survey.' },
+  'img-export': { t: 'Image', b: 'One place for pictures of the plan. This view — exactly what is on screen (plan or 3D) as PNG or JPG; background, size, file type and legend are set in the Diagram tab\'s Export image step. Print sheet — the printable existing-site map with north arrow and scale (letter-proportioned, 300 dpi).' },
   'proj-file-open': { t: 'Open project file', b: 'Opens a .c2r.json project file, adds it to this browser\'s projects and re-surveys its site.' },
 
   // ---- Site design

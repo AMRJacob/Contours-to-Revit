@@ -105,6 +105,12 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   const cN = await nums(); log(`C (${acts} actions): ` + cN);
   if (!/DETENTION/i.test(cN)) fail('option C should show detention storage: ' + cN);
   await shot('21b-option-C');
+  // A second pond takes the first one's typed depth below ground (5 ft).
+  await page.keyboard.press('o'); await drag(cx + 170, cy + 150, cx + 230, cy + 190); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  const dep = await page.evaluate(() => { const { dz } = window.__c2r; const f = dz.design.features.at(-1); const P = f.out.outline; const c = [P.reduce((a, p) => a + p[0], 0) / P.length, P.reduce((a, p) => a + p[1], 0) / P.length]; return { pond: !!f.p.pond, d: dz.design.existingAt(c[0], c[1]) - f.p.elev }; });
+  log('second pond: ' + JSON.stringify(dep));
+  if (!dep.pond || Math.abs(dep.d - 5) > 0.3) fail('second pond should be ~5 ft below ground: ' + dep.d);
+  await page.keyboard.press('h'); await page.keyboard.press('Escape');
   await time('3d', async () => { await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1500); });
   await shot('22-village-3d');
   await time('present', async () => { await page.keyboard.press('`'); await page.waitForTimeout(400); });

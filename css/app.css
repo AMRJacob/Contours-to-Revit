@@ -1206,3 +1206,13 @@ body.presenting .dz-opts, body.presenting .coach, body.presenting .v3-hint, body
 .design-mode .leaflet-draw, .sketch-mode .leaflet-draw { display: none; }
 .design-mode .clear-control, .sketch-mode .clear-control { display: none; }
 .sk-card .skc-how { display: none; }
+.ms-nums.tight .ms-c { padding: 2px 5px; }
+.ms-nums.tight .ms-c small { font-size: 8.5px; letter-spacing: .05em; }
+.ms-nums.tight .ms-c b { font-size: 12px; }
+.ms-nums.wrap { flex-wrap: wrap; row-gap: 2px; }
+#view3d .sketch-bar.m-bar { top: 104px; }
+.img-menu { position: absolute; top: calc(100% + 6px); right: 0; display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 8px; background: rgba(14,18,28,.94); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 6px 20px rgba(0,0,0,.35); z-index: 1001; }
+.img-menu[hidden] { display: none; }
+.img-menu button { border: 0; background: transparent; color: #e8ecf4; font: 12px/1.2 system-ui, sans-serif; padding: 7px 12px; border-radius: 6px; text-align: left; cursor: pointer; white-space: nowrap; }
+.img-menu button:hover { background: rgba(255,255,255,.1); }
+body.presenting .img-menu { display: none !important; }

@@ -1,28 +1,28 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.87.2';
-import { fetchElevation, sample } from './dem.js?v=0.87.2';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.87.2';
-import { Dxf } from './dxf.js?v=0.87.2';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.87.2';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.87.2';
-import { Flow } from './flow.js?v=0.87.2';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.88.0';
+import { fetchElevation, sample } from './dem.js?v=0.88.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.88.0';
+import { Dxf } from './dxf.js?v=0.88.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.88.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.88.0';
+import { Flow } from './flow.js?v=0.88.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.87.2';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.87.2';
-import { initGps } from './gps.js?v=0.87.2';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.87.2';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.87.2';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.87.2';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.87.2';
-import { loadLidar, applyLidar } from './lidar.js?v=0.87.2';
-import { findTrees } from './trees.js?v=0.87.2';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.87.2';
-import { createOptions, fileStore } from './options.js?v=0.87.2';
-import { budget, budgetCsv, parseCostCsv, KIND_LABEL } from './components.js?v=0.87.2';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.87.2';
+import { createSketch } from './sketch.js?v=0.88.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.88.0';
+import { initGps } from './gps.js?v=0.88.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.88.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.88.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.88.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.88.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.88.0';
+import { findTrees } from './trees.js?v=0.88.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.88.0';
+import { createOptions, fileStore } from './options.js?v=0.88.0';
+import { budget, budgetCsv, parseCostCsv, KIND_LABEL } from './components.js?v=0.88.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.88.0';
 
-const VERSION = '0.87.2';
+const VERSION = '0.88.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -1141,7 +1141,7 @@ function showResults(site) {
   document.querySelector('.tab[data-view="preview"]').disabled = false;
   document.querySelector('.tab[data-view="3d"]').disabled = false;
   document.querySelector('.tab[data-view="walk"]').disabled = false;
-  $('flow-toggle').disabled = false;
+  $('flow-toggle').disabled = false; $('img-toggle').disabled = false;
   $('sun-toggle').disabled = false;
   $('wind-toggle').disabled = false;
 }
@@ -3363,6 +3363,12 @@ function pondOf(f) {
   const V = A * h + P * r * h * h / 2 + Math.PI * r * r * h * h * h / 3;
   return { wse, h, V, A, typed: Number.isFinite(f.p.wse) };
 }
+/** A new pond takes the depth below ground of the last pond whose bottom was typed (the user's own figure). */
+function dzPondDepth(f) {
+  if (!f?.p.pond || !(dz.pondDepth > 0) || Number.isFinite(f.p.elev)) return;
+  const c = centroidOf(Design.padOutline(f.geom, f.p.rot)), g0 = dz.design.existingAt(c[0], c[1]);
+  if (Number.isFinite(g0)) dz.design.updateFeature(f.id, { p: { elev: Math.round((g0 - dz.pondDepth) * 100) / 100 } });
+}
 function pondNote() {
   const el = $('pond-vol'), f = dz.sel && dz.design?.feature(dz.sel), q = pondOf(f);
   if (!el) return;
@@ -3548,7 +3554,11 @@ function dzPopInput(k, raw) {
       dzAfterChange();
       return;
     }
-    if (k === 'elev') { patch = { elev: val }; dz.padElev = val; } else { patch = { ratio: val }; dz.params.ratio = val; }
+    if (k === 'elev' && f.p.pond) {          // a pond remembers its depth below ground for the next pond (not the pad elevation)
+      const c = centroidOf(Design.padOutline(f.geom, f.p.rot)), g0 = dz.design.existingAt(c[0], c[1]);
+      if (Number.isFinite(g0) && Number.isFinite(val) && g0 - val > 0) dz.pondDepth = g0 - val;
+      patch = { elev: val };
+    } else if (k === 'elev') { patch = { elev: val }; dz.padElev = val; } else { patch = { ratio: val }; dz.params.ratio = val; }
   } else if (f.type === 'swale') {
     const len = o.len || 1, fa = Number.isFinite(f.p.startElev) ? f.p.startElev : o.fA;
     if (k === 'za') patch = { startElev: val };
@@ -3966,7 +3976,7 @@ document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () =
 // ----- Tools & parameters -----
 function dzShapeParams(kind) {
   const p = dz.params, k = dz.site?.toOut || 1;
-  if (kind === 'pad') return { elev: dz.padElev, ratio: Number(p.ratio), rot: $('local-origin').checked ? align.rot : 0, k, ...(dz.pondTool ? { pond: true } : {}) };
+  if (kind === 'pad') return { elev: dz.padElev, ratio: Number(p.ratio), rot: $('local-origin').checked ? align.rot : 0, k, ...(dz.pondTool ? { pond: true, elev: null } : {}) };
   if (kind === 'wall') return { height: Number(p.wheight), thick: Number(p.wthick), shelf: Number(p.shelf), front: Number(p.front), side: p.wside, mode: p.wmode, ratio: Number(p.ratio), k,
     elevMode: p.welev, ...dz.wallElev };
   if (kind === 'swale') return { slope: Number(p.sslope) / 100, startElev: dz.swaleStart, width: Number(p.swidth), depth: Number(p.sdepth), ratio: Number(p.ratio), k };
@@ -4194,6 +4204,14 @@ window.addEventListener('keydown', e => {
   if (m === 'dz') { setMode('design'); if (redo ? dz.design.doRedo() : dz.design.doUndo()) dzAfterChange(); }
   else { setMode('sketch'); redo ? sketch.redo() : sketch.undo(); }
 }, true);
+// One image export for every view: this view (the Diagram image path, plan or 3D) or the printable sheet.
+$('img-toggle').addEventListener('click', e => { e.stopPropagation(); $('img-menu').hidden = !$('img-menu').hidden; });
+$('img-menu').addEventListener('click', e => {
+  const k = e.target.closest('[data-img]')?.dataset.img; if (!k) return;
+  $('img-menu').hidden = true;
+  if (k === 'view') presSave(); else document.querySelector('.dl[data-out="png"]').click();
+});
+document.addEventListener('mousedown', e => { if (!e.target.closest('#img-menu, #img-toggle')) $('img-menu').hidden = true; });
 // One key map: a letter picks its tool in whichever mode it lives (Site design and Sketch; not Diagram or Walk).
 window.addEventListener('keydown', e => {
   if (!mtLayout || (dz.mode !== 'design' && dz.mode !== 'sketch') || !state.result || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
@@ -4675,6 +4693,7 @@ function dzFinishPoly() {
   if (pts.length > 2 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < dz.site.grid.s / 2) pts.pop();
   if (pts.length < 3) { setStatus('A polygon pad needs at least 3 corners.', true); dzDraw(); return; }
   const f = dz.design.addFeature('pad', { shape: 'poly', pts, smooth: !!dz.params.psmooth }, dzShapeParams('pad'));
+  dzPondDepth(f);
   dzSelect(f.id);
   dzAfterChange();
   if (!Number.isFinite(f.p.elev)) { setStatus(`Pad ${f.out?.elev?.toFixed(2)} (ground at its centre)`); $('dz-pelev').focus(); }
@@ -4707,6 +4726,7 @@ function dzUp(xy, shift) {
       if (Math.hypot(cs[1][0] - cs[0][0], cs[1][1] - cs[0][1]) < dz.site.grid.s || Math.hypot(cs[3][0] - cs[0][0], cs[3][1] - cs[0][1]) < dz.site.grid.s) { dzDraw(); return; }
     }
     const f = dz.design.addFeature(d.kind, drawingGeom(d), d.kind === 'pad' ? { ...dzShapeParams('pad'), rot: dzDrawRot(d) % 360 } : dzShapeParams(d.kind));
+    if (d.kind === 'pad') dzPondDepth(f);
     dzSelect(f.id);
     dzAfterChange();
     if (d.kind === 'pad' && !Number.isFinite(f.p.elev)) { setStatus(`Pad ${f.out?.elev?.toFixed(2)} (ground at its centre)`); $('dz-pelev').focus(); }
@@ -5291,6 +5311,10 @@ function optRenderNums() {
   if (box.dataset.html === html) return;
   box.dataset.html = html;
   box.innerHTML = html;
+  // Too many numbers for the width: tighter cells, then a second row — never a number cut off.
+  box.classList.remove('tight', 'wrap');
+  if (box.scrollWidth > box.clientWidth + 1) box.classList.add('tight');
+  if (box.scrollWidth > box.clientWidth + 1) box.classList.add('wrap');
   for (const [k, , t] of cells) {               // a brief flash on each number that changed
     if (optPrev.has(k) && optPrev.get(k) !== t) { const c = box.querySelector(`[data-k="${k}"]`); c?.classList.add('flash'); }
     optPrev.set(k, t);
@@ -5615,7 +5639,7 @@ function clearAll() {
   document.querySelector('.tab[data-view="preview"]').disabled = true;
   document.querySelector('.tab[data-view="3d"]').disabled = true;
   document.querySelector('.tab[data-view="walk"]').disabled = true;
-  flowSet(false); $('flow-toggle').disabled = true;
+  flowSet(false); $('flow-toggle').disabled = true; $('img-toggle').disabled = true;
   sunSet(false); $('sun-toggle').disabled = true;
   windSet(false); $('wind-toggle').disabled = true;
   updateLayerCounts(null);

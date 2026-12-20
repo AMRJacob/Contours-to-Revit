@@ -6,6 +6,7 @@ for map / aerial tiles, empty JSON for everything else). The app is opened with 
 `window.__c2r` (sketch, options, design state, map) for checks.
 
     node tools/harness/run.js tools/harness/scenarios/village.js      # HARNESS_OUT=dir for screenshots
+    HARNESS_W=1366 HARNESS_H=768 node tools/harness/run.js …          # laptop-size viewport
 
 `run.js` seeds the Hot Springs test-site box (~1,550 ft, centre approximate), surveys it, then runs the
 scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: …`).
@@ -22,6 +23,9 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: �
 | utilities | sewer by typed lengths, water by clicks, take-off keys |
 | perf | in-page medians: metrics, take-off, option switch, undo/redo, frame |
 | exports | existing-site DXF / CSV and proposed DXF / CSV hashes — compare with the previous build |
+| toolbar | one grouped map toolbar: same layout in Site design and Sketch, no duplicate keys, every key lands on its tool and mode, Brush cycle, Pond proxy, undo / redo across modes |
+| roads | L-shaped road by typed lengths, bends rounded at R 100 (checks 457 ft), homes along the rounded road with driveway lengths, impervious % and Rational Method peak Q |
+| structures | hydrants / manholes from the Utility tool, take-off counts, retype, move, delete / undo, hydrant reach check, Sketch layers in the proposed DXF |
 
 The terrain is synthetic, the lidar point cloud is absent (that error is expected and filtered), and imagery
 is a stand-in, so screenshots show layout and behaviour, not real site data.

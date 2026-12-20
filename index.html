@@ -17,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
   <link rel="stylesheet" href="lib/leaflet-draw/leaflet.draw.css">
-  <link rel="stylesheet" href="css/app.css?v=0.87.2">
+  <link rel="stylesheet" href="css/app.css?v=0.88.0">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231c2226'/%3E%3Cpath d='M5 22c5-6 9 2 14-4s8-2 8-2M5 15c5-5 9 2 14-3s8-3 8-3' stroke='%23e08a2e' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -201,7 +201,7 @@
               <button class="dl" data-out="dxf" data-tip="dxfunits"><span class="dl-name">DXF</span><span class="dl-desc">Shown layers, one CAD file</span></button>
               <button class="dl" data-out="csv"><span class="dl-name">CSV points</span><span class="dl-desc">Toposolid from points file</span></button>
               <button class="dl" data-out="jpg"><span class="dl-name">Aerial</span><span class="dl-desc">JPG + underlay, world files</span></button>
-              <button class="dl" data-out="png"><span class="dl-name">PNG map</span><span class="dl-desc">Printable, north &amp; scale</span></button>
+              <button class="dl" data-out="png" hidden><span class="dl-name">PNG map</span><span class="dl-desc">Printable, north &amp; scale</span></button>
             </div>
             <button class="dl dl-all" data-out="zip"><span class="dl-name">Download all</span><span class="dl-desc">Every file above, plus the Revit coordinates</span></button>
             <p class="hint dl-note" id="dxf-units-note">In Revit, set <strong>Import units: Feet</strong> when linking the DXF (don't use Auto-Detect).</p>
@@ -272,7 +272,7 @@
             </div>
             <p class="hint" id="pres-px"></p>
             <label class="check" title="Adds a key of what is shown — zoning districts, property lines, flood zones, sketch uses"><input type="checkbox" id="pres-legend"> Legend on the image</label>
-            <button type="button" class="btn" id="pres-save">Save image</button>
+            <button type="button" class="btn" id="pres-save" hidden>Save image</button>
           </div>
         </details>
       </section>
@@ -692,6 +692,8 @@
         <button type="button" class="tab tab-toggle tab-wind" id="wind-toggle" aria-pressed="false" disabled title="Prevailing wind from the nearest NOAA weather station">Wind</button>
         <span class="tab-sep" aria-hidden="true"></span>
         <button type="button" class="tab tab-toggle" id="present-toggle" aria-pressed="false" data-tip="present">Present</button>
+        <button type="button" class="tab tab-toggle" id="img-toggle" disabled data-tip="img-export">Image ▾</button>
+        <div class="img-menu" id="img-menu" hidden><button type="button" data-img="view">This view</button><button type="button" data-img="sheet">Print sheet</button></div>
       </div>
       <div class="env-panels" id="env-panels">
         <section class="env-panel" id="sun-panel" hidden aria-label="Sun">
@@ -777,6 +779,6 @@
   <script src="lib/proj4.js"></script>
   <script src="lib/geotiff.js"></script>
   <script src="lib/jszip.min.js"></script>
-  <script type="module" src="js/app.js?v=0.87.2"></script>
+  <script type="module" src="js/app.js?v=0.88.0"></script>
 </body>
 </html>
