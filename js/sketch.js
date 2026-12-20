@@ -2957,6 +2957,50 @@ export function createSketch(ctx) {
     for (const x of P.extra) (surfaces[x.role] || surfaces.paving).push(...x.tris);
     return { blocks, surfaces, colors: { paving: colorOf(scheme(), 'lot'), island: colorOf(scheme(), 'green'), walk: colorOf(scheme(), 'plaza'), planting: colorOf(scheme(), 'green') } };
   }
+  /** A polyline offset sideways by dist (native; + = left looking along it), mitred at the bends. */
+  function offsetLine(P, dist) {
+    const n = P.length, out = [];
+    const nrm = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / L, (b[0] - a[0]) / L]; };
+    for (let i = 0; i < n; i++) {
+      const n0 = i > 0 ? nrm(P[i - 1], P[i]) : null, n1 = i < n - 1 ? nrm(P[i], P[i + 1]) : null;
+      let m = n0 && n1 ? [n0[0] + n1[0], n0[1] + n1[1]] : (n0 || n1);
+      const ml = Math.hypot(m[0], m[1]) || 1; m = [m[0] / ml, m[1] / ml];
+      const k = n0 && n1 ? 1 / Math.max(0.25, m[0] * n1[0] + m[1] * n1[1]) : 1;
+      out.push([P[i][0] + m[0] * dist * k, P[i][1] + m[1] * dist * k]);
+    }
+    return out;
+  }
+  /** What the Sketch draws on plan, for the proposed DXF: [{ layer, color, pts (native), closed, text?, h? }]. */
+  function dxfItems() {
+    const out = [], add = (layer, color, pts, closed = false, text = null) => out.push({ layer, color, pts, closed, text });
+    for (const m of sk.model.masses) {
+      if (info(m).sheet) continue;
+      const foot = m.prm?.pts || info(m).foot; if (!foot?.length) continue;
+      add('A-BLDG-PROP', 30, foot, true);
+      const c = centroid(foot);
+      add('A-BLDG-PROP-TEXT', 30, [c], false, m.home ? `HOME TYPE ${m.home}` : `${String(useLabel(m)).toUpperCase()} ${info(m).floors} FL`);
+    }
+    for (const d of sk.model.drives) {
+      const w = (d.w || 24) * perFt();
+      add('C-ROAD-CNTR', 2, d.pts);
+      add('C-ROAD-EDGE', 8, offsetLine(d.pts, w / 2)); add('C-ROAD-EDGE', 8, offsetLine(d.pts, -w / 2));
+      const bulb = culBulb(d); if (bulb) add('C-ROAD-EDGE', 8, bulb, true);
+      for (const [k, sg] of [['walkL', 1], ['walkR', -1]]) { const ww = (d[k] || 0) * perFt(); if (!ww) continue; add('C-WALK', 9, offsetLine(d.pts, sg * (w / 2 + 0.5 * perFt()))); add('C-WALK', 9, offsetLine(d.pts, sg * (w / 2 + 0.5 * perFt() + ww))); }
+    }
+    for (const w of sk.model.walks) { const ww = (w.w || 5) * perFt(); add('C-WALK', 9, offsetLine(w.pts, ww / 2)); add('C-WALK', 9, offsetLine(w.pts, -ww / 2)); }
+    for (const l of sk.model.lots) add('C-PRKG', 8, shapeOf(l), true);
+    for (const i of sk.model.islands) add('L-PLNT-BED', 3, shapeOf(i, 'island'), true);
+    for (const pl of sk.model.plants) add('L-PLNT-BED', 3, shapeOf(pl), true);
+    for (const t of sk.model.trees) { const c = t.pts[0], r = t.d / 2 * perFt(); add('L-PLNT-TREE', 3, Array.from({ length: 24 }, (_, k) => [c[0] + r * Math.cos(k * Math.PI / 12), c[1] + r * Math.sin(k * Math.PI / 12)]), true); }
+    const UL = { water: 'C-UTIL-WATR', sewer: 'C-UTIL-SSWR', storm: 'C-UTIL-STRM', power: 'C-UTIL-POWR', gas: 'C-UTIL-NGAS', telecom: 'C-UTIL-COMM' }, UC = { water: 5, sewer: 3, storm: 94, power: 1, gas: 2, telecom: 30 };
+    for (const u of sk.model.utils || []) { const U = utilOf(u.ut); add(UL[U.id], UC[U.id], u.pts); const i = Math.floor((u.pts.length - 1) / 2), a = u.pts[i], b = u.pts[i + 1]; if (a && b) add(UL[U.id] + '-TEXT', UC[U.id], [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]], false, `${U.code}${u.size ? ` ${u.size}"` : ''}`); }
+    for (const st of sk.model.upts || []) {
+      const S = structOf(st.st), c = st.pts[0], r = 1.5 * perFt(), L = UL[S.ut];
+      add(L, UC[S.ut], Array.from({ length: 12 }, (_, k) => [c[0] + r * Math.cos(k * Math.PI / 6), c[1] + r * Math.sin(k * Math.PI / 6)]), true);
+      add(L + '-TEXT', UC[S.ut], [[c[0] + r * 1.5, c[1]]], false, S.code);
+    }
+    return out;
+  }
   /** New trees for the 3D view (same form as lidar trees): { x, y, z (ground), h (output units), r (native), sketch }. */
   function trees3d() {
     return sk.model.trees.map(t => ({ x: t.pts[0][0], y: t.pts[0][1], z: zGround(t.pts[0]), h: t.h * outPerFt(), r: t.d / 2 * perFt(), form: t.form || 'broadleaf', sketch: true }));
@@ -2973,7 +3017,7 @@ export function createSketch(ctx) {
     return { paved, keep };
   }
   return {
-    trees3d, exportShapes, revit3d, pavedAreas, quantities,
+    trees3d, exportShapes, revit3d, pavedAreas, quantities, dxfItems,
     get costs() { return sk.model.costs || {}; },
     /** The user's cost table (and contingency %), kept with the project. */
     setCosts(costs, cont) { sk.model.costs = costs; if (cont !== undefined) sk.model.contingency = cont; save(); ctx.onChange?.(); },

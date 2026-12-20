@@ -1,5 +1,6 @@
 // Utility structures: hydrants and manholes placed by click from the Utility tool, counted in the take-off,
 // retyped from the card, moved by drag, deleted, undone.
+const fs = require('fs');
 module.exports = async ({ page, shot, log, errors }) => {
   const box = await page.locator('#map').boundingBox();
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
@@ -42,4 +43,13 @@ module.exports = async ({ page, shot, log, errors }) => {
   await shot('44-hydrant-reach');
   await page.fill('[data-fly="fhReach"]', ''); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
   if (/HYDRANTS/i.test(await page.$eval('#ms-nums', e => e.innerText))) fail('blank reach should drop the check');
+  // Proposed DXF carries the Sketch on its own layers.
+  await page.keyboard.press('d'); await page.mouse.click(cx - 200, cy + 150); await page.mouse.dblclick(cx + 100, cy + 150);
+  await page.click('.mode[data-mode="design"]'); await page.waitForTimeout(500);
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.locator('.dl[data-out="newDxf"]').first().click()]);
+  const txt = fs.readFileSync(await dl.path(), 'utf8');
+  const layers = [...new Set([...txt.matchAll(/\r\n8\r\n([A-Z0-9-]+)\r\n/g)].map(m => m[1]))].filter(l => /^(A-BLDG-PROP|C-ROAD|C-UTIL|C-WALK)/.test(l));
+  log('DXF sketch layers: ' + layers.join(' '));
+  for (const l of ['A-BLDG-PROP', 'A-BLDG-PROP-TEXT', 'C-ROAD-CNTR', 'C-ROAD-EDGE', 'C-UTIL-WATR', 'C-UTIL-WATR-TEXT', 'C-UTIL-SSWR']) if (!layers.includes(l)) fail('DXF missing layer ' + l);
+  if (!/HOME TYPE A/.test(txt) || !/\r\nFH\r\n/.test(txt)) fail('DXF missing home / hydrant labels');
 };

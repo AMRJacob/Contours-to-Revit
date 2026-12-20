@@ -4922,6 +4922,12 @@ function makeNewDxf(site, v) {
       if (swale) for (const [q, z] of [[pts[0], z0], [b, z1]]) d.text(lt, ...P(q[0], q[1], z), h * 0.55, `FL ${z.toFixed(2)}`, ang);
     }
   }
+  // The Sketch (homes, blocks, roads, walks, lots, beds, trees, utilities) on its own layers, draped on the proposed grade.
+  for (const it of sketch.dxfItems()) {
+    d.layer(it.layer, it.color);
+    if (it.text) { const [x, y] = it.pts[0]; d.text(it.layer, ...P(x, y, zAt(x, y)), h * 0.6, it.text); continue; }
+    if (it.pts.length >= 2) d.polyline3d(it.layer, it.pts.map(([x, y]) => P(x, y, zAt(x, y))), it.closed);
+  }
   return d.toString();
 }
 
