@@ -57,6 +57,32 @@ export const CATALOG = {
     C('irrigation', 'Irrigation', 'SF', m => m.sf, false),
     C('plants', 'Plants', 'EA', m => m.plants || 0),
   ],
+  lawn: [
+    C('turf', 'Seed or sod', 'SF', m => m.sf),
+    C('topsoil', 'Topsoil', 'SF', m => m.sf, false),
+    C('irrigation', 'Irrigation', 'SF', m => m.sf, false),
+  ],
+  pavers: [
+    C('pavers', 'Pavers', 'SF', m => m.sf),
+    C('base', 'Aggregate base', 'SF', m => m.sf),
+    C('edge', 'Edge restraint', 'LF', m => m.lf),
+  ],
+  play: [
+    C('surface', 'Safety surfacing', 'SF', m => m.sf),
+    C('equip', 'Play equipment', 'EA', m => 1),
+    C('border', 'Border / curb', 'LF', m => m.lf),
+  ],
+  dogpark: [
+    C('fence', 'Fence', 'LF', m => m.lf),
+    C('gate', 'Gates', 'EA', m => 1),
+    C('surface', 'Surface', 'SF', m => m.sf),
+    C('station', 'Waste station', 'EA', m => 1, false),
+  ],
+  garden: [
+    C('beds', 'Garden beds', 'SF', m => m.sf),
+    C('fence', 'Fence', 'LF', m => m.lf, false),
+    C('spigot', 'Water spigot', 'EA', m => 1, false),
+  ],
   tree: [
     C('tree', 'Tree (each)', 'EA', m => 1),
   ],
@@ -77,7 +103,7 @@ export const CATALOG = {
   light: [C('each', 'Site light pole', 'EA', m => 1)],
 };
 
-export const KIND_LABEL = { home: 'Homes', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', tree: 'Trees', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom', hydrant: 'Water', valve: 'Water', meter: 'Water', manhole: 'Sanitary sewer', cleanout: 'Sanitary sewer', inlet: 'Storm drain', stormmh: 'Storm drain', transformer: 'Electric', light: 'Site lighting' };
+export const KIND_LABEL = { home: 'Homes', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', lawn: 'Lawn', pavers: 'Patios / pavers', play: 'Playgrounds', dogpark: 'Dog parks', garden: 'Community gardens', tree: 'Trees', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom', hydrant: 'Water', valve: 'Water', meter: 'Water', manhole: 'Sanitary sewer', cleanout: 'Sanitary sewer', inlet: 'Storm drain', stormmh: 'Storm drain', transformer: 'Electric', light: 'Site lighting' };
 
 /** Components of one item, with its on/off choices (o.comp overrides the defaults). */
 export function componentsOf(cat, o) {

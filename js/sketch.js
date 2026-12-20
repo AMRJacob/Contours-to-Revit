@@ -58,6 +58,16 @@ export const STRUCTS = [
   { id: 'light', code: 'LP', label: 'Light pole', ut: 'power' },
 ];
 const structOf = id => STRUCTS.find(x => x.id === id) || STRUCTS[0];
+// Landscape / hardscape areas drawn with the Planting tool: what the area is (components and colour follow it).
+export const LSCAPE = [
+  { id: 'bed', code: 'Bed', label: 'Planting bed', cat: 'plant' },
+  { id: 'lawn', code: 'Lawn', label: 'Lawn', cat: 'lawn', color: '#86b86a' },
+  { id: 'pavers', code: 'Patio', label: 'Patio / pavers', cat: 'pavers', color: '#d6cfc2' },
+  { id: 'play', code: 'Play', label: 'Playground', cat: 'play', color: '#dcae6e' },
+  { id: 'dog', code: 'Dog', label: 'Dog park', cat: 'dogpark', color: '#bfcf86', fence: true },
+  { id: 'garden', code: 'Garden', label: 'Community garden', cat: 'garden', color: '#6f9a4a', fence: true },
+];
+const lsOf = o => LSCAPE.find(x => x.id === (o?.ls || 'bed')) || LSCAPE[0];
 // Diagram tab tools (same model; annotations instead of modelling).
 const DTOOLS = [
   { id: 'select', key: 'V', label: 'Select', icon: '<path d="M5 3l14 8-6 1.5L10 19z"/>' },
@@ -604,7 +614,14 @@ export function createSketch(ctx) {
     for (const pl of sk.model.plants) {
       const plS = shapeOf(pl);
       if (!path(plS)) continue;
-      g.fillStyle = siteColor(`g:${pl.id}`, 'green'); g.globalAlpha = 0.85; g.fill(); g.globalAlpha = 1;
+      const LS = lsOf(pl), lsCol = LS.color && !(diagramOn() && sk.model.paint?.[`g:${pl.id}`]) ? LS.color : siteColor(`g:${pl.id}`, 'green');
+      g.fillStyle = lsCol; g.globalAlpha = 0.85; g.fill(); g.globalAlpha = 1;
+      if (LS.id !== 'bed') {
+        if (LS.fence) { path(plS); g.setLineDash([2, 3]); g.lineWidth = 2.5; g.strokeStyle = 'rgba(60,50,40,0.9)'; g.stroke(); g.setLineDash([]); }
+        path(plS); g.strokeStyle = sk.sel?.id === pl.id ? ORANGE : 'rgba(40,40,40,0.6)'; g.lineWidth = sk.sel?.id === pl.id ? 2.5 : 1; g.stroke();
+        if (showTags()) { const q = scr(centroid(plS)); if (q) { g.font = 'bold 10px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.8)'; g.strokeText(LS.label, q[0], q[1]); g.fillStyle = '#1f2937'; g.fillText(LS.label, q[0], q[1]); } }
+        continue;
+      }
       g.save(); g.clip(); g.strokeStyle = 'rgba(20,83,45,0.35)'; g.lineWidth = 1;          // a light stipple of shrubs
       const bb = bbox(pl.pts), st = Math.max(6 / px, 6 * perFt());
       for (let x = bb[0]; x < bb[2]; x += st) for (let y = bb[1] + ((x / st) % 2) * st / 2; y < bb[3]; y += st) { const q = scr([x, y]); if (q) { g.beginPath(); g.arc(q[0], q[1], Math.max(1.2, st * px * 0.18), 0, Math.PI * 2); g.stroke(); } }
@@ -1016,6 +1033,7 @@ export function createSketch(ctx) {
           + `<div class="sk-fly sk-num" data-for="walk" hidden><span>Width</span><input type="number" step="0.5" min="2" max="40" value="${sk.walkW}" data-fly="walkW" title="Sidewalk width"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num sk-home" data-for="home" hidden>${homeFly()}</div>`
           + `<div class="sk-fly sk-num sk-home" data-for="util" hidden><span class="hm-types">${UTILS.map(u => `<button type="button" class="hm-t${(sk.utilType || 'water') === u.id ? ' on' : ''}" data-utl="${u.id}" title="${u.label}" style="color:${u.color}">${u.code}</button>`).join('')}</span><input type="number" min="0" max="96" step="1" value="${sk.utilSize || ''}" placeholder="size" data-fly="utilSize" title="Pipe or conduit size (in)"><span>in</span><span class="hm-types sk-upts">${STRUCTS.map(x => `<button type="button" class="hm-t${sk.utilPt === x.id ? ' on' : ''}" data-upt="${x.id}" title="${x.label} — click to place" style="color:${utilOf(x.ut).color}">${x.code}</button>`).join('')}</span><span title="Hydrant reach: homes whose centre is farther than this (straight line) from every hydrant show red. Blank = no check">FH reach</span><input type="number" min="0" max="2000" step="5" value="${sk.model.fhReach || ''}" placeholder="reach" data-fly="fhReach"><span class="sk-u"></span></div>`
+          + `<div class="sk-fly sk-num sk-home" data-for="plant" hidden><span class="hm-types">${LSCAPE.map(x => `<button type="button" class="hm-t${(sk.lsType || 'bed') === x.id ? ' on' : ''}" data-ls="${x.id}" title="${x.label}">${x.code}</button>`).join('')}</span></div>`
           + `<div class="sk-fly sk-num" data-for="tree" hidden><span>Crown ⌀</span><input type="number" step="1" min="3" max="120" value="${sk.treeD}" data-fly="treeD" title="Crown diameter for a click (drag to size it instead)"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num" data-for="radius" hidden><span>Radius</span><input type="number" step="1" min="0" max="500" value="${sk.radius}" data-fly="radius" title="Radius for the next corner you click"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num" data-for="slope" hidden><span>Pitch</span><input type="number" step="0.5" min="0" max="48" value="${sk.pitch}" data-fly="pitch" title="Rise per 12 of run"><span>: 12</span></div>`);
@@ -1029,6 +1047,7 @@ export function createSketch(ctx) {
     if (b.dataset.shape) setShape(b.dataset.shape);
     if (b.dataset.ht) { sk.homeType = b.dataset.ht; homeFlyRefresh(); draw(); }
     if (b.dataset.utl) { sk.utilType = b.dataset.utl; sk.utilPt = null; }
+    if (b.dataset.ls) { sk.lsType = b.dataset.ls; bar.querySelectorAll('[data-ls]').forEach(x => x.classList.toggle('on', x.dataset.ls === sk.lsType)); }
     if (b.dataset.upt) { sk.utilPt = sk.utilPt === b.dataset.upt ? null : b.dataset.upt; sk.draw = null; draw(); }
     if (b.dataset.utl || b.dataset.upt) { bar.querySelectorAll('[data-utl]').forEach(x => x.classList.toggle('on', !sk.utilPt && x.dataset.utl === sk.utilType)); bar.querySelectorAll('[data-upt]').forEach(x => x.classList.toggle('on', x.dataset.upt === sk.utilPt)); }
     if (b.dataset.act === 'undo') doUndo();
@@ -1212,8 +1231,8 @@ export function createSketch(ctx) {
         <div class="skc-row skc-note skc-how">Falls from its start (S) at this slope; the ground beside it ties back in. It's a Slope in Site design, kept in step with this walk.</div>` : ''}
         <div class="skc-row skc-read" data-o="read"></div>`;
     }
-    if (kind === 'plant') return `<div class="skc-row"><span>Planting bed</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div><div class="skc-row skc-read" data-o="read"></div>
-      <div class="skc-row"><span title="Planting mix depth — blank counts the mix by area">Mix depth</span>${num('mixIn', o.mixIn ?? '', 0, 48, 1, 42)}<span>in</span><span title="Plants in the bed">Plants</span>${num('plants', o.plants ?? '', 0, 9999, 1, 50)}</div>`;
+    if (kind === 'plant') return `<div class="skc-row"><select data-k="ls">${LSCAPE.map(x => `<option value="${x.id}"${lsOf(o).id === x.id ? ' selected' : ''}>${x.label}</option>`).join('')}</select><button type="button" data-k="del" title="Delete (Del)">🗑</button></div><div class="skc-row skc-read" data-o="read"></div>
+      ${lsOf(o).id === 'bed' ? `<div class="skc-row"><span title="Planting mix depth — blank counts the mix by area">Mix depth</span>${num('mixIn', o.mixIn ?? '', 0, 48, 1, 42)}<span>in</span><span title="Plants in the bed">Plants</span>${num('plants', o.plants ?? '', 0, 9999, 1, 50)}</div>` : ''}`;
     if (kind === 'upt') return `<div class="skc-row"><select data-k="st">${STRUCTS.map(x => `<option value="${x.id}"${o.st === x.id ? ' selected' : ''}>${x.code} · ${x.label}</option>`).join('')}</select><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>`;
     if (kind === 'tree') return `<div class="skc-row"><select data-k="form">${[['broadleaf', 'Broadleaf'], ['pine', 'Pine'], ['cedar', 'Cedar']].map(([k, l]) => `<option value="${k}"${(o.form || 'broadleaf') === k ? ' selected' : ''}>${l}</option>`).join('')}</select><span>crown ⌀</span>${num('d', o.d, 3, 120, 1, 42)}<span>height</span>${num('h', o.h, 5, 150, 1, 42)}<span>${uLen()}</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>`;
     return `<div class="skc-row"><span>Planter island</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
@@ -1235,13 +1254,13 @@ export function createSketch(ctx) {
     }
     if (kind === 'walk') { const L = lenOf(o.pts) * ft, w = o.w || 5; return { cat: kind, m: { sf: L * w, lf: L } }; }
     if (kind === 'util') return { cat: utilOf(o.ut).id, m: { lf: lenOf(o.pts) * ft } };
-    if (kind === 'island' || kind === 'plant') { const P = shapeOf(o, kind), sf = area(P) * sf2; return { cat: kind, m: { sf, lf: ringLen(P) * ft, mixIn: o.mixIn || 0, plants: o.plants || 0 } }; }
+    if (kind === 'island' || kind === 'plant') { const P = shapeOf(o, kind), sf = area(P) * sf2; return { cat: kind === 'plant' ? lsOf(o).cat : kind, m: { sf, lf: ringLen(P) * ft, mixIn: o.mixIn || 0, plants: o.plants || 0 } }; }
     if (kind === 'tree') return { cat: 'tree', m: { ea: 1 } };
     if (kind === 'upt') return { cat: structOf(o.st).id, m: { ea: 1 } };
     return null;
   }
   /** Every item with its measures, for the take-off. */
-  /** Hard surface drawn in the Sketch (sf): roofs (footprints), lots, roads + their walks, sidewalks. Overlaps are not netted out. */
+  /** Hard surface drawn in the Sketch (sf): roofs (footprints), lots, roads + their walks, sidewalks, patios. Overlaps are not netted out. */
   function imperviousSf() {
     if (sk.impC?.ver === sk.ver) return sk.impC.t;
     let t = 0;
@@ -1249,6 +1268,7 @@ export function createSketch(ctx) {
     for (const o of sk.model.lots) t += measure('lot', o).m.sf || 0;
     for (const o of sk.model.drives) { const m = measure('drive', o).m; t += (m.sf || 0) + (m.walkSf || 0); }
     for (const o of sk.model.walks) t += measure('walk', o).m.sf || 0;
+    for (const o of sk.model.plants) if (lsOf(o).id === 'pavers') t += measure('plant', o).m.sf || 0;
     sk.impC = { ver: sk.ver, t };
     return t;
   }
@@ -1283,7 +1303,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o)])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -1405,6 +1425,7 @@ export function createSketch(ctx) {
     if (k === 'h' && sk.sel.kind === 'tree') o.h = Math.max(5, Math.min(150, v || o.h));
     if (k === 'form' && sk.sel.kind === 'tree') { o.form = t.value; sk.treeForm = t.value; }
     if (k === 'st' && sk.sel.kind === 'upt') { o.st = t.value; sk.utilPt0 = t.value; }
+    if (k === 'ls' && sk.sel.kind === 'plant') { if (t.value === 'bed') delete o.ls; else o.ls = t.value; sk.lsType = t.value; }
     if (k === 'gfa' && sk.sel.kind === 'revit') o.gfa = Math.max(0, v || 0);
     if (k === 'r') o.r = Math.max(0, Number.isFinite(v) ? v : 0);
     if (k === 'cut0' || k === 'cut1') { const c = cutsOf(o); c[k === 'cut0' ? 0 : 1] = t.checked; o.cut = c; }
@@ -1799,6 +1820,7 @@ export function createSketch(ctx) {
       else if (kind === 'drive') o.w = 24;
       else if (kind === 'walk') o.w = sk.walkW;
       else if (kind === 'util') { o.ut = sk.utilType || 'water'; if (sk.utilSize) o.size = sk.utilSize; }
+      else if (kind === 'plant' && sk.lsType && sk.lsType !== 'bed') o.ls = sk.lsType;
       list(kind).push(o);
       sk.sel = { kind, id: o.id };
     }
@@ -2757,7 +2779,7 @@ export function createSketch(ctx) {
       ...STRUCTS.map(S => ({ S, L: (sk.model.upts || []).filter(x => x.st === S.id) })).filter(g => g.L.length).map(({ S, L }) => ({ kind: 'upt', o: L[0], t: `${S.label} · ${L.length}`, c: utilOf(S.ut).color })),
       ...(sk.model.utils || []).map(u => ({ kind: 'util', o: u, t: `${utilOf(u.ut).label}${u.size ? ` ${u.size}″` : ''} · ${fmtLen(lenOf(u.pts))}`, c: utilOf(u.ut).color })),
       ...sk.model.walks.map(w => ({ kind: 'walk', o: w, t: `Sidewalk · ${w.w || 5} ${uLen()} wide`, c: colorOf(scheme(), 'plaza') })),
-      ...sk.model.plants.map(pl => ({ kind: 'plant', o: pl, t: `Planting · ${fmtArea(area(pl.pts) * sfPerNative2())}`, c: colorOf(scheme(), 'green') })),
+      ...sk.model.plants.map(pl => ({ kind: 'plant', o: pl, t: `${lsOf(pl).id === 'bed' ? 'Planting' : lsOf(pl).label} · ${fmtArea(area(pl.pts) * sfPerNative2())}`, c: lsOf(pl).color || colorOf(scheme(), 'green') })),
       ...sk.model.rvbs.map(o => ({ kind: 'revit', o, t: `Revit · ${o.name || 'building'}${o.gfa ? ` · ${fmtArea(o.gfa)}` : ''}`, c: '#94a3b8' })),
       ...(sk.model.trees.length ? [{ kind: 'tree', o: sk.model.trees[0], t: `Trees · ${sk.model.trees.length} new`, c: '#3f8a4a' }] : []),
     ];
@@ -2943,7 +2965,7 @@ export function createSketch(ctx) {
       for (const [a, b, ww] of S) drape(a, b, ww, arr, false);
     }
     for (const pl of sk.model.plants) {
-      const arr = []; extra.push({ tris: arr, color: siteColor(`g:${pl.id}`, 'green'), role: 'planting' });
+      const arr = []; extra.push({ tris: arr, color: lsOf(pl).color && !(diagramOn() && sk.model.paint?.[`g:${pl.id}`]) ? lsOf(pl).color : siteColor(`g:${pl.id}`, 'green'), role: lsOf(pl).id === 'pavers' ? 'walk' : 'planting' });
       tess(shapeOf(pl), arr, 0.08);
     }
     for (const [a, b] of J.cuts) lines.push(a[0], a[1], z(...a) + 0.1, b[0], b[1], z(...b) + 0.1);
@@ -3001,7 +3023,7 @@ export function createSketch(ctx) {
     for (const w of sk.model.walks) { const ww = (w.w || 5) * perFt(); add('C-WALK', 9, offsetLine(w.pts, ww / 2)); add('C-WALK', 9, offsetLine(w.pts, -ww / 2)); }
     for (const l of sk.model.lots) add('C-PRKG', 8, shapeOf(l), true);
     for (const i of sk.model.islands) add('L-PLNT-BED', 3, shapeOf(i, 'island'), true);
-    for (const pl of sk.model.plants) add('L-PLNT-BED', 3, shapeOf(pl), true);
+    for (const pl of sk.model.plants) { const LS = lsOf(pl); add({ bed: 'L-PLNT-BED', lawn: 'L-PLNT-TURF', pavers: 'L-SITE-PAVR', play: 'L-SITE-PLAY', dog: 'L-SITE-DOGP', garden: 'L-SITE-GRDN' }[LS.id], 3, shapeOf(pl), true); }
     for (const t of sk.model.trees) { const c = t.pts[0], r = t.d / 2 * perFt(); add('L-PLNT-TREE', 3, Array.from({ length: 24 }, (_, k) => [c[0] + r * Math.cos(k * Math.PI / 12), c[1] + r * Math.sin(k * Math.PI / 12)]), true); }
     const UL = { water: 'C-UTIL-WATR', sewer: 'C-UTIL-SSWR', storm: 'C-UTIL-STRM', power: 'C-UTIL-POWR', gas: 'C-UTIL-NGAS', telecom: 'C-UTIL-COMM' }, UC = { water: 5, sewer: 3, storm: 94, power: 1, gas: 2, telecom: 30 };
     for (const u of sk.model.utils || []) { const U = utilOf(u.ut); add(UL[U.id], UC[U.id], u.pts); const i = Math.floor((u.pts.length - 1) / 2), a = u.pts[i], b = u.pts[i + 1]; if (a && b) add(UL[U.id] + '-TEXT', UC[U.id], [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]], false, `${U.code}${u.size ? ` ${u.size}"` : ''}`); }

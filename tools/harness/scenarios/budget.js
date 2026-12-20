@@ -47,4 +47,17 @@ module.exports = async ({ page, shot, time, log, errors, out }) => {
   const v = await page.$eval('#cost-pop [data-ck="lot.base"]', i => i.value).catch(() => '');
   log('lot.base after import: ' + v);
   if (v !== '1.25') fail('import did not set lot.base');
+  // Landscape types: a dog park from the Planting tool's chip, then retype a playground → patio in its card.
+  await page.click('#opt-cost'); await page.keyboard.press('Escape');
+  await page.keyboard.press('j'); await page.click('[data-ls="dog"]');
+  await drag(cx + 40, cy + 60, cx + 140, cy + 140);
+  await page.click('[data-ls="play"]'); await drag(cx - 60, cy + 150, cx + 10, cy + 200);
+  await page.keyboard.press('v'); await page.waitForTimeout(150);
+  await page.mouse.click(cx - 25, cy + 175); await page.waitForSelector('.sk-card [data-k="ls"]', { timeout: 3000 });
+  await page.selectOption('.sk-card [data-k="ls"]', 'pavers'); await page.waitForTimeout(150);
+  const q = await page.evaluate(() => window.__c2r.sketch.quantities().filter(r => /^(dogpark|pavers|play)\./.test(r.key)).map(r => r.key).join(' '));
+  log('landscape take-off: ' + q);
+  if (!/dogpark\.fence/.test(q) || !/pavers\.pavers/.test(q) || /play\./.test(q)) fail('landscape types take-off: ' + q);
+  await page.keyboard.press('Escape');
+  await shot('46-landscape');
 };
