@@ -25,7 +25,7 @@ const RECT = [[C.lat - dLat, C.lng - dLng], [C.lat + dLat, C.lng + dLng]];
   const srv = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore' });
   await new Promise(r => setTimeout(r, 700));
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const context = await browser.newContext({ viewport: { width: 1600, height: 950 }, acceptDownloads: true });
+  const context = await browser.newContext({ viewport: { width: Number(process.env.HARNESS_W) || 1600, height: Number(process.env.HARNESS_H) || 950 }, acceptDownloads: true });
   const errors = [];
   const log = m => console.log(m);
   await install(context, () => {});

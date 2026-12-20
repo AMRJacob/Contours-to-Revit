@@ -1241,6 +1241,15 @@ export function createSketch(ctx) {
     return null;
   }
   /** Every item with its measures, for the take-off. */
+  /** Hard surface drawn in the Sketch (sf): roofs (footprints), lots, roads + their walks, sidewalks. Overlaps are not netted out. */
+  function imperviousSf() {
+    let t = 0;
+    for (const o of sk.model.masses) if (!info(o).sheet) t += measure('mass', o).m.sf || 0;
+    for (const o of sk.model.lots) t += measure('lot', o).m.sf || 0;
+    for (const o of sk.model.drives) { const m = measure('drive', o).m; t += (m.sf || 0) + (m.walkSf || 0); }
+    for (const o of sk.model.walks) t += measure('walk', o).m.sf || 0;
+    return t;
+  }
   function quantities() {
     const items = [];
     const add = (kind, arr) => { for (const o of arr) { const r = measure(kind, o); if (r) items.push({ cat: r.cat, o, m: r.m }); } };
@@ -3017,7 +3026,10 @@ export function createSketch(ctx) {
     return { paved, keep };
   }
   return {
-    trees3d, exportShapes, revit3d, pavedAreas, quantities, dxfItems,
+    trees3d, exportShapes, revit3d, pavedAreas, quantities, dxfItems, imperviousSf,
+    /** Rational Method inputs (the user's own): { ci, cp, i } — C for hard surface, C for the rest, intensity in/hr. */
+    get runoff() { return sk.model.runoff || {}; },
+    setRunoff(r) { sk.model.runoff = r; save(); ctx.onChange?.(); },
     get costs() { return sk.model.costs || {}; },
     /** The user's cost table (and contingency %), kept with the project. */
     setCosts(costs, cont) { sk.model.costs = costs; if (cont !== undefined) sk.model.contingency = cont; save(); ctx.onChange?.(); },

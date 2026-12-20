@@ -3853,7 +3853,7 @@ function dzEarthwork() {
   $('ew-net').textContent = (net > 0 ? '+' : net < 0 ? '−' : '') + vol(Math.abs(net));
   $('ew-more').textContent = des.changed
     ? `${net > 0 ? `Import ${vol(net)} needed` : net < 0 ? `Export ${vol(-net)} needed` : 'Balanced'}. Deepest cut ${fmt(ew.maxCut, 1)} ${u}, highest fill ${fmt(ew.maxFill, 1)} ${u}, over ${u === 'm' ? `${fmt(ew.area, 0)} m²` : `${fmt(ew.area / SQFT_PER_ACRE, 2)} ac`}. Preliminary — grid-based, no shrink/swell.`
-    : 'No changes yet — pick a tool and drag on the map.';
+    : 'No changes yet';
   optLater();
   $('sum-earth').textContent = des.changed ? `C ${vol(ew.cut)} · F ${vol(ew.fill)}` : 'no changes';
   $('dz-undo').disabled = !des.undo.length;
@@ -3888,7 +3888,7 @@ function dzFeatureList() {
     return `<li class="feat${f.id === dz.sel ? ' sel' : ''}" data-id="${f.id}">
       <button type="button" class="feat-main"><span class="feat-dot ${f.type}"></span><b>${FEATURE_NAMES[f.type]} ${counts[f.type]}</b><span>${escapeHtml(featSummary(f))}</span></button>
       <button type="button" class="feat-del" title="Remove" aria-label="Remove">×</button></li>`;
-  }).join('') || '<li class="feat-empty">None yet — use Slope, Wall or Pad.</li>';
+  }).join('') || '<li class="feat-empty">None yet</li>';
   $('sum-feat').textContent = des.features.length ? `${des.features.length} feature${des.features.length === 1 ? '' : 's'}` : 'none';
   ul.querySelectorAll('.feat').forEach(li => {
     const id = Number(li.dataset.id);
@@ -5177,6 +5177,13 @@ function planMetrics() {
     m.cost = b.priced ? b.total : null; m.unpriced = b.unpriced;
     m.tooClose = st.sepSet ? st.tooClose : null;
     m.fhOut = st.fhSet ? st.fhOut : null;
+    // Hard surface and a Rational Method peak flow Q = C·i·A (cfs; A in acres) from the user's C and i — preliminary.
+    const imp = sketch.imperviousSf();
+    if (imp > 0 && m.acres) {
+      m.impPct = Math.min(100, imp / (m.acres * SQFT_PER_ACRE) * 100);
+      const r = sketch.runoff;
+      if (site.units !== 'm' && [r.ci, r.cp, r.i].every(Number.isFinite)) { const f = m.impPct / 100; m.qPeak = (r.ci * f + r.cp * (1 - f)) * r.i * m.acres; }
+    }
     Object.assign(m, { units: st.units, beds: st.beds, gfa: st.gfa, prov: st.prov, req: st.req, acc: st.acc, accReq: st.accReq, blocks: sketch.model.masses.length });
   } catch { /* (before the sketch is set up) */ }
   return m;
@@ -5218,7 +5225,8 @@ optEl.innerHTML = `<div class="opt-chips" id="opt-chips"></div>
     <button type="button" data-oa="ren">Rename</button><button type="button" data-oa="del">Delete</button>
   </div>
   <div class="opt-cmp-pop" id="opt-cmp-pop" hidden></div>
-  <div class="opt-cmp-pop cost-pop" id="cost-pop" hidden></div>`;
+  <div class="opt-cmp-pop cost-pop" id="cost-pop" hidden></div>
+  <div class="opt-cmp-pop q-pop" id="q-pop" hidden></div>`;
 (document.querySelector('.stage') || map.getContainer()).appendChild(optEl);
 L.DomEvent.disableClickPropagation(optEl); L.DomEvent.disableScrollPropagation(optEl);
 optEl.addEventListener('contextmenu', e => e.stopPropagation());
@@ -5241,6 +5249,8 @@ function metricCells(m) {
   if (m.prov || m.req) cells.push(['park', 'Parking', pk, m.prov == null || (!m.prov && !m.req) ? '' : m.prov >= m.req ? 'ok' : m.prov >= m.req * 0.9 ? 'warn' : 'bad']);
   if (m.prov) cells.push(['ada', 'ADA', `${fmt(m.acc || 0, 0)} / ${fmt(m.accReq || 0, 0)}`, (m.acc || 0) >= (m.accReq || 0) ? 'ok' : 'bad']);
   if (m.graded) { cells.push(['cut', 'Cut', optVol(m.cut, u), '']); cells.push(['fill', 'Fill', optVol(m.fill, u), '']); }
+  if (m.impPct != null) cells.push(['imp', 'Impervious', `${fmt(m.impPct, 0)}%`, '']);
+  if (m.qPeak != null) cells.push(['q', 'Peak Q', `${fmt(m.qPeak, 1)} cfs`, '']);
   if (m.storage != null) cells.push(['store', 'Detention', u === 'm' ? `${fmt(m.storage, 0)} m³` : `${fmt(m.storage, 0)} cf`, '']);
   if (m.graded) { const n = m.fill - m.cut; cells.push(['net', 'Net', `${n > 0 ? '+' : n < 0 ? '−' : ''}${optVol(Math.abs(n), u)}`, '']); }
   if (m.cost != null) cells.push(['cost', 'Cost', `$${fmt(m.cost, 0)}`, m.unpriced ? 'warn' : '']);
@@ -5312,7 +5322,27 @@ optEl.addEventListener('click', async e => {
   if (a === 'del') { const o = OPTS.current(); if (o && OPTS.list.length > 1) { OPTS.remove(o.id); setStatus(`Deleted ${o.name}.`); } }
 });
 optEl.addEventListener('dblclick', e => { const b = e.target.closest('.opt-chip'); if (b) optRenameInline(b.dataset.oid); });
-document.addEventListener('mousedown', e => { if (!e.target.closest('#mstrip')) { $('opt-menu').hidden = true; $('opt-cmp-pop').hidden = true; $('cost-pop').hidden = true; } });
+document.addEventListener('mousedown', e => { if (!e.target.closest('#mstrip')) { $('opt-menu').hidden = true; $('opt-cmp-pop').hidden = true; $('cost-pop').hidden = true; $('q-pop').hidden = true; } });
+// Click Impervious / Peak Q on the strip: the Rational Method inputs (the user's own C and i; nothing built in).
+$('ms-nums').addEventListener('click', e => {
+  const c = e.target.closest('[data-k="imp"], [data-k="q"]'); if (!c) return;
+  const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true;
+  if (p.hidden) return;
+  const r = sketch.runoff, v = x => (Number.isFinite(x) ? x : '');
+  p.innerHTML = `<table><tbody>
+    <tr><td style="text-align:left" data-tip-text="Runoff coefficient C for roofs and paving — your figure">C hard surface</td><td><input type="text" inputmode="decimal" data-q="ci" value="${v(r.ci)}" placeholder="C"></td></tr>
+    <tr><td style="text-align:left" data-tip-text="Runoff coefficient C for everything else on the site — your figure">C other</td><td><input type="text" inputmode="decimal" data-q="cp" value="${v(r.cp)}" placeholder="C"></td></tr>
+    <tr><td style="text-align:left" data-tip-text="Rainfall intensity for the storm and time of concentration you design for, in/hr — your figure (e.g. from NOAA Atlas 14)">i (in/hr)</td><td><input type="text" inputmode="decimal" data-q="i" value="${v(r.i)}" placeholder="i"></td></tr>
+  </tbody></table>`;
+  p.querySelector('input')?.focus();
+});
+$('q-pop').addEventListener('change', e => {
+  const t = e.target; if (!t.dataset.q) return;
+  const r = { ...sketch.runoff }, n = costNum(t.value);
+  if (n == null) delete r[t.dataset.q]; else r[t.dataset.q] = n;
+  sketch.setRunoff(r); optRenderNums();
+});
+$('q-pop').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur?.(); });
 
 // ----- Quantities and costs: the take-off from every item's components, priced only from the user's own table -----
 const money = v => v == null ? '' : `$${fmt(v, v < 100 ? 2 : 0)}`;
