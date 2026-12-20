@@ -5170,6 +5170,7 @@ function planMetrics() {
     const b = budget(sketch.quantities(), sketch.costs, sketch.contingency);
     m.cost = b.priced ? b.total : null; m.unpriced = b.unpriced;
     m.tooClose = st.sepSet ? st.tooClose : null;
+    m.fhOut = st.fhSet ? st.fhOut : null;
     Object.assign(m, { units: st.units, beds: st.beds, gfa: st.gfa, prov: st.prov, req: st.req, acc: st.acc, accReq: st.accReq, blocks: sketch.model.masses.length });
   } catch { /* (before the sketch is set up) */ }
   return m;
@@ -5225,6 +5226,7 @@ function metricCells(m) {
     cells.push(['units', 'Homes', fmt(m.units, 0), '']);
     if (m.acres) cells.push(['dens', 'Homes / ac', fmt(m.units / m.acres, 1), '']);
     if (m.tooClose != null) cells.push(['sep', 'Spacing', m.tooClose ? `${fmt(m.tooClose, 0)} close` : 'ok', m.tooClose ? 'bad' : 'ok']);
+    if (m.fhOut != null) cells.push(['fh', 'Hydrants', m.fhOut ? `${fmt(m.fhOut, 0)} out` : 'ok', m.fhOut ? 'bad' : 'ok']);
   }
   if (m.blocks > (m.units || 0)) cells.push(['blocks', 'Blocks', fmt(m.blocks - (m.units || 0), 0), '']);
   if (m.gfa) cells.push(['gfa', 'Floor area', optArea(m.gfa, u), '']);

@@ -1205,3 +1205,4 @@ body.presenting .dz-opts, body.presenting .coach, body.presenting .v3-hint, body
 .sketch-bar.m-bar { top: 78px; transform: none; }
 .design-mode .leaflet-draw, .sketch-mode .leaflet-draw { display: none; }
 .design-mode .clear-control, .sketch-mode .clear-control { display: none; }
+.sk-card .skc-how { display: none; }

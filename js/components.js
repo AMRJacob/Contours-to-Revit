@@ -66,9 +66,18 @@ export const CATALOG = {
   power: [C('line', 'Electric (underground)', 'LF', m => m.lf)],
   gas: [C('line', 'Gas line', 'LF', m => m.lf)],
   telecom: [C('line', 'Telecom conduit', 'LF', m => m.lf)],
+  hydrant: [C('each', 'Fire hydrant assembly', 'EA', m => 1)],
+  valve: [C('each', 'Water valve', 'EA', m => 1)],
+  meter: [C('each', 'Water meter', 'EA', m => 1)],
+  manhole: [C('each', 'Sanitary manhole', 'EA', m => 1)],
+  cleanout: [C('each', 'Cleanout', 'EA', m => 1)],
+  inlet: [C('each', 'Storm inlet', 'EA', m => 1)],
+  stormmh: [C('each', 'Storm manhole', 'EA', m => 1)],
+  transformer: [C('each', 'Transformer pad', 'EA', m => 1)],
+  light: [C('each', 'Site light pole', 'EA', m => 1)],
 };
 
-export const KIND_LABEL = { home: 'Homes', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', tree: 'Trees', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom' };
+export const KIND_LABEL = { home: 'Homes', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', tree: 'Trees', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom', hydrant: 'Water', valve: 'Water', meter: 'Water', manhole: 'Sanitary sewer', cleanout: 'Sanitary sewer', inlet: 'Storm drain', stormmh: 'Storm drain', transformer: 'Electric', light: 'Site lighting' };
 
 /** Components of one item, with its on/off choices (o.comp overrides the defaults). */
 export function componentsOf(cat, o) {
