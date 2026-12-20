@@ -8,15 +8,15 @@
 // rows · R roof form (shape presets) · [ ] turn parking rows · Enter / double-click finish · Alt+drag duplicate ·
 // Alt+click a corner removes it · Ctrl+drag (Select tool) moves a point, edge or face; add Shift to move it up/down ·
 // Shift: square corners, snap rotation, free (unsnapped) push/pull.
-import { layoutLot, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.88.0';
-import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.88.0';
-import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.88.0';
-import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.88.0';
-import * as SO from './solid.js?v=0.88.0';
-import { noteGeom, WIDTHS } from './notes.js?v=0.88.0';
-import { booleanSolids } from './bool.js?v=0.88.0';
+import { layoutLot, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.88.1';
+import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.88.1';
+import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.88.1';
+import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.88.1';
+import * as SO from './solid.js?v=0.88.1';
+import { noteGeom, WIDTHS } from './notes.js?v=0.88.1';
+import { booleanSolids } from './bool.js?v=0.88.1';
 import { CODES, codeFor, spacesFor } from './parking-codes.js?v=0.51.1';
-import { componentsOf, takeoff } from './components.js?v=0.88.0';
+import { componentsOf, takeoff } from './components.js?v=0.88.1';
 
 const TOOLS = [
   { id: 'select', key: 'V', label: 'Select', icon: '<path d="M5 3l14 8-6 1.5L10 19z"/>' },
@@ -218,8 +218,9 @@ export function createSketch(ctx) {
   }
   /** Points of a polyline with every bend rounded by a circular curve of radius R (native units). A bend whose
    *  tangents don't fit takes the largest radius that does (half of each inner segment, all of an end segment). */
-  function filletPath(P, R) {
-    if (P.length < 3 || !(R > 0)) return P.map(p => [...p]);
+  function filletPath(P, R, eff) {
+    const Rf = typeof R === 'function' ? R : () => R;     // radius per bend (index of the corner point)
+    if (P.length < 3) return P.map(p => [...p]);
     const out = [[...P[0]]], n = P.length;
     for (let i = 1; i < n - 1; i++) {
       const A = P[i - 1], B = P[i], C = P[i + 1];
@@ -227,8 +228,10 @@ export function createSketch(ctx) {
       if (l1 < 1e-9 || l2 < 1e-9) continue;
       const u1 = [(B[0] - A[0]) / l1, (B[1] - A[1]) / l1], u2 = [(C[0] - B[0]) / l2, (C[1] - B[1]) / l2];
       const cr = u1[0] * u2[1] - u1[1] * u2[0], th = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1])));
-      if (th < 1e-3 || th > Math.PI - 1e-3) { out.push([...B]); continue; }
+      const R = Rf(i);
+      if (!(R > 0) || th < 1e-3 || th > Math.PI - 1e-3) { out.push([...B]); continue; }
       const tan = Math.tan(th / 2), t = Math.min(R * tan, i === 1 ? l1 : l1 / 2, i === n - 2 ? l2 : l2 / 2), r = t / tan;
+      if (eff) eff[i] = r;
       const T1 = [B[0] - u1[0] * t, B[1] - u1[1] * t], sg = cr > 0 ? 1 : -1;
       const O = [T1[0] - u1[1] * r * sg, T1[1] + u1[0] * r * sg];
       const a0 = Math.atan2(T1[1] - O[1], T1[0] - O[0]), k = Math.max(2, Math.ceil(th / (Math.PI / 36)));
@@ -239,7 +242,17 @@ export function createSketch(ctx) {
   }
   const ptsSig = P => `${P.length}:${P.map(p => `${p[0].toFixed(2)},${p[1].toFixed(2)}`).filter((_, i) => i === 0 || i === P.length - 1 || i === P.length >> 1).join(';')}`;
   /** A road's bend radius, while its points are still the rounded ones made from its control points. */
-  const bendOf = d => (d.ctl && d.bendR > 0 && d.ctlSig === ptsSig(d.pts) ? d.bendR : null);
+  const rounded = d => !!d.ctl && d.ctlSig === ptsSig(d.pts);
+  const bendOf = d => (rounded(d) && d.bendR > 0 ? d.bendR : null);
+  /** Re-round a road from its corner points: each bend at its own radius (bendRs), else the road's (bendR). */
+  function regenBends(o) {
+    const any = o.bendR > 0 || Object.values(o.bendRs || {}).some(r => r > 0);
+    if (!any) { if (o.ctl) o.pts = o.ctl.map(p => [...p]); delete o.ctl; delete o.ctlSig; delete o.bendR; delete o.bendRs; delete o.bendEff; return; }
+    const eff = {};
+    o.pts = filletPath(o.ctl, i => (o.bendRs?.[i] ?? o.bendR ?? 0) * perFt(), eff);
+    o.bendEff = Object.fromEntries(Object.entries(eff).map(([i, r]) => [i, Math.round(r / perFt() * 10) / 10]));
+    o.ctlSig = ptsSig(o.pts);
+  }
   /** Sidewalks along a road / drive: [a, b, width] strips (native), each side offset past the curb. */
   function roadWalks(d) {
     const out = [], w = (d.w || 24) * perFt();
@@ -1209,7 +1222,10 @@ export function createSketch(ctx) {
           <label class="skc-chk" title="The end you started drawing from (marked S)"><input type="checkbox" data-k="cut0"${cutsOf(o)[0] ? ' checked' : ''}> start</label>
           <label class="skc-chk" title="The end you finished drawing at (marked E)"><input type="checkbox" data-k="cut1"${cutsOf(o)[1] ? ' checked' : ''}> end</label></div>
         <div class="skc-row"><span title="Curb each side (left / right looking from the start, S)">Curb</span>${['curbL', 'curbR'].map(k => `<select data-k="${k}">${[['cg', 'Curb & gutter'], ['roll', 'Rollover'], ['ribbon', 'Ribbon'], ['none', 'None']].map(([v, l]) => `<option value="${v}"${(o[k] || 'cg') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
-        <div class="skc-row"><span title="Round every bend with a curve of this centerline radius (blank = sharp corners). Dragging a point afterwards keeps the shape as it is">Bends R</span>${num('bendR', bendOf(o) ?? '', 0, 5000, 5, 46)}<span>${uLen()}</span></div>
+        <div class="skc-row"><span title="Centerline radius for every bend (blank = sharp corners); a bend below can have its own. Dragging a point afterwards keeps the shape as it is">Bends R</span>${num('bendR', bendOf(o) ?? '', 0, 5000, 5, 46)}<span>${uLen()}</span></div>
+        ${(() => { const C = rounded(o) ? o.ctl : o.pts, n = C.length - 2; if (n < 1 || n > 12) return '';
+          return `<div class="skc-row skc-bends"><span title="Each bend's own radius, numbered from the start (S)">Each bend</span>${Array.from({ length: n }, (_, k) => { const i = k + 1, own = o.bendRs?.[i], ask = own ?? o.bendR, got = rounded(o) ? o.bendEff?.[i] : null, short = ask > 0 && got != null && got < ask - 0.05;
+            return `<label title="Bend ${i} (counting from the start, S): its own centerline radius — blank = the road's, 0 = sharp${short ? `. Only ${got} ${uLen()} fits between the neighbouring bends` : ''}"${short ? ' class="skc-short"' : ''}><span>${i}</span><input type="number" data-k="bendRi" data-i="${i}" min="0" max="5000" step="5" value="${own ?? ''}" placeholder="${o.bendR ?? ''}" style="width:46px">${short ? `<i>${got}</i>` : ''}</label>`; }).join('')}<span>${uLen()}</span></div>`; })()}
         <div class="skc-row"><span title="Cul-de-sac at the end (E): pavement radius, blank = none">Cul-de-sac R</span>${num('culR', o.culR ?? '', 0, 200, 1, 46)}<span>${uLen()}</span></div>
         <div class="skc-row"><span title="Homes of the Home tool's type and spacing along this road, set back from the back of walk / curb">Homes</span><button type="button" data-k="along" data-side="L" title="Left side">L</button><button type="button" data-k="along" data-side="R" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button>${num('setback', sk.homeSetback ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">${uLen()} back</span></div>
         <div class="skc-row"><span title="Sidewalk along each side (0 = none)">Walk</span>${num('walkL', o.walkL || 0, 0, 30, 1, 38)}${num('walkR', o.walkR || 0, 0, 30, 1, 38)}<span>${uLen()} wide</span></div>
@@ -1282,9 +1298,27 @@ export function createSketch(ctx) {
   const fmtQ = (q, u) => `${q >= 100 ? Math.round(q).toLocaleString() : Math.round(q * 10) / 10} ${u}`;
   function compHtml(kind, o) {
     const r = measure(kind, o); if (!r) return '';
-    const C = componentsOf(r.cat, o).filter(c => (c.qty(r.m) || 0) > 0); if (!C.length) return '';
-    return `<details class="skc-comp"${sk.compOpen ? ' open' : ''}><summary data-tip="components">Components</summary>${C.map(c => `<label class="skc-chk skc-c"><input type="checkbox" data-comp="${c.id}"${c.checked ? ' checked' : ''}><span>${c.label}</span><em>${fmtQ(c.qty(r.m) || 0, c.unit)}</em></label>`).join('')}</details>`;
+    const C = componentsOf(r.cat, o); if (!C.length) return '';
+    const q = n => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10);
+    // Every component: tick it in or out, and type its quantity to replace the measured one (blank = measured).
+    // Components that measure 0 here (and have no typed quantity) wait behind "+ n more", so they can still be added.
+    const zero = C.filter(c => !(c.auto(r.m) > 0) && !c.typed).length;
+    return `<details class="skc-comp"${sk.compOpen ? ' open' : ''}><summary data-tip="components">Components</summary>${C.filter(c => sk.compAll || c.auto(r.m) > 0 || c.typed).map(c => {
+      const a = c.auto(r.m) || 0;
+      return `<div class="skc-chk skc-c${!a && !c.typed ? ' skc-zero' : ''}${c.typed ? ' skc-typed' : ''}"><label><input type="checkbox" data-comp="${c.id}"${c.checked ? ' checked' : ''}><span>${c.label}</span></label><input type="text" inputmode="decimal" data-cq="${c.id}" value="${c.typed ? c.qty(r.m) : ''}" placeholder="${q(a)}" title="Measured: ${fmtQ(a, c.unit)}. Type a quantity to use yours instead; blank goes back to the measured one."><em>${c.unit}</em></div>`;
+    }).join('')}${zero ? `<button type="button" class="skc-more" data-k="compAll">${sk.compAll ? 'fewer' : `+ ${zero} more`}</button>` : ''}</details>`;
   }
+  cardEl.addEventListener('change', e => {
+    const t = e.target; if (!t.dataset?.cq) return;
+    const o = findSel(); if (!o) return;
+    const raw = String(t.value).replace(/[,\s]/g, ''), n = Number(raw), id = t.dataset.cq;
+    before();
+    // A home: this home only, or every home of its type when "all" is ticked in its card.
+    const list = sk.sel.kind === 'mass' && o.home && sk.homeAll ? sk.model.masses.filter(m => m.home === o.home) : [o];
+    for (const m of list) { const ov = { ...(m.qtyOv || {}) }; if (raw === '' || !Number.isFinite(n) || n < 0) delete ov[id]; else ov[id] = n; if (Object.keys(ov).length) m.qtyOv = ov; else delete m.qtyOv; }
+    cardEl.dataset.sig = ''; changed(true);
+  });
+  cardEl.addEventListener('keydown', e => { if (e.target.dataset?.cq) { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') e.target.blur(); } });
   cardEl.addEventListener('change', e => {
     const t = e.target; if (!t.dataset?.comp) return;
     const o = findSel(); if (!o) return;
@@ -1303,7 +1337,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.qtyOv, o.bendRs, !!sk.compAll])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -1347,6 +1381,7 @@ export function createSketch(ctx) {
       for (const m of list) retypeHome(m, b.dataset.ht);
       cardEl.dataset.sig = ''; changed(); return;
     }
+    if (k === 'compAll') { sk.compAll = !sk.compAll; cardEl.dataset.sig = ''; card(); return; }
     if (k === 'del') { removeSel(); return; }
     if (k.startsWith('bool-')) { combine(k.slice(5)); return; }
     if (k === 'fl-' || k === 'fl+') { before(); if (floorsBy(o, k === 'fl+' ? 1 : -1)) { remember(o); changed(true); } else sk.undo.pop(); }
@@ -1438,9 +1473,16 @@ export function createSketch(ctx) {
     if (k === 'culR') { if (t.value === '' || !(v > 0)) delete o.culR; else o.culR = Math.min(200, v); }
     if (k === 'bendR' && sk.sel.kind === 'drive') {
       const R = t.value === '' ? 0 : Math.max(0, Math.min(5000, Number.isFinite(v) ? v : 0));
-      if (!bendOf(o) && !(o.ctl && o.ctlSig === ptsSig(o.pts))) o.ctl = o.pts.map(p => [...p]);
-      o.pts = R > 0 ? filletPath(o.ctl, R * perFt()) : o.ctl.map(p => [...p]);
-      if (R > 0) { o.bendR = R; o.ctlSig = ptsSig(o.pts); } else { delete o.bendR; delete o.ctl; delete o.ctlSig; }
+      if (!rounded(o)) { o.ctl = o.pts.map(p => [...p]); delete o.bendRs; }
+      if (R > 0) o.bendR = R; else delete o.bendR;
+      regenBends(o);
+    }
+    if (k === 'bendRi' && sk.sel.kind === 'drive') {
+      const i = Number(t.dataset.i);
+      if (!rounded(o)) { o.ctl = o.pts.map(p => [...p]); delete o.bendRs; delete o.bendR; }
+      const rs = { ...(o.bendRs || {}) };
+      if (t.value === '' || !Number.isFinite(v) || v < 0) delete rs[i]; else rs[i] = Math.min(5000, v);   // 0 = this bend sharp
+      o.bendRs = rs; regenBends(o);
     }
     if (k === 'walkL' || k === 'walkR') o[k] = Math.max(0, Math.min(30, Number.isFinite(v) ? v : 0));
     if (t.name === 'skc-wg') { o.grade = t.value === 'slope' ? { slope: o.grade?.slope ?? 2, mode: o.grade?.mode || 'exact' } : null; t.blur(); }

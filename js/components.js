@@ -107,7 +107,11 @@ export const KIND_LABEL = { home: 'Homes', mass: 'Buildings', lot: 'Parking lots
 
 /** Components of one item, with its on/off choices (o.comp overrides the defaults). */
 export function componentsOf(cat, o) {
-  return (CATALOG[cat] || []).map(c => ({ ...c, checked: o.comp?.[c.id] ?? c.on }));
+  // A typed quantity (o.qtyOv) replaces the measured one; `auto` keeps the measured value for display.
+  return (CATALOG[cat] || []).map(c => {
+    const ov = o.qtyOv?.[c.id];
+    return { ...c, auto: c.qty, typed: Number.isFinite(ov), qty: Number.isFinite(ov) ? () => ov : c.qty, checked: o.comp?.[c.id] ?? c.on };
+  });
 }
 
 /** Totals by cost key `${cat}.${id}` over items [{ cat, o, m }]: { key → { cat, id, label, unit, qty } }. */

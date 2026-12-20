@@ -40,6 +40,25 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   if (Math.abs(L3 - 500) > 0.05) fail('blank R should restore the corner');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100);
   const L4 = await len(); if (Math.abs(L4 - L2) > 0.05) fail('undo should bring back R 150: ' + L4);
+  // One bend its own radius (50 ft) over the road's 150; then 400 ft, which can't fit: 200 ft is used and flagged.
+  await page.fill('.sk-card [data-k="bendRi"][data-i="1"]', '50'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  const L5 = await len(); log('bend 1 R 50: ' + L5.toFixed(2) + ' ft');
+  if (Math.abs(L5 - (500 - (100 - Math.PI * 25))) > 0.3) fail('per-bend radius not applied: ' + L5);
+  await page.fill('.sk-card [data-k="bendRi"][data-i="1"]', '400'); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  const short = await page.$eval('.sk-card .skc-bends label', e => e.className + ' ' + e.textContent).catch(() => '');
+  log('bend 1 R 400: ' + short); await page.click('.sk-card .skc-comp summary').catch(() => {}); await page.waitForTimeout(100); await shot('41b-bends');
+  if (!/skc-short/.test(short) || !/200/.test(short)) fail('a radius that does not fit should show the one used (200)');
+  await page.fill('.sk-card [data-k="bendRi"][data-i="1"]', ''); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  if (Math.abs((await len()) - L2) > 0.05) fail('blank bend radius should go back to the road radius');
+  // A component quantity typed over the measured one, then cleared.
+  if (!(await page.$('.sk-card .skc-comp[open]'))) await page.click('.sk-card .skc-comp summary');
+  const auto = await page.evaluate(() => window.__c2r.sketch.quantities().find(r => r.key === 'drive.surface')?.qty);
+  await page.fill('.sk-card [data-cq="surface"]', '12000'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  const typed = await page.evaluate(() => window.__c2r.sketch.quantities().find(r => r.key === 'drive.surface')?.qty);
+  await page.fill('.sk-card [data-cq="surface"]', ''); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  const back = await page.evaluate(() => window.__c2r.sketch.quantities().find(r => r.key === 'drive.surface')?.qty);
+  log(`surface qty: measured ${Math.round(auto)} → typed ${typed} → cleared ${Math.round(back)}`);
+  if (typed !== 12000 || Math.abs(back - auto) > 0.01) fail('typed component quantity');
   // Homes along the rounded road (R 150): spaced along the curve too; driveway length from curb to front wall.
   await page.keyboard.press('h'); await page.keyboard.press('1'); await page.keyboard.press('v');
   await page.mouse.click(cx - 100, cy + 120); await page.waitForSelector('.sk-card [data-k="setback"]');

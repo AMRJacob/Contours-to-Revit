@@ -11,7 +11,7 @@ module.exports = async ({ page, shot, time, log, errors, out }) => {
   await page.keyboard.press('k'); await drag(cx + 40, cy - 90, cx + 150, cy + 20); await page.keyboard.press('v');
   await page.waitForTimeout(300);
   await time('rclick-props', async () => { await page.mouse.click(cx + 95, cy - 35, { button: 'right' }); await page.waitForSelector('.skc-comp[open]', { timeout: 3000 }); });
-  log('components: ' + await page.$eval('.skc-comp', e => e.innerText.replace(/\s+/g, ' ')));
+  log('components: ' + await page.$$eval('.skc-comp .skc-c', rs => rs.map(r => `${r.querySelector('span').textContent} ${r.querySelector('[data-cq]').placeholder} ${r.querySelector('em').textContent}`).join(' | ')));
   await page.locator('.skc-comp input[data-comp="curb"]').uncheck();
   await shot('30-props');
   // A planting bed: 18 in of mix and 40 plants; the mix comes out in CY.
@@ -20,7 +20,8 @@ module.exports = async ({ page, shot, time, log, errors, out }) => {
   await page.fill('.sk-card [data-k="mixIn"]', '18'); await page.keyboard.press('Enter');
   await page.fill('.sk-card [data-k="plants"]', '40'); await page.keyboard.press('Enter');
   await page.waitForTimeout(200);
-  const bed = await page.$eval('.skc-comp', e => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
+  // Each component row: label, the measured quantity (placeholder) or a typed one, unit.
+  const bed = await page.$$eval('.skc-comp .skc-c', rs => rs.map(r => `${r.querySelector('span').textContent} ${r.querySelector('[data-cq]').value || r.querySelector('[data-cq]').placeholder} ${r.querySelector('em').textContent}`).join(' | ')).catch(() => '');
   log('bed: ' + bed);
   if (!/Planting mix [\d,.]+ CY/.test(bed) || !/Plants 40 EA/.test(bed)) fail('bed components missing mix CY or plants');
   await page.keyboard.press('Escape');

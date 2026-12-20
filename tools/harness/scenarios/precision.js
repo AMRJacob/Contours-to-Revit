@@ -40,7 +40,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   const sfm = comps.replace(/,/g, '').match(/(\d+) sf per space/);
   log('lot card: ' + comps.replace(/\s+/g, ' ').slice(0, 160));
   await page.mouse.click(cx - 127, cy - 131, { button: 'right' }); await page.waitForTimeout(200);
-  const c2 = await page.$eval('.skc-comp', e => e.innerText.replace(/\s+/g, ' ')).catch(() => '');
-  log('lot comps: ' + c2);
-  if (!/18,000 SF/.test(c2)) fail('typed lot should be 18,000 sf');
+  const c2 = await page.$eval('.skc-comp [data-cq="surface"]', e => e.placeholder).catch(() => '');
+  log('lot surface (measured): ' + c2);
+  if (c2 !== '18000') fail('typed lot should be 18,000 sf: ' + c2);
 };
