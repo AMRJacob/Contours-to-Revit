@@ -111,7 +111,7 @@ const drawControl = new L.Control.Draw({
 // (Site design tab) and brings them back with it.
 function onBoundaryEdited() {
   saveRect(); onSiteChanged(true);
-  if (state.result) setStatus('Boundary changed — click Survey the site to update it.');
+  if (state.result) setStatus('Boundary changed — not surveyed yet');
 }
 // (Leaflet.draw fires 'edit' on the shape without bubbling, so listen on the layer itself.)
 drawn.on('layeradd', e => { try { e.layer.on('edit', onBoundaryEdited); e.layer.editing?.enable(); } catch { /* not editable */ } });
@@ -189,7 +189,7 @@ $('draw-poly-btn').addEventListener('click', () => {
   rectDrawer?.disable();
   if (!polyDrawer) polyDrawer = new L.Draw.Polygon(map, { shapeOptions: drawControl.options.draw.rectangle.shapeOptions, allowIntersection: false, showArea: false, guidelineDistance: 12 });
   polyDrawer.enable();
-  setStatus('Click each corner of the boundary; click the first point (or double-click) to finish. Esc cancels.');
+  setStatus('Drawing the boundary');
 });
 
 /** Make a boundary from code (GPS) exactly as if it had been drawn. */
@@ -1502,7 +1502,7 @@ document.querySelectorAll('.tab[data-view]').forEach(t => t.addEventListener('cl
   document.querySelectorAll('.tab[data-view]').forEach(o => { o.classList.toggle('active', o === t); o.setAttribute('aria-selected', String(o === t)); });
   try { if (t.dataset.view !== '3d') presStop(); presUi(); } catch { /* (before the image settings are set up) */ }
   const v = t.dataset.view === 'walk' ? '3d' : t.dataset.view;
-  $('v3-walk-hint').hidden = t.dataset.view !== 'walk'; $('v3-orbit-hint').hidden = t.dataset.view === 'walk';
+  $('v3-walk-hint').hidden = true; $('v3-orbit-hint').hidden = true;   // how-to lives in the 3D / Walk tab tips
   $('view3d').classList.toggle('v3-walking', t.dataset.view === 'walk');
   if (v !== '3d') v3?.setWalk(false);
   $('preview').hidden = v !== 'preview';
@@ -2687,6 +2687,14 @@ const dzCanvas = document.createElement('canvas');
 dzCanvas.className = 'design-canvas';
 dzCanvas.hidden = true;
 map.getContainer().appendChild(dzCanvas);
+/** The grading (proposed contours, pads, ponds, walls) also shows under the Sketch once there is any. */
+function dzShown() { return dz.mode === 'design' || (dz.mode === 'sketch' && !!dz.design?.changed && dz.site === state.result); }
+function dzLayerSync() {
+  if (dz.mode !== 'design' && dz.mode !== 'sketch') return;
+  const on = dzShown();
+  dzCanvas.hidden = !on;
+  if (state.mapGroups?.contours) { if (on) map.removeLayer(state.mapGroups.contours); else if (visibility.contours && !map.hasLayer(state.mapGroups.contours)) state.mapGroups.contours.addTo(map); }
+}
 
 /** Affine native(State Plane) -> container pixels, from three projected corners of the site box. */
 function dzAffine(site) {
@@ -3048,6 +3056,7 @@ function dzTilesDraw(ctx, M, dpr, W, H) {
 }
 
 function dzDraw() {
+  if (dz.mode === 'sketch') { dzLayerSync(); if (dzCanvas.hidden) return; }
   if ((dz.sel || null) !== dzPopId) dzPopBuild(); else dzPopPlace();
   if (dzIn3d()) dzDraw3d();
   const site = dz.site, des = dz.design;
@@ -3894,7 +3903,7 @@ function dzSelect(id, fromList = false) {
   dz.fieldCheckpoint = false;
   const f = id && dz.design.feature(id);
   if (f) {
-    dz.tool = f.type;
+    dz.tool = f.type; dz.pondTool = f.type === 'pad' && !!f.p.pond;
     if (f.type === 'pad') { dz.padElev = Number.isFinite(f.p.elev) ? f.p.elev : null; Object.assign(dz.params, { ratio: f.p.ratio, pshape: f.geom.shape || 'rect', psmooth: !!f.geom.smooth }); }
     if (f.type === 'wall') {
       Object.assign(dz.params, { wheight: f.p.height, wthick: f.p.thick, shelf: f.p.shelf, front: f.p.front ?? 5, wside: f.p.side, wmode: f.p.mode, ratio: f.p.ratio, welev: f.p.elevMode || 'ground' });
@@ -3934,15 +3943,16 @@ function setMode(mode) {
   const design = mode === 'design';
   if (design && !$('preview').hidden) document.querySelector('.tab[data-view="map"]').click();
   document.querySelector('.tab[data-view="preview"]').hidden = design;
-  dzCanvas.hidden = !design;
-  if (state.mapGroups?.contours) { if (design) map.removeLayer(state.mapGroups.contours); else if (visibility.contours) state.mapGroups.contours.addTo(map); }
+  if (!design) { dz.sel = null; dz.drawing = null; dz.poly = null; dz.cursor = null; }
+  dzCanvas.hidden = !dzShown();
+  if (state.mapGroups?.contours) { if (dzShown()) map.removeLayer(state.mapGroups.contours); else if (visibility.contours) state.mapGroups.contours.addTo(map); }
   if (drawn) { if (design || sketchOn) map.removeLayer(drawn); else drawn.addTo(map); }
   map.getContainer().classList.toggle('design-mode', design);
   if (design || sketchOn) map.doubleClickZoom.disable(); else { map.doubleClickZoom.enable(); dz.poly = null; }
   sketch.setActive(sketchOn, diagramOn ? 'diagram' : 'sketch');
   dgMapStyle();
   if (design) dzEnsure().then(() => { dzApplyTool(); dzRefresh(true); v3Dirty(); dzAttach(); });
-  else { map.dragging.enable(); map.getContainer().classList.remove('sculpting'); $('dz-readout').hidden = true; dzPop.hidden = true; dzPopId = null; v3Dirty(); }
+  else { map.dragging.enable(); map.getContainer().classList.remove('sculpting'); $('dz-readout').hidden = true; dzPop.hidden = true; dzPopId = null; v3Dirty(); if (dzShown()) dzDraw(); }
   dzAttach();
   flowKick();
 }
@@ -3951,7 +3961,7 @@ document.querySelectorAll('.mode').forEach(b => b.addEventListener('click', () =
 // ----- Tools & parameters -----
 function dzShapeParams(kind) {
   const p = dz.params, k = dz.site?.toOut || 1;
-  if (kind === 'pad') return { elev: dz.padElev, ratio: Number(p.ratio), rot: $('local-origin').checked ? align.rot : 0, k };
+  if (kind === 'pad') return { elev: dz.padElev, ratio: Number(p.ratio), rot: $('local-origin').checked ? align.rot : 0, k, ...(dz.pondTool ? { pond: true } : {}) };
   if (kind === 'wall') return { height: Number(p.wheight), thick: Number(p.wthick), shelf: Number(p.shelf), front: Number(p.front), side: p.wside, mode: p.wmode, ratio: Number(p.ratio), k,
     elevMode: p.welev, ...dz.wallElev };
   if (kind === 'swale') return { slope: Number(p.sslope) / 100, startElev: dz.swaleStart, width: Number(p.swidth), depth: Number(p.sdepth), ratio: Number(p.ratio), k };
@@ -4000,6 +4010,8 @@ function dzSyncUi() {
   $('path-hint').innerHTML = p.path === 'line' ? 'Drag from the start to the end.' : 'Click each point from the start. Double-click or press <kbd>Enter</kbd> to finish; <kbd>Backspace</kbd> or right-click removes the last point.';
   $('pad-hint').textContent = $('local-origin').checked && align.rot ? `Pads line up with your project north (${bearingText(align.rot).toLowerCase()} of grid).` : 'Pads line up with grid north (set a project north on the Existing site tab to rotate them).';
   $('cf-scale').textContent = `±${fmt(dzScale(), 1)} ${u}`;
+  // Option how-to lives in hover tips, not on the panel.
+  document.querySelectorAll('.dz-opts p.hint').forEach(h => { if (h.parentElement) h.parentElement.dataset.tipText = h.textContent; });
 }
 
 const TOOL_HINTS = {
@@ -4018,8 +4030,12 @@ const TOOL_HINTS = {
 
 function dzApplyTool() {
   const t = dz.tool;
-  document.querySelectorAll('.dz-bar [data-tool]').forEach(b => { const on = b.dataset.tool === t; b.classList.toggle('active', on); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
-  const tOpt = document.getElementById('dz-opts-t'); if (tOpt) tOpt.textContent = { select: 'Select', raise: 'Raise', lower: 'Lower', flatten: 'Flatten', smooth: 'Smooth', slope: 'Slope', wall: 'Wall', pad: 'Pad', swale: 'Swale', trees: 'Remove trees', bldgs: 'Remove buildings' }[t] || '';
+  const tt = BRUSHES.includes(t) ? 'brush' : t === 'pad' && dz.pondTool ? 'pond' : t;
+  document.querySelectorAll('.dz-bar [data-tool]').forEach(b => { const on = b.dataset.tool === tt; b.classList.toggle('active', on); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+  if (BRUSHES.includes(t)) { const bb = mtDz.brush; bb.querySelector('span').textContent = t[0].toUpperCase() + t.slice(1); bb.querySelector('svg').outerHTML = mtDz[t].querySelector('svg').outerHTML; }
+  $('f-bkind').hidden = !BRUSHES.includes(t);
+  $('f-bkind').querySelectorAll('[data-bk]').forEach(b => b.classList.toggle('on', b.dataset.bk === t));
+  const tOpt = document.getElementById('dz-opts-t'); if (tOpt) tOpt.textContent = { select: 'Select', raise: 'Raise', lower: 'Lower', flatten: 'Flatten', smooth: 'Smooth', slope: 'Slope', wall: 'Wall', pad: dz.pondTool ? 'Pond' : 'Pad', swale: 'Swale', trees: 'Remove trees', bldgs: 'Remove buildings' }[t] || '';
   const brush = BRUSHES.includes(t);
   $('f-amount').hidden = !(t === 'raise' || t === 'lower');
   $('f-target').hidden = t !== 'flatten';
@@ -4053,41 +4069,126 @@ function dzApplyTool() {
   dzBarShow();
 }
 document.querySelectorAll('.tool').forEach(b => b.addEventListener('click', () => {
-  dz.fromSelect = false;
+  dz.fromSelect = false; dz.pondTool = false;
   if (dz.sel && dz.design?.feature(dz.sel)?.type !== b.dataset.tool) dz.sel = null;
   dz.tool = b.dataset.tool;
   dzApplyTool(); dzFeatureList();
 }));
 
-// ----- Grading toolbar on the map (like the Sketch toolbar) with the tool's options beside it -----
-const DZ_KEYS = { select: 'V', raise: 'R', lower: 'L', flatten: 'F', smooth: 'M', slope: 'S', wall: 'W', pad: 'P', swale: 'D', trees: 'X', bldgs: 'B' };
-var dzBar = document.createElement('div'); dzBar.className = 'sketch-bar dz-bar'; dzBar.hidden = true;
+// ----- One map toolbar for Site design and Sketch, grouped by purpose, one key map -----
+// Each mode's bar shows the same layout: its own tools natively, the other mode's tools as proxies that switch
+// mode + tool in one click. The four brushes share one Brush button (B cycles; the kind is picked in its options).
+const DZ_KEYS = { select: 'V', brush: 'B', slope: 'G', wall: 'W', pad: 'P', pond: 'O', swale: 'S', trees: 'X', bldgs: 'C' };
+const MAP_TOOLS = [
+  { g: '', t: [['*', 'select']] },
+  { g: 'Grade', t: [['design', 'brush'], ['design', 'slope'], ['design', 'wall'], ['design', 'pad']] },
+  { g: 'Roads', t: [['sketch', 'drive'], ['sketch', 'radius'], ['sketch', 'walk']] },
+  { g: 'Parking', t: [['sketch', 'lot'], ['sketch', 'island']] },
+  { g: 'Buildings', t: [['sketch', 'home'], ['sketch', 'mass'], ['sketch', 'pen'], ['sketch', 'point'], ['sketch', 'push'], ['sketch', 'slope']] },
+  { g: 'Landscape', t: [['sketch', 'plant'], ['sketch', 'tree'], ['design', 'trees']] },
+  { g: 'Water', t: [['design', 'pond'], ['design', 'swale']] },
+  { g: 'Utilities', t: [['sketch', 'util']] },
+  { g: 'Existing', t: [['design', 'bldgs']] },
+];
+var dzBar = document.createElement('div'); dzBar.className = 'sketch-bar dz-bar m-bar'; dzBar.hidden = true;
 var dzOpts = document.createElement('div'); dzOpts.className = 'dz-opts'; dzOpts.hidden = true;
+var mtDz = {};   // Site design tool buttons by id
 {
   const grid = document.querySelector('.tool-grid');
-  const grp = name => { const g = document.createElement('div'); g.className = 'sk-grp'; g.textContent = name; dzBar.appendChild(g); };
-  [...grid.querySelectorAll('.tool')].forEach((b, i) => {
-    if (i === 1) grp('Brush'); if (i === 5) grp('Grade'); if (i === 9) grp('Site');
+  for (const b of grid.querySelectorAll('.tool')) {
     b.classList.remove('tool'); b.classList.add('sk-tool');
-    b.dataset.tipText = `${b.getAttribute('title')} (${DZ_KEYS[b.dataset.tool]})`; b.removeAttribute('title');
-    b.insertAdjacentHTML('beforeend', `<kbd>${DZ_KEYS[b.dataset.tool]}</kbd>`);
-    dzBar.appendChild(b);
-  });
+    const k = DZ_KEYS[b.dataset.tool];
+    b.dataset.tipText = `${b.getAttribute('title')}${k ? ` (${k})` : ''}`; b.removeAttribute('title');
+    if (k) b.insertAdjacentHTML('beforeend', `<kbd>${k}</kbd>`);
+    mtDz[b.dataset.tool] = b;
+  }
+  const mk = (id, label, icon, tip) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sk-tool'; b.dataset.tool = id;
+    b.innerHTML = `<svg viewBox="0 0 24 24">${icon}</svg><span>${label}</span><kbd>${DZ_KEYS[id]}</kbd>`; b.dataset.tipText = `${tip} (${DZ_KEYS[id]})`;
+    mtDz[id] = b; return b;
+  };
+  mk('brush', 'Brush', '<path d="M3 19c4 0 5-8 9-8s5 8 9 8"/><path d="M12 8V2M9 5l3-3 3 3"/>', 'Brush — Raise, Lower, Flatten or Smooth the ground; press B again for the next kind. [ ] or Ctrl+wheel brush size; Flatten: Alt+click samples the target elevation');
+  mk('pond', 'Pond', '<ellipse cx="12" cy="12" rx="9" ry="6"/><path d="M7 11c1.5-1 3.5-1 5 0s3.5 1 5 0M8 14.5c1.3-.8 2.7-.8 4 0s2.7.8 4 0" opacity=".6"/>', 'Detention pond — drag a rectangle (polygon / circle in the options), then type its bottom and water surface in its card');
   grid.remove();
   dzOpts.innerHTML = '<div class="dz-opts-h"><b id="dz-opts-t"></b><button type="button" class="dz-opts-x" title="Hide or show the options">–</button></div><div class="dz-opts-b"></div>';
   const body = dzOpts.querySelector('.dz-opts-b');
+  const bk = document.createElement('div'); bk.className = 'seg seg-dark dz-bkind'; bk.id = 'f-bkind';
+  bk.innerHTML = BRUSHES.map(t => `<button type="button" data-bk="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('');
+  bk.addEventListener('click', e => { const t = e.target.closest('[data-bk]')?.dataset.bk; if (t) mtPick('design', t); });
+  body.appendChild(bk);
   for (const id of ['f-amount', 'f-target', 'f-strength', 'f-path', 'f-swale', 'f-slope', 'f-wall', 'f-pad', 'f-ratio', 'f-trees', 'f-bldgs', 'f-size', 'f-soft']) body.appendChild($(id));
   dzOpts.querySelector('.dz-opts-x').addEventListener('click', () => { dzOpts.classList.toggle('min'); dzOpts.querySelector('.dz-opts-x').textContent = dzOpts.classList.contains('min') ? '+' : '–'; });
   map.getContainer().append(dzBar, dzOpts);
   for (const el of [dzBar, dzOpts]) { L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el); }
 }
+/** Proxy button for a tool of the other mode. */
+function mtProxy(it) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'sk-tool xt';
+  b.dataset.xmode = it.mode; b.dataset.xtool = it.id; if (it.tip) b.dataset.tip = it.tip; if (it.tipText) b.dataset.tipText = it.tipText;
+  b.setAttribute('aria-label', `${it.label} (${it.key})`);
+  b.innerHTML = `${it.icon}<kbd>${it.key}</kbd><span>${escapeHtml(it.label)}</span>`;
+  return b;
+}
+var mtLayout = null;
+/** Build the shared layout (needs the Sketch tool list) and lay both bars out with it. */
+function mtBuild() {
+  const SK = sketch.toolList();
+  mtLayout = MAP_TOOLS.map(G => ({ g: G.g, items: G.t.map(([mode, id]) => {
+    if (mode === 'sketch') { const t = SK.find(x => x.id === id); return { mode, id, key: t.key, label: t.label, icon: `<svg viewBox="0 0 24 24">${t.icon}</svg>`, tip: `sk-${id}` }; }
+    if (mode === '*') return { mode, id, key: 'V', label: 'Select' };
+    const b = mtDz[id]; return { mode, id, key: DZ_KEYS[id], label: b.querySelector('span').textContent, icon: b.querySelector('svg').outerHTML, tipText: b.dataset.tipText };
+  }) }));
+  dzBar.textContent = '';
+  for (const G of mtLayout) {
+    if (G.g) { const h = document.createElement('div'); h.className = 'sk-grp'; h.textContent = G.g; dzBar.appendChild(h); }
+    for (const it of G.items) dzBar.appendChild(it.mode === 'sketch' ? mtProxy(it) : mtDz[it.id]);
+  }
+  const hid = document.createElement('div'); hid.hidden = true;   // the four brush buttons: picked through Brush
+  for (const t of BRUSHES) hid.appendChild(mtDz[t]);
+  dzBar.appendChild(hid);
+  sketch.setLayout(mtLayout);
+}
+/** Pick a tool of either mode (switching mode when needed). */
+function mtPick(mode, id) {
+  if (mode === 'design') {
+    if (id === 'brush') id = BRUSHES.includes(dz.tool) && dz.mode === 'design' ? BRUSHES[(BRUSHES.indexOf(dz.tool) + 1) % 4] : (dz.lastBrush || 'raise');
+    dz.pondTool = id === 'pond';
+    if (id === 'pond') id = 'pad';
+    if (BRUSHES.includes(id)) dz.lastBrush = id;
+    dz.fromSelect = false;
+    if (dz.sel && dz.design?.feature(dz.sel)?.type !== id) dz.sel = null;
+    dz.tool = id;
+    if (dz.mode !== 'design') setMode('design'); else { dzApplyTool(); dzFeatureList(); }
+  } else {
+    if (dz.mode !== 'sketch') setMode('sketch');
+    sketch.setTool(id);
+  }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('.m-bar .xt, .dz-bar [data-tool="brush"], .dz-bar [data-tool="pond"]'); if (!b) return;
+  e.stopPropagation();
+  if (b.dataset.xtool) mtPick(b.dataset.xmode, b.dataset.xtool); else mtPick('design', b.dataset.tool);
+}, true);
+mtBuild();
+// One key map: a letter picks its tool in whichever mode it lives (Site design and Sketch; not Diagram or Walk).
+window.addEventListener('keydown', e => {
+  if (!mtLayout || (dz.mode !== 'design' && dz.mode !== 'sketch') || !state.result || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable || walkOn() || document.body.classList.contains('presenting')) return;
+  if (dz.mode === 'design' && (dz.poly || dz.drawing)) return;
+  const K = e.key.length === 1 ? e.key.toUpperCase() : '';
+  if (!K || K === 'V') return;
+  const it = mtLayout.flatMap(G => G.items).find(x => x.key === K); if (!it) return;
+  if (it.mode === 'sketch' && dz.mode === 'sketch') return;   // Sketch's own keys handle it
+  e.preventDefault(); e.stopPropagation();
+  mtPick(it.mode, it.id);
+}, true);
 /** Toolbar + options show in Site design once there's a site; the options sit beside the toolbar. */
 function dzBarShow() {
   if (!dzBar || !dzOpts) return;
   const on = dz.mode === 'design' && !!dz.design;
   dzBar.hidden = dzOpts.hidden = !on;
   if (!on) return;
-  const host = dzBar.parentElement, H = host.clientHeight - 16;
+  const host = dzBar.parentElement, H = host.clientHeight - 150;
   dzBar.classList.remove('two'); if (dzBar.offsetHeight > H) dzBar.classList.add('two');
   const br = dzBar.getBoundingClientRect(), hr = host.getBoundingClientRect();
   dzOpts.style.left = `${Math.round(br.right - hr.left + 8)}px`;
@@ -4446,7 +4547,7 @@ function dzDown(ev) {
   if (dz.sel) { dz.sel = null; dzApplyTool(); dzFeatureList(); }
   if (dz.tool === 'flatten' && (ev.alt || dz.target == null)) {
     const z = dz.design.proposedAt(xy[0], xy[1]);
-    if (Number.isFinite(z)) { dz.target = Math.round(z * 100) / 100; dzSyncUi(); dzApplyTool(); setStatus(`Flatten target set to ${dz.target.toFixed(2)} ${dz.site.units}${ev.alt ? '' : ' (sampled here — Alt+click to sample again)'}.`); }
+    if (Number.isFinite(z)) { dz.target = Math.round(z * 100) / 100; dzSyncUi(); dzApplyTool(); setStatus(`Flatten target set to ${dz.target.toFixed(2)} ${dz.site.units}${ev.alt ? '' : ' (sampled here)'}`); }
     if (ev.alt) return;
   }
   dz.design.begin(dz.tool, { amount: dz.params.amount, target: dz.target, soft: dz.params.soft / 100, radius: dz.params.size / dz.site.toOut, strength: dz.params.strength / 100 });
@@ -4552,7 +4653,7 @@ function dzFinishPoly() {
   const f = dz.design.addFeature('pad', { shape: 'poly', pts, smooth: !!dz.params.psmooth }, dzShapeParams('pad'));
   dzSelect(f.id);
   dzAfterChange();
-  if (!Number.isFinite(f.p.elev)) { setStatus(`Pad set to the ground at its centre (${f.out?.elev?.toFixed(2)}). Type an elevation to change it.`); $('dz-pelev').focus(); }
+  if (!Number.isFinite(f.p.elev)) { setStatus(`Pad ${f.out?.elev?.toFixed(2)} (ground at its centre)`); $('dz-pelev').focus(); }
 }
 map.on('dblclick', () => { if (dz.mode === 'design' && dz.poly) dzFinishPoly(); });
 
@@ -4584,7 +4685,7 @@ function dzUp(xy, shift) {
     const f = dz.design.addFeature(d.kind, drawingGeom(d), d.kind === 'pad' ? { ...dzShapeParams('pad'), rot: dzDrawRot(d) % 360 } : dzShapeParams(d.kind));
     dzSelect(f.id);
     dzAfterChange();
-    if (d.kind === 'pad' && !Number.isFinite(f.p.elev)) { setStatus(`Pad set to the ground at its centre (${f.out?.elev?.toFixed(2)}). Type an elevation to change it.`); $('dz-pelev').focus(); }
+    if (d.kind === 'pad' && !Number.isFinite(f.p.elev)) { setStatus(`Pad ${f.out?.elev?.toFixed(2)} (ground at its centre)`); $('dz-pelev').focus(); }
   } else if (dz.edit) {
     const moved = dz.edit.moved;
     dz.edit = null;
@@ -4592,9 +4693,9 @@ function dzUp(xy, shift) {
   }
 }
 
-map.on('move zoom resize viewreset', () => { if (dz.mode === 'design') dzDraw(); });
+map.on('move zoom resize viewreset', () => { if (dzShown()) dzDraw(); });
 map.on('zoomstart', () => { if (dz.mode === 'design') dzCanvas.style.visibility = 'hidden'; });
-map.on('zoomend', () => { dzCanvas.style.visibility = ''; if (dz.mode === 'design') dzDraw(); });
+map.on('zoomend', () => { dzCanvas.style.visibility = ''; if (dzShown()) dzDraw(); });
 const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox' && e.target.type !== 'radio';
 /** A typed length (site units, or feet-inches) → native, or null. Same forms as Sketch: 24'6" · 24-6 · 24.5 · 6". */
 function dzParseLen(t) {
@@ -4633,8 +4734,7 @@ document.addEventListener('keydown', e => {
   if (typing(e)) { if (e.key === 'Enter') e.target.blur(); return; }
   if (e.code === 'Space' && !dz.spaceDown) { dz.spaceDown = true; dzApplyTool(); e.preventDefault(); return; }
   if (!e.ctrlKey && !e.metaKey && !e.altKey && !dz.poly && !dz.drawing) {
-    const tk = Object.entries(DZ_KEYS).find(([, k]) => k === e.key.toUpperCase());
-    if (tk && dz.design) { e.preventDefault(); dzBar.querySelector(`[data-tool="${tk[0]}"]`)?.click(); return; }
+    if (e.key.toUpperCase() === 'V' && dz.design) { e.preventDefault(); mtDz.select.click(); return; }
   }
   if (dz.poly && e.key === 'Enter') { e.preventDefault(); dzFinishPoly(); return; }
   if (dz.poly && e.key === 'Backspace') { e.preventDefault(); dz.poly.pts.pop(); if (!dz.poly.pts.length) dz.poly = null; dzDraw(); return; }
@@ -4661,7 +4761,7 @@ function dzFileData() {
   });
 }
 $('dz-save').addEventListener('click', async () => {
-  if (!dz.design) return;
+  if (!dz.design) { setStatus('No site design yet'); return; }
   let toFolder = false;
   try { toFolder = await folderReady(); } catch { toFolder = false; }
   const data = dzFileData();
@@ -4679,7 +4779,8 @@ $('dz-file').addEventListener('change', async e => {
   try { d = JSON.parse(await file.text()); } catch { setStatus('That file isn\'t a design file.', true); return; }
   if (d?.kind !== 'site-design' || !d.brush) { setStatus('That file isn\'t a Contours to Revit design.', true); return; }
   const saved = { v: 2, brush: b64ToF32(d.brush), features: d.features || [], treesOut: d.treesOut || [], treesKeep: d.treesKeep || [] };
-  if (dz.site && d.key === designKey(dz.site.grid, dz.site.zone.code)) {
+  if (state.result) await dzEnsure();   // (now opened from the project menu, from any mode)
+  if (dz.site && dz.design && d.key === designKey(dz.site.grid, dz.site.zone.code)) {
     dz.design.checkpoint();
     dz.design.load(saved);
     dz.sel = null;
@@ -4705,7 +4806,7 @@ $('dz-file').addEventListener('change', async e => {
     onSiteChanged(true);
   }
   setMode('existing');
-  setStatus(`“${file.name}” is for a different site — its boundary and settings are restored. Click Survey the site; the design opens in Site design.`);
+  setStatus(`“${file.name}” is for a different site — its boundary and settings are restored; the design opens in Site design after the survey.`);
 });
 
 // ----- New-construction exports -----
@@ -4999,7 +5100,7 @@ async function projOpen(id) {
     if (state.rect) {
       setStatus(`Opening “${meta.name}” — generating the site…`);
       $('generate').disabled = true;
-      try { await generate(); } catch (err) { console.error(err); setStatus(`Opened “${meta.name}”, but generating failed: ${err.message || err}. Click Survey the site to try again.`, true); }
+      try { await generate(); } catch (err) { console.error(err); setStatus(`Opened “${meta.name}”, but generating failed: ${err.message || err}.`, true); }
       finally { $('generate').disabled = !state.rect; }
       if (state.result && snap.mode === 'design') { setMode('design'); await dzEnsure(); }
       if (state.result && (snap.mode === 'sketch' || snap.mode === 'diagram')) setMode(snap.mode);
@@ -5314,7 +5415,7 @@ async function projRecover(o) {
   await projStoreList();
   PROJ.recover = null;
   projRender();
-  setStatus(`Made “${name}” from an autosaved design. Click it to open (rename it with ✎).`);
+  setStatus(`Made “${name}” from an autosaved design.`);
 }
 
 // ----- Bar / menu -----
@@ -5460,7 +5561,7 @@ function clearAll() {
   onSiteChanged(false);
   applyOrigin();
   if (dz.mode === 'design') { dzEnsure(); dzDraw(); }
-  setStatus('Cleared. Draw a new site boundary to start again.');
+  setStatus('Cleared');
 }
 const ClearControl = L.Control.extend({
   options: { position: 'topleft' },

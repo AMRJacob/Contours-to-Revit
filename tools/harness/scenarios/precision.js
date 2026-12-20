@@ -28,7 +28,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   log('road read-out: ' + read);
   if (!/^300\.5? ft|^301 ft|^300 ft/.test(read.replace(/,/g, ''))) fail('typed road should be 300.5 ft long: ' + read);
   await time('typed-lot', async () => {
-    await page.keyboard.press('p');
+    await page.keyboard.press('k');
     await page.mouse.click(cx - 150, cy - 150, { modifiers: ['Alt'] });
     await type('150,0'); await page.keyboard.press('Enter');
     await type('120,270'); await page.keyboard.press('Enter');

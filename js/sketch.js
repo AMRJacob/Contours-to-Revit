@@ -25,13 +25,13 @@ const TOOLS = [
   { id: 'point', key: 'A', label: 'Add point', icon: '<path d="M3 17L21 7" opacity=".6"/><rect x="9" y="9" width="6" height="6" fill="currentColor"/>' },
   { id: 'pen', key: 'L', label: 'Draw', icon: '<path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3" opacity=".6"/>' },
   { id: 'push', key: 'U', label: 'Push/Pull', icon: '<path d="M5 14h14v6H5z"/><path d="M12 12V3M8.5 6.5L12 3l3.5 3.5"/>' },
-  { id: 'slope', key: 'S', label: 'Slope', icon: '<path d="M3 19L21 9v10z"/><path d="M6 15l9-5M12 9.5l3 .5-1 3" opacity=".8"/>' },
-  { id: 'lot', key: 'P', group: 'Parking', label: 'Lot', icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v6M11 4v6M15 4v6M7 20v-6M11 20v-6M15 20v-6" opacity=".7"/>' },
+  { id: 'slope', key: 'Q', label: 'Pitch', icon: '<path d="M3 19L21 9v10z"/><path d="M6 15l9-5M12 9.5l3 .5-1 3" opacity=".8"/>' },
+  { id: 'lot', key: 'K', group: 'Parking', label: 'Lot', icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v6M11 4v6M15 4v6M7 20v-6M11 20v-6M15 20v-6" opacity=".7"/>' },
   { id: 'island', key: 'I', label: 'Island', icon: '<rect x="3" y="8" width="18" height="8" rx="4"/><path d="M9 12h6" opacity=".7"/>' },
   { id: 'drive', key: 'D', label: 'Drive aisle', icon: '<path d="M5 21L10 3M19 21L14 3"/><path d="M12 5v3M12 11v3M12 17v3" opacity=".7"/>' },
   { id: 'radius', key: 'F', label: 'Radius', icon: '<path d="M4 20V12a8 8 0 0 1 8-8h8"/><path d="M4 20h4M20 4v4" opacity=".5"/>' },
-  { id: 'walk', key: 'W', group: 'Site', label: 'Sidewalk', icon: '<path d="M4 20C9 16 10 9 20 4" stroke-width="4" opacity=".35"/><path d="M4 20C9 16 10 9 20 4"/>' },
-  { id: 'plant', key: 'G', label: 'Planting', icon: '<path d="M4 15c2-6 6-9 9-8s6 4 7 8c-2 4-5 5-8 5s-7-1-8-5z" fill="currentColor" fill-opacity=".25"/><path d="M8 15c1-2 2-3 3-3M13 15c1-2 2-3 3-3" opacity=".7"/>' },
+  { id: 'walk', key: 'E', group: 'Site', label: 'Sidewalk', icon: '<path d="M4 20C9 16 10 9 20 4" stroke-width="4" opacity=".35"/><path d="M4 20C9 16 10 9 20 4"/>' },
+  { id: 'plant', key: 'J', label: 'Planting', icon: '<path d="M4 15c2-6 6-9 9-8s6 4 7 8c-2 4-5 5-8 5s-7-1-8-5z" fill="currentColor" fill-opacity=".25"/><path d="M8 15c1-2 2-3 3-3M13 15c1-2 2-3 3-3" opacity=".7"/>' },
   { id: 'tree', key: 'T', label: 'Tree', icon: '<circle cx="12" cy="10" r="7"/><path d="M12 17v4M9 10a3 3 0 0 1 3-3" opacity=".7"/>' },
   { id: 'util', key: 'N', label: 'Utility', icon: '<path d="M3 17h6l3-8 3 8h6" stroke-dasharray="3 2"/><circle cx="12" cy="9" r="1.6" fill="currentColor"/>' },
 ];
@@ -193,6 +193,30 @@ export function createSketch(ctx) {
     const c = d.pts.at(-1), r = d.culR * perFt(), n = 40;
     return Array.from({ length: n }, (_, i) => [c[0] + r * Math.cos(i / n * Math.PI * 2), c[1] + r * Math.sin(i / n * Math.PI * 2)]);
   }
+  /** Points of a polyline with every bend rounded by a circular curve of radius R (native units). A bend whose
+   *  tangents don't fit takes the largest radius that does (half of each inner segment, all of an end segment). */
+  function filletPath(P, R) {
+    if (P.length < 3 || !(R > 0)) return P.map(p => [...p]);
+    const out = [[...P[0]]], n = P.length;
+    for (let i = 1; i < n - 1; i++) {
+      const A = P[i - 1], B = P[i], C = P[i + 1];
+      const l1 = Math.hypot(B[0] - A[0], B[1] - A[1]), l2 = Math.hypot(C[0] - B[0], C[1] - B[1]);
+      if (l1 < 1e-9 || l2 < 1e-9) continue;
+      const u1 = [(B[0] - A[0]) / l1, (B[1] - A[1]) / l1], u2 = [(C[0] - B[0]) / l2, (C[1] - B[1]) / l2];
+      const cr = u1[0] * u2[1] - u1[1] * u2[0], th = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1])));
+      if (th < 1e-3 || th > Math.PI - 1e-3) { out.push([...B]); continue; }
+      const tan = Math.tan(th / 2), t = Math.min(R * tan, i === 1 ? l1 : l1 / 2, i === n - 2 ? l2 : l2 / 2), r = t / tan;
+      const T1 = [B[0] - u1[0] * t, B[1] - u1[1] * t], sg = cr > 0 ? 1 : -1;
+      const O = [T1[0] - u1[1] * r * sg, T1[1] + u1[0] * r * sg];
+      const a0 = Math.atan2(T1[1] - O[1], T1[0] - O[0]), k = Math.max(2, Math.ceil(th / (Math.PI / 36)));
+      for (let j = 0; j <= k; j++) { const a = a0 + sg * th * j / k; out.push([O[0] + r * Math.cos(a), O[1] + r * Math.sin(a)]); }
+    }
+    out.push([...P[n - 1]]);
+    return out;
+  }
+  const ptsSig = P => `${P.length}:${P.map(p => `${p[0].toFixed(2)},${p[1].toFixed(2)}`).filter((_, i) => i === 0 || i === P.length - 1 || i === P.length >> 1).join(';')}`;
+  /** A road's bend radius, while its points are still the rounded ones made from its control points. */
+  const bendOf = d => (d.ctl && d.bendR > 0 && d.ctlSig === ptsSig(d.pts) ? d.bendR : null);
   /** Sidewalks along a road / drive: [a, b, width] strips (native), each side offset past the curb. */
   function roadWalks(d) {
     const out = [], w = (d.w || 24) * perFt();
@@ -609,10 +633,17 @@ export function createSketch(ctx) {
     const J = joins();
     for (const d of sk.model.drives) {
       const w = (d.w || 24) * perFt();
-      for (let i = 0; i < d.pts.length - 1; i++) { path(lanePoly(d.pts[i], d.pts[i + 1], w)); g.fillStyle = siteColor(`d:${d.id}`, 'lot'); g.globalAlpha = 0.9; g.fill(); g.globalAlpha = 1; }
+      // Opaque, so the overlaps of short segments along a rounded bend don't show as seams.
+      for (let i = 0; i < d.pts.length - 1; i++) { path(lanePoly(d.pts[i], d.pts[i + 1], w)); g.fillStyle = siteColor(`d:${d.id}`, 'lot'); g.fill(); }
+      // Small bends (a rounded curve's chords): a disc at the joint closes the sliver on the outside.
+      for (let i = 1; i < d.pts.length - 1; i++) {
+        const A = d.pts[i - 1], B = d.pts[i], C = d.pts[i + 1], t = Math.abs(Math.atan2((B[0] - A[0]) * (C[1] - B[1]) - (B[1] - A[1]) * (C[0] - B[0]), (B[0] - A[0]) * (C[0] - B[0]) + (B[1] - A[1]) * (C[1] - B[1])));
+        if (t > 0.3) continue;
+        if (path(Array.from({ length: 16 }, (_, j) => [B[0] + w / 2 * Math.cos(j * Math.PI / 8), B[1] + w / 2 * Math.sin(j * Math.PI / 8)]))) { g.fillStyle = siteColor(`d:${d.id}`, 'lot'); g.fill(); }
+      }
       const bulb = culBulb(d); if (bulb && path(bulb)) { g.fillStyle = siteColor(`d:${d.id}`, 'lot'); g.globalAlpha = 0.9; g.fill(); g.globalAlpha = 1; }
     }
-    for (const d of sk.model.drives) for (const [a, b, ww] of roadWalks(d)) { path(lanePoly(a, b, ww)); g.fillStyle = colorOf(scheme(), 'plaza'); g.globalAlpha = 0.9; g.fill(); g.globalAlpha = 1; }
+    for (const d of sk.model.drives) for (const [a, b, ww] of roadWalks(d)) { path(lanePoly(a, b, ww)); g.fillStyle = colorOf(scheme(), 'plaza'); g.fill(); }
     for (const W of J.wedges) { path(W); g.fillStyle = colorOf(scheme(), 'lot'); g.globalAlpha = 0.9; g.fill(); g.globalAlpha = 1; }
     for (const d of sk.model.drives) {
       if (!d.oneWay) { path(d.pts, false); g.setLineDash([8, 6]); g.strokeStyle = '#fde047'; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]); }
@@ -914,7 +945,15 @@ export function createSketch(ctx) {
     const T = tools();
     bar.dataset.set = sk.set;
     // Tools in groups (Building / Parking), each with its hotkey. Undo / redo are Ctrl+Z / Ctrl+Y.
-    bar.innerHTML = T.map(t => `${t.group ? `<div class="sk-grp">${t.group}</div>` : ''}<button type="button" class="sk-tool" data-tool="${t.id}" data-tip="${sk.set === 'diagram' ? 'dg' : 'sk'}-${t.id}" aria-label="${t.label} (${t.key})">${svg(t.icon)}<kbd>${t.key}</kbd><span>${t.label}</span></button>`).join('')
+    const btn = t => `<button type="button" class="sk-tool" data-tool="${t.id}" data-tip="${sk.set === 'diagram' ? 'dg' : 'sk'}-${t.id}" aria-label="${t.label} (${t.key})">${svg(t.icon)}<kbd>${t.key}</kbd><span>${t.label}</span></button>`;
+    // One map toolbar for Site design and Sketch (app.js gives the layout): tools of the other mode are
+    // proxies (data-xmode / data-xtool) that switch mode and tool in one click.
+    const lay = sk.set === 'sketch' && sk.layout;
+    bar.classList.toggle('m-bar', !!lay);
+    bar.innerHTML = (lay ? lay.map(G => `${G.g ? `<div class="sk-grp">${G.g}</div>` : ''}` + G.items.map(it => {
+      if (it.mode === 'sketch' || it.mode === '*') { const t = T.find(x => x.id === it.id); return t ? btn(t) : ''; }
+      return `<button type="button" class="sk-tool xt" data-xmode="${it.mode}" data-xtool="${it.id}"${it.tip ? ` data-tip="${it.tip}"` : ''}${it.tipText ? ` data-tip-text="${escapeHtml(it.tipText)}"` : ''} aria-label="${escapeHtml(it.label)} (${it.key})">${it.icon}<kbd>${it.key}</kbd><span>${escapeHtml(it.label)}</span></button>`;
+    }).join('')).join('') : T.map(t => `${t.group ? `<div class="sk-grp">${t.group}</div>` : ''}${btn(t)}`).join(''))
       + (sk.set === 'diagram'
         ? `<div class="sk-fly dg-style" data-for="style" hidden><div class="dg-sws">${swatchHtml(sk.style.color)}</div>
             <div class="dg-row"><span class="seg seg-dark">${SIZES.map((z, i) => `<label><input type="radio" name="dg-size" value="${i}"${sk.style.size === i ? ' checked' : ''}><span>${z}</span></label>`).join('')}</span>
@@ -976,7 +1015,7 @@ export function createSketch(ctx) {
   function fitBar() {
     if (bar.hidden) return;
     bar.classList.remove('two');
-    const H = (bar.parentElement?.clientHeight || 0) - 16;
+    const H = (bar.parentElement?.clientHeight || 0) - (bar.classList.contains('m-bar') ? 150 : 16);   // grouped bar: under the zoom, above the numbers strip
     if (H > 0 && bar.offsetHeight > H) bar.classList.add('two');
   }
   window.addEventListener('resize', () => requestAnimationFrame(fitBar));
@@ -1082,7 +1121,7 @@ export function createSketch(ctx) {
         <div class="skc-row"><span>Rows</span><button type="button" data-k="rot-" title="Turn ([)">⟲</button><button type="button" data-k="rot0" title="Line up with the longest side">auto</button><button type="button" data-k="rot+" title="Turn (])">⟳</button>
           <button type="button" data-k="sh-" title="Slide rows (↑)">▲</button><button type="button" data-k="sh+" title="Slide rows (↓)">▼</button></div>
         <div class="skc-row"><span title="Landscape strip inside the lot edge">Edge buffer</span>${num('setback', o.setback || 0, 0, 100, 1, 42)}<span>${uLen()}</span>
-          <span title="Drag the blue accessible spaces to move them">Accessible</span>${o.accAt ? '<span class="skc-read">placed by hand</span><button type="button" data-k="accAuto" title="Back to the row ends nearest the building">auto</button>' : '<span class="skc-read">nearest the building — drag to move</span>'}</div>
+          <span title="Accessible spaces go at the row ends nearest the building; drag the blue spaces to move them">Accessible</span>${o.accAt ? '<span class="skc-read">placed by hand</span><button type="button" data-k="accAuto" title="Back to the row ends nearest the building">auto</button>' : '<span class="skc-read">auto</span>'}</div>
         <div class="skc-row"><label class="skc-chk"><input type="checkbox" data-k="endIslands"${o.endIslands ? ' checked' : ''}> End islands</label>
           <span>Island every</span>${num('islandEvery', o.islandEvery || 0, 0, 40, 1, 38)}<span>stalls</span></div>
         <div class="skc-row skc-read" data-o="read"></div>`;
@@ -1095,6 +1134,7 @@ export function createSketch(ctx) {
           <label class="skc-chk" title="The end you started drawing from (marked S)"><input type="checkbox" data-k="cut0"${cutsOf(o)[0] ? ' checked' : ''}> start</label>
           <label class="skc-chk" title="The end you finished drawing at (marked E)"><input type="checkbox" data-k="cut1"${cutsOf(o)[1] ? ' checked' : ''}> end</label></div>
         <div class="skc-row"><span title="Curb each side (left / right looking from the start, S)">Curb</span>${['curbL', 'curbR'].map(k => `<select data-k="${k}">${[['cg', 'Curb & gutter'], ['roll', 'Rollover'], ['ribbon', 'Ribbon'], ['none', 'None']].map(([v, l]) => `<option value="${v}"${(o[k] || 'cg') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
+        <div class="skc-row"><span title="Round every bend with a curve of this centerline radius (blank = sharp corners). Dragging a point afterwards keeps the shape as it is">Bends R</span>${num('bendR', bendOf(o) ?? '', 0, 5000, 5, 46)}<span>${uLen()}</span></div>
         <div class="skc-row"><span title="Cul-de-sac at the end (E): pavement radius, blank = none">Cul-de-sac R</span>${num('culR', o.culR ?? '', 0, 200, 1, 46)}<span>${uLen()}</span></div>
         <div class="skc-row"><span title="Homes of the Home tool's type and spacing along this road, set back from the back of walk / curb">Homes</span><button type="button" data-k="along" data-side="L" title="Left side">L</button><button type="button" data-k="along" data-side="R" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button>${num('setback', sk.homeSetback ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">${uLen()} back</span></div>
         <div class="skc-row"><span title="Sidewalk along each side (0 = none)">Walk</span>${num('walkL', o.walkL || 0, 0, 30, 1, 38)}${num('walkR', o.walkR || 0, 0, 30, 1, 38)}<span>${uLen()} wide</span></div>
@@ -1174,7 +1214,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o)])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + compHtml(kind, o); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -1194,7 +1234,7 @@ export function createSketch(ctx) {
     cardEl.hidden = false;
     // Pinned at the bottom-left of the view (beside the toolbar), so it never covers the blocks you're clicking.
     void x1; void y0; void W; void H;
-    cardEl.style.left = '78px'; cardEl.style.top = 'auto'; cardEl.style.bottom = '70px';
+    cardEl.style.left = `${bar.hidden ? 78 : Math.round(bar.offsetLeft + bar.offsetWidth + 8)}px`; cardEl.style.top = 'auto'; cardEl.style.bottom = '70px';
   }
   function floorsBy(o, dir) {
     if (o.prm) { o.prm.floors = Math.max(1, Math.min(120, o.prm.floors + dir)); if (o.prm.step && o.prm.step.at >= o.prm.floors) o.prm.step = null; regen(o); return true; }
@@ -1305,6 +1345,12 @@ export function createSketch(ctx) {
     if (k === 'mixIn' || k === 'plants') { if (t.value === '') delete o[k]; else o[k] = Math.max(0, Number.isFinite(v) ? v : 0); }
     if (k === 'setback' && sk.sel.kind === 'drive') { sk.homeSetback = t.value === '' ? null : Math.max(0, Number.isFinite(v) ? v : 0); sk.undo.pop(); return; }
     if (k === 'culR') { if (t.value === '' || !(v > 0)) delete o.culR; else o.culR = Math.min(200, v); }
+    if (k === 'bendR' && sk.sel.kind === 'drive') {
+      const R = t.value === '' ? 0 : Math.max(0, Math.min(5000, Number.isFinite(v) ? v : 0));
+      if (!bendOf(o) && !(o.ctl && o.ctlSig === ptsSig(o.pts))) o.ctl = o.pts.map(p => [...p]);
+      o.pts = R > 0 ? filletPath(o.ctl, R * perFt()) : o.ctl.map(p => [...p]);
+      if (R > 0) { o.bendR = R; o.ctlSig = ptsSig(o.pts); } else { delete o.bendR; delete o.ctl; delete o.ctlSig; }
+    }
     if (k === 'walkL' || k === 'walkR') o[k] = Math.max(0, Math.min(30, Number.isFinite(v) ? v : 0));
     if (t.name === 'skc-wg') { o.grade = t.value === 'slope' ? { slope: o.grade?.slope ?? 2, mode: o.grade?.mode || 'exact' } : null; t.blur(); }
     if (k === 'wslope' && o.grade) o.grade = { ...o.grade, slope: Math.max(0, Math.min(25, Number.isFinite(v) ? v : 2)) };
@@ -2889,6 +2935,11 @@ export function createSketch(ctx) {
     setRevitBuilding(o) { before(); const prev = sk.model.rvbs[0]; if (prev) o.use = prev.use || o.use; sk.model.rvbs = [o]; sk.rvCache?.clear(); sk.sel = { kind: 'revit', id: o.id }; changed(); },
     /** The drawn plan (everything undoable) as a JSON string, for options / iterations. */
     getPlan: () => snapshot(),
+    /** The shared map-toolbar layout (Site design + Sketch tools in groups); rebuilds the bar. */
+    setLayout(lay) { sk.layout = lay; if (sk.set === 'sketch') { buildBar(); setTool(sk.tool); } },
+    setTool: t => setTool(t),
+    toolList: () => TOOLS,
+    get tool() { return sk.tool; },
     /** Replace the drawn plan (undoable). null → empty plan. */
     setPlan(s) { before(); restore(s || JSON.stringify({})); },
     get version() { return sk.ver; },
@@ -2914,6 +2965,6 @@ export function createSketch(ctx) {
     overlay: () => { draw(); return canvas; },
     hasContent: () => sk.model.masses.length + sk.model.lots.length + sk.model.islands.length + sk.model.drives.length > 0,
     refreshVisibility() { canvas.hidden = !visible(); draw(); },
-    _sk: sk,
+    _sk: sk, _perFt: () => perFt(),
   };
 }

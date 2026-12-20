@@ -1184,3 +1184,24 @@ body.presenting .dz-opts, body.presenting .coach, body.presenting .v3-hint, body
 .view-tabs .tab { white-space: nowrap; }
 .skc-home .hm-t { min-width: 24px; height: 22px; border-radius: 5px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: inherit; font-weight: 700; cursor: pointer; } .skc-home .hm-t.on { background: var(--mode, #9c9cf2); color: #10131a; }
 #design-panel details.step[data-art="grading"] { display: none; }   /* empty: the tools and their options are on the map */
+
+/* One grouped map toolbar (Site design + Sketch): compact two-column grid, labels small, group heads span. */
+.sketch-bar.m-bar { display: grid; grid-template-columns: 50px 50px; gap: 2px; align-items: start; padding: 4px; }
+.sketch-bar.m-bar .sk-grp { grid-column: 1 / -1; padding: 5px 0 2px; margin-top: 1px; font-size: 8.5px; }
+.sketch-bar.m-bar > .sk-tool { width: 50px; height: 42px; gap: 2px; }
+.sketch-bar.m-bar > .sk-tool svg { width: 20px; height: 20px; }
+.sketch-bar.m-bar > .sk-tool span { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46px; }
+.sketch-bar.m-bar > .sk-tool kbd { top: 2px; right: 2px; font-size: 8px; padding: 1px 2px; }
+.sketch-bar.m-bar > .sk-tool.xt { opacity: .72; }
+.sketch-bar.m-bar > .sk-tool.xt:hover { opacity: 1; }
+.sketch-bar.m-bar.two { grid-template-columns: 50px 50px 50px; }
+.dz-bkind { display: flex; margin-bottom: 9px; }
+.dz-bkind[hidden] { display: none; }
+.dz-bkind button { flex: 1; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); padding: 5px 0; font: inherit; font-size: 12px; cursor: pointer; }
+.dz-bkind button:first-child { border-radius: 5px 0 0 5px; } .dz-bkind button:last-child { border-radius: 0 5px 5px 0; }
+.dz-bkind button.on { background: var(--mode); color: #111418; border-color: var(--mode); }
+.dz-opts p.hint { display: none; }
+/* The grouped bar sits under the zoom buttons; the boundary-drawing controls belong to Existing site only. */
+.sketch-bar.m-bar { top: 78px; transform: none; }
+.design-mode .leaflet-draw, .sketch-mode .leaflet-draw { display: none; }
+.design-mode .clear-control, .sketch-mode .clear-control { display: none; }

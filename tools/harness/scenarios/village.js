@@ -59,7 +59,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await page.waitForTimeout(600);
   const pk = await nums(); log('parking by type: ' + pk);
   if (!/PARKING 0 \/ 25/.test(pk)) fail('type A at 1 space + type B by ratio should need 25: ' + pk);
-  await time('lot', async () => { await page.keyboard.press('p'); await drag(cx + 60, cy - 90, cx + 170, cy + 40); await page.keyboard.press('Escape'); });
+  await time('lot', async () => { await page.keyboard.press('k'); await drag(cx + 60, cy - 90, cx + 170, cy + 40); await page.keyboard.press('Escape'); });
   await page.waitForTimeout(300);
   await shot('20-village-A');
   log('A+lot: ' + await nums());
@@ -87,6 +87,24 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   log('compare: ' + await page.$eval('#opt-cmp-pop', e => e.innerText.replace(/\s+/g, ' ')));
   await shot('21-village-compare');
   await page.click('#opt-cmp');
+  // Option C, the owner's "what if": a detention pond in the corner and one more row — straight from the one
+  // toolbar (O switches to grading, H back to homes). Before v0.88: tab, P, drag, tick pond, type, tab, H, drag.
+  let acts = 0;
+  await time('C-pond-row', async () => {
+    await page.click('#opt-add'); acts++;
+    await page.keyboard.press('o'); acts++;
+    await drag(cx + 70, cy + 70, cx + 150, cy + 130); await page.keyboard.press('Enter'); acts++;
+    await page.waitForSelector('.dz-pop [data-k="elev"]');
+    const e0 = Number(await page.inputValue('.dz-pop [data-k="elev"]'));
+    await page.fill('.dz-pop [data-k="elev"]', (e0 - 5).toFixed(2)); await page.keyboard.press('Enter'); acts++;
+    await page.mouse.move(cx, cy - 200); await page.keyboard.press('h'); acts++;
+    await page.keyboard.press('1'); await page.keyboard.down('Alt'); await drag(cx - 170, cy + 140, cx - 170 + 7 * 9, cy + 140); await page.keyboard.up('Alt'); acts++;
+    await page.keyboard.press('Escape');
+  });
+  await page.waitForTimeout(400);
+  const cN = await nums(); log(`C (${acts} actions): ` + cN);
+  if (!/DETENTION/i.test(cN)) fail('option C should show detention storage: ' + cN);
+  await shot('21b-option-C');
   await time('3d', async () => { await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1500); });
   await shot('22-village-3d');
   await time('present', async () => { await page.keyboard.press('`'); await page.waitForTimeout(400); });

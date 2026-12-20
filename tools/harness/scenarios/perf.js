@@ -6,7 +6,7 @@ module.exports = async ({ page, log, timings }) => {
   await page.click('.mode[data-mode="sketch"]');
   await page.keyboard.press('h'); await page.keyboard.press('2');
   await page.keyboard.down('Alt'); await drag(cx - 170, cy - 60, cx + 10, cy - 60); await drag(cx - 170, cy + 10, cx + 10, cy + 10); await page.keyboard.up('Alt');
-  await page.keyboard.press('p'); await drag(cx + 60, cy - 90, cx + 170, cy + 40); await page.keyboard.press('Escape');
+  await page.keyboard.press('k'); await drag(cx + 60, cy - 90, cx + 170, cy + 40); await page.keyboard.press('Escape');
   await page.click('#opt-add'); await page.keyboard.press('h'); await page.keyboard.press('3');
   await page.keyboard.down('Alt'); await drag(cx - 170, cy + 80, cx + 10, cy + 80); await page.keyboard.up('Alt');
   await page.waitForTimeout(500);
