@@ -391,7 +391,7 @@ export function createSketch(ctx) {
   const SAVED = ['masses', 'lots', 'islands', 'drives', 'notes', 'walks', 'plants', 'trees', 'rvbs', 'utils', 'upts'];
   const SAVEDO = ['dg', 'paint'];                    // diagram colours: undoable too
   function snapshot() { return JSON.stringify(Object.fromEntries([...SAVED, ...SAVEDO].map(k => [k, sk.model[k]]))); }
-  function before() { sk.undo.push(snapshot()); if (sk.undo.length > 80) sk.undo.shift(); sk.redo.length = 0; }
+  function before() { ctx.onBefore?.(); sk.undo.push(snapshot()); if (sk.undo.length > 80) sk.undo.shift(); sk.redo.length = 0; }
   function restore(s) { const o = JSON.parse(s); for (const k of SAVED) sk.model[k] = o[k] || []; sk.model.dg = o.dg || { ...DG0 }; sk.model.paint = o.paint || {}; if (sk.sel && !findSel()) sk.sel = null; changed(); }
   function changed(soft = false) {
     sk.ver++;
@@ -1243,11 +1243,13 @@ export function createSketch(ctx) {
   /** Every item with its measures, for the take-off. */
   /** Hard surface drawn in the Sketch (sf): roofs (footprints), lots, roads + their walks, sidewalks. Overlaps are not netted out. */
   function imperviousSf() {
+    if (sk.impC?.ver === sk.ver) return sk.impC.t;
     let t = 0;
     for (const o of sk.model.masses) if (!info(o).sheet) t += measure('mass', o).m.sf || 0;
     for (const o of sk.model.lots) t += measure('lot', o).m.sf || 0;
     for (const o of sk.model.drives) { const m = measure('drive', o).m; t += (m.sf || 0) + (m.walkSf || 0); }
     for (const o of sk.model.walks) t += measure('walk', o).m.sf || 0;
+    sk.impC = { ver: sk.ver, t };
     return t;
   }
   function quantities() {
@@ -3056,6 +3058,7 @@ export function createSketch(ctx) {
     /** The shared map-toolbar layout (Site design + Sketch tools in groups); rebuilds the bar. */
     setLayout(lay) { sk.layout = lay; if (sk.set === 'sketch') { buildBar(); setTool(sk.tool); } },
     setTool: t => setTool(t),
+    undo: () => doUndo(), redo: () => doRedo(), canUndo: () => sk.undo.length > 0, canRedo: () => sk.redo.length > 0,
     toolList: () => TOOLS,
     get tool() { return sk.tool; },
     /** Replace the drawn plan (undoable). null → empty plan. */

@@ -2726,7 +2726,12 @@ function designChanged() {
   if (dzChg.des !== des || now - dzChg.at > 60) dzChg = { des, at: now, v: des.changed };
   return dzChg.v;
 }
+// One undo order across Site design and Sketch: Ctrl+Z undoes the last change wherever it was made (switching to
+// that mode), so the one toolbar has one history.
+var UNDO = { order: [], redo: [] };
+function undoHook(m) { UNDO.order.push(m); if (UNDO.order.length > 300) UNDO.order.shift(); UNDO.redo.length = 0; }
 const sketch = createSketch({
+  onBefore: () => undoHook('sk'),
   // The incorporated city the site is in (US Census TIGERweb), for parking ratios from its code.
   jurisdiction: async site => { const b = state.rect?.getBounds(); if (!b || site !== state.result) return null; const c = b.getCenter(); return placeAt(c.lat, c.lng); },
   map, $, escapeHtml, toScreen, triangulate, idb,
@@ -4170,6 +4175,25 @@ document.addEventListener('click', e => {
   if (b.dataset.xtool) mtPick(b.dataset.xmode, b.dataset.xtool); else mtPick('design', b.dataset.tool);
 }, true);
 mtBuild();
+{
+  const cp = Design.prototype.checkpoint;
+  Design.prototype.checkpoint = function (...a) { if (this === dz.design) undoHook('dz'); return cp.apply(this, a); };
+}
+window.addEventListener('keydown', e => {
+  if ((dz.mode !== 'design' && dz.mode !== 'sketch') || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  const k = e.key.toLowerCase(), redo = k === 'y' || (k === 'z' && e.shiftKey);
+  if (k !== 'z' && k !== 'y') return;
+  const from = redo ? UNDO.redo : UNDO.order, to = redo ? UNDO.order : UNDO.redo;
+  const can = m => (m === 'dz' ? !!dz.design && (redo ? dz.design.redo.length : dz.design.undo.length) > 0 : redo ? sketch.canRedo() : sketch.canUndo());
+  const m = from.at(-1);
+  if (!m || !can(m)) return;                                  // nothing recorded: the mode's own handler decides
+  from.pop(); to.push(m);
+  if (m === (dz.mode === 'design' ? 'dz' : 'sk')) return;    // same mode: its own handler does it
+  e.preventDefault(); e.stopPropagation();
+  if (m === 'dz') { setMode('design'); if (redo ? dz.design.doRedo() : dz.design.doUndo()) dzAfterChange(); }
+  else { setMode('sketch'); redo ? sketch.redo() : sketch.undo(); }
+}, true);
 // One key map: a letter picks its tool in whichever mode it lives (Site design and Sketch; not Diagram or Walk).
 window.addEventListener('keydown', e => {
   if (!mtLayout || (dz.mode !== 'design' && dz.mode !== 'sketch') || !state.result || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
@@ -5161,7 +5185,7 @@ function projDetach() {
 // =====================================================================================================
 /** Live numbers for the plan on the map. Quantities only — no costs until a cost table exists. */
 function planMetrics() {
-  const site = state.result, m = { units: site?.units || 'ft' };
+  const site = state.result, m = { u: site?.units || 'ft' };   // m.units is the home count
   if (!site) return m;
   m.acres = state.siteAcres || null;
   if (dz.design && dz.site === site) {
@@ -5235,7 +5259,7 @@ const optVol = (v, u) => v == null ? '—' : u === 'm' ? `${fmt(v, 0)} m³` : `$
 const optArea = (v, u) => v == null ? '—' : `${fmt(v, 0)} ${u === 'm' ? 'm²' : 'sf'}`;
 /** Each number: [key, label, text, state ('ok' | 'warn' | 'bad' | '')]. */
 function metricCells(m) {
-  const u = m.units, cells = [];
+  const u = m.u || state.result?.units || 'ft', cells = [];   // (m.units = homes)
   if (m.units) {
     cells.push(['units', 'Homes', fmt(m.units, 0), '']);
     if (m.acres) cells.push(['dens', 'Homes / ac', fmt(m.units / m.acres, 1), '']);

@@ -49,6 +49,18 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await page.click('.m-bar:not([hidden]) [data-xtool="home"]'); await page.waitForTimeout(300);
   const s3 = await state(); if (s3.mode !== 'sketch' || s3.sk !== 'home') fail('home proxy: ' + JSON.stringify(s3));
   await shot('31-toolbar-sketch');
+  // One undo history across modes: pad (grading) then a home (sketch); Ctrl+Z twice undoes both, switching mode.
+  const cnt = () => page.evaluate(() => ({ mode: window.__c2r.dz.mode, pads: window.__c2r.dz.design.features.length, homes: window.__c2r.sketch._sk.model.masses.length }));
+  await page.keyboard.press('p'); await drag(cx - 200, cy - 150, cx - 140, cy - 100); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  await page.mouse.move(cx, cy + 200); await page.keyboard.press('h'); await page.mouse.click(cx + 150, cy - 150, { modifiers: ['Alt'] }); await page.waitForTimeout(200);
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+  const c0 = await cnt();
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(150); const c1 = await cnt();
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(400); const c2 = await cnt();
+  await page.keyboard.press('Control+y'); await page.waitForTimeout(400); const c3 = await cnt();
+  await page.keyboard.press('Control+y'); await page.waitForTimeout(300); const c4 = await cnt();
+  log('undo across modes: ' + [c0, c1, c2, c3, c4].map(c => `${c.mode}/${c.pads}p/${c.homes}h`).join(' → '));
+  if (c1.homes !== c0.homes - 1 || c2.pads !== c0.pads - 1 || c2.mode !== 'design' || c3.pads !== c0.pads || c4.homes !== c0.homes || c4.mode !== 'sketch') fail('cross-mode undo / redo');
   // Diagram keeps its own tools.
   await page.click('.mode[data-mode="diagram"]'); await page.waitForTimeout(300);
   const dg = await page.$$eval('.sketch-bar:not([hidden]) > .sk-tool', bs => bs.map(b => b.dataset.tool).join());
