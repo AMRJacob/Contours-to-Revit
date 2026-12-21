@@ -3117,6 +3117,8 @@ export function createSketch(ctx) {
   const isRect = P => P.length === 4 && [0, 1, 2, 3].every(i => { const a = P[(i + 3) % 4], b = P[i], c = P[(i + 1) % 4]; const u = [a[0] - b[0], a[1] - b[1]], v = [c[0] - b[0], c[1] - b[1]]; return Math.abs(u[0] * v[0] + u[1] * v[1]) < 1e-6 * (Math.hypot(...u) * Math.hypot(...v) + 1e-12); });
   function up(ev) {
     if (!sk.active) return;
+    // The browser drops moves on a fast drag: finish at the point where the button came up, not at the last one seen.
+    if (ev && 'xy' in ev && !sk.draw?.pts && (sk.draw || sk.drag || sk.op)) move(ev);
     sk.snap = null;
     if (sk.set === 'diagram') { noteUp(ev); return; }
     if (sk.op) { endOp(); return; }
