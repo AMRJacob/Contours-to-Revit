@@ -33,5 +33,11 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   log(`expected ≈ ${Math.round(V)} cf (pad ${chk.out.w.toFixed(1)} x ${chk.out.h.toFixed(1)}, ${r}:1)`);
   const got = Number(note.replace(/,/g, '').match(/Storage (\d+)/)?.[1]);
   if (!(Math.abs(got - V) / V < 0.01)) fail(`storage ${got} vs ${Math.round(V)}`);
+  // Drainage area: the routing on a plain tilted plane (a pond 20 nodes wide catches the 20 × 80 nodes above it), then the site's own figure.
+  const cat = await page.evaluate(async () => { const { Flow } = await import([...document.scripts].find(q => /js\/app\.js/.test(q.src)).src.replace('app.js', 'flow.js')); const n = 100, z = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) z[j * n + i] = j * 0.05; const F = new Flow({ x0: 0, y0: 0, s: 1, nx: n, ny: n }, z, 1), hit = new Uint8Array(n * n); let c = 0; for (const q of F.order) { const i = q % n, j = (q / n) | 0, t = F.to[q]; hit[q] = (t >= 0 && hit[t]) || (j === 20 && i >= 40 && i < 60) ? 1 : 0; c += hit[q]; } return c; });
+  log('tilted plane catchment: ' + cat + ' nodes (want 1600)'); if (cat !== 1600) fail('catchment on a plane');
+  await page.waitForTimeout(900);
+  const dr = (await page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' '))).match(/TO POND ([\d.]+) ac/i); log('drains to the pond: ' + (dr && dr[0]));
+  if (!dr || !(Number(dr[1]) > 0.4) || Number(dr[1]) > 54) fail('no drainage area for the pond');
   await shot('50-pond');
 };

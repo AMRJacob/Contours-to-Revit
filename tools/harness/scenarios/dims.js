@@ -33,6 +33,11 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   l = await last('lots'); if (!near(l.L[0], 130, 1e-6)) fail('click-edit: ' + l.L[0]);
   await page.keyboard.press('Control+z'); await page.waitForTimeout(60);
   if (!near((await last('lots')).L[0], 124 + 6.5 / 12, 1e-6)) fail('undo of a typed dimension');
+  // Stall and aisle sizes per lot: blank = the usual sizes shown as placeholders.
+  const cap = () => page.$eval('.sk-card [data-o="read"]', e => Number(e.textContent.match(/^(\d+) spaces/)[1]));
+  const c0 = await cap(); await page.click('.sk-card .skc-more[data-more="lot"] summary'); await page.fill('.sk-card [data-k="dim.stallW"]', '12'); await page.keyboard.press('Enter'); await page.waitForTimeout(60); const c1 = await cap();
+  await page.fill('.sk-card [data-k="dim.stallW"]', ''); await page.keyboard.press('Enter'); await page.waitForTimeout(60); const c2 = await cap();
+  log(`spaces at 9 / 12 / 9 ft stalls: ${c0} / ${c1} / ${c2}`); if (!(c1 < c0) || c2 !== c0) fail('stall width');
   // 4. A bent road, rounded: the first leg typed keeps the second leg and the bend.
   await page.keyboard.press('d'); await page.mouse.click(cx - 150, cy - 40, { modifiers: ['Alt'] });
   await type('200,0'); await page.keyboard.press('Enter'); await type('150,60'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await page.keyboard.press('v');

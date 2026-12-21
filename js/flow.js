@@ -89,7 +89,7 @@ export class Flow {
       const dx = (t % nx) - (c % nx), dy = ((t / nx) | 0) - ((c / nx) | 0), L = Math.hypot(dx, dy) || 1;
       rx[c] = dx / L; ry[c] = dy / L;
     }
-    this.zf = zf; this.to = to; this.acc = acc; this.dp = dp; this.rx = rx; this.ry = ry;
+    this.zf = zf; this.to = to; this.order = order.subarray(0, no); this.acc = acc; this.dp = dp; this.rx = rx; this.ry = ry;
   }
   _node(x, y) {
     const { x0, y0, s, nx, ny } = this.g, i = Math.round((x - x0) / s), j = Math.round((y - y0) / s);

@@ -3371,6 +3371,29 @@ function pondOf(f) {
   const V = A * h + P * r * h * h / 2 + Math.PI * r * r * h * h * h / 3;
   return { wse, h, V, A, typed: Number.isFinite(f.p.wse) };
 }
+/** Ground inside the site that drains to the ponds (native area → acres by the caller): follows the proposed surface
+ *  downhill, pits filling and spilling. Worked out when the page is idle after a change; null until then. */
+var drainC = { key: '', area: null, t: 0 };
+function drainToPonds() {
+  const des = dz.design, site = dz.site; if (!des || !site) return null;
+  const ponds = des.features.filter(f => f.type === 'pad' && f.p.pond && f.out); if (!ponds.length) return null;
+  const key = `${v3SiteId(site)}|${des.version}`; if (drainC.key === key) return drainC.area;
+  clearTimeout(drainC.t);
+  drainC.t = setTimeout(() => {
+    if (dz.design !== des || `${v3SiteId(site)}|${des.version}` !== key) return;
+    const g0 = des.g, st = Math.max(1, Math.ceil(Math.sqrt(g0.nx * g0.ny / 120000))), nx = Math.floor((g0.nx - 1) / st) + 1, ny = Math.floor((g0.ny - 1) / st) + 1, z = new Float32Array(nx * ny);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = des.z[j * st * g0.nx + i * st];
+    const F = new Flow({ x0: g0.x0, y0: g0.y0, s: g0.s * st, nx, ny }, z, site.toOut || 1), hit = new Uint8Array(nx * ny), inP = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+    const Q = ponds.map(f => Design.padOutline(f.geom, f.p.rot));
+    let n = 0;
+    for (const q of F.order) {                             // downstream nodes come first
+      if (z[q] !== z[q]) continue;
+      const to = F.to[q]; hit[q] = (to >= 0 && hit[to]) || Q.some(P => inP(P, g0.x0 + (q % nx) * g0.s * st, g0.y0 + Math.floor(q / nx) * g0.s * st)) ? 1 : 0; n += hit[q];
+    }
+    drainC.key = key; drainC.area = n * (g0.s * st * (site.toOut || 1)) ** 2; optRenderNums();
+  }, 350);
+  return drainC.area;                                      // the last figure until the new one is ready
+}
 /** A new pond takes the depth below ground of the last pond whose bottom was typed (the user's own figure). */
 function dzPondDepth(f) {
   if (!f?.p.pond || !(dz.pondDepth > 0) || Number.isFinite(f.p.elev)) return;
@@ -5234,7 +5257,7 @@ function planMetrics() {
     m.cut = ew.cut; m.fill = ew.fill; m.graded = dz.design.changed;
     m.features = dz.design.features.length;
     const ponds = dz.design.features.map(pondOf).filter(Boolean);
-    if (ponds.length) m.storage = ponds.reduce((a, q) => a + q.V, 0);
+    if (ponds.length) { m.storage = ponds.reduce((a, q) => a + q.V, 0); const a = drainToPonds(); if (a != null) m.drain = a; }
   }
   try {
     const st = sketch.stats();
@@ -5317,6 +5340,7 @@ function metricCells(m) {
   if (m.impPct != null) cells.push(['imp', 'Impervious', `${fmt(m.impPct, 0)}%`, '']);
   if (m.qPeak != null) cells.push(['q', 'Peak Q', `${fmt(m.qPeak, 1)} cfs`, '']);
   if (m.storage != null) cells.push(['store', 'Detention', u === 'm' ? `${fmt(m.storage, 0)} m³` : `${fmt(m.storage, 0)} cf`, '']);
+  if (m.storage != null && m.drain != null) cells.push(['drain', 'To pond', u === 'm' ? `${fmt(m.drain / 10000, 2)} ha` : `${fmt(m.drain / SQFT_PER_ACRE, 1)} ac`, '']);
   if (m.graded) { const n = m.fill - m.cut; cells.push(['net', 'Net', `${n > 0 ? '+' : n < 0 ? '−' : ''}${optVol(Math.abs(n), u)}`, '']); }
   if (m.cost != null) cells.push(['cost', 'Cost', `$${fmt(m.cost, 0)}`, m.unpriced ? 'warn' : '']);
   if (!cells.length) cells.push(['none', 'Plan', '—', '']);
