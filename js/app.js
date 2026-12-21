@@ -2733,6 +2733,7 @@ var UNDO = { order: [], redo: [] };
 function undoHook(m) { UNDO.order.push(m); if (UNDO.order.length > 300) UNDO.order.shift(); UNDO.redo.length = 0; }
 const sketch = createSketch({
   onBefore: () => undoHook('sk'),
+  onUnBefore: () => { if (UNDO.order.at(-1) === 'sk') UNDO.order.pop(); },
   // The incorporated city the site is in (US Census TIGERweb), for parking ratios from its code.
   jurisdiction: async site => { const b = state.rect?.getBounds(); if (!b || site !== state.result) return null; const c = b.getCenter(); return placeAt(c.lat, c.lng); },
   map, $, escapeHtml, toScreen, triangulate, idb,

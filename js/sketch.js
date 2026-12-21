@@ -511,10 +511,13 @@ export function createSketch(ctx) {
   const SAVED = ['masses', 'lots', 'islands', 'drives', 'notes', 'walks', 'plants', 'trees', 'rvbs', 'utils', 'upts', 'dims'];
   const SAVEDO = ['dg', 'paint'];                    // diagram colours: undoable too
   function snapshot() { return JSON.stringify(Object.fromEntries([...SAVED, ...SAVEDO].map(k => [k, sk.model[k]]))); }
+  /** Take back a before() that led to no change. */
+  function unBefore() { sk.undo.pop(); ctx.onUnBefore?.(); }
   function before() { ctx.onBefore?.(); sk.undo.push(snapshot()); if (sk.undo.length > 80) sk.undo.shift(); sk.redo.length = 0; }
   function restore(s) { const o = JSON.parse(s); for (const k of SAVED) sk.model[k] = o[k] || []; sk.model.dg = o.dg || { ...DG0 }; sk.model.paint = o.paint || {}; if (sk.sel && !findSel()) sk.sel = null; changed(); }
   function changed(soft = false) {
     sk.ver++;
+    follow();
     for (const d of sk.model.dims || []) if (d.refs?.some(Boolean)) d.pts = dimPts(d).map(p => [...p]);
     draw(); panel(); card(); live();
     ctx.onNumbers?.();                             // the numbers strip: right away, not after the soft delay
@@ -525,7 +528,7 @@ export function createSketch(ctx) {
   }
   /** Quick refresh of the 3D blocks while dragging (the full rebuild waits until the drag pauses). */
   function live() { if (!sk.v3 || sk.liveQ) return; sk.liveQ = requestAnimationFrame(() => { sk.liveQ = 0; ctx.onLive?.(); }); }
-  function dragged() { sk.ver++; draw(); panel(); live(); clearTimeout(sk.softT); sk.softT = setTimeout(() => ctx.onChange?.(), 160); }
+  function dragged() { sk.ver++; follow(); draw(); panel(); live(); clearTimeout(sk.softT); sk.softT = setTimeout(() => ctx.onChange?.(), 160); }
   async function save() { if (sk.key) await ctx.idb.set(sk.key, sk.model).catch(() => {}); }
   const findSel = () => (sk.sel ? list(sk.sel.kind)?.find(o => o.id === sk.sel.id) : null);
 
@@ -1253,6 +1256,8 @@ export function createSketch(ctx) {
       .replace('<summary>More</summary>', `<summary>Copy${line ? ' · offset' : ''}</summary>`);
   }
   const cpVal = k => cardEl.querySelector(`[data-cp="${k}"]`)?.value ?? '';
+  /** A copy stands on its own: no row, no source line; a copied road lays out its own rows. */
+  function freeCopy(o) { delete o.rd; delete o.from; if (o.rows) for (const r of Object.values(o.rows)) Object.assign(r, { gaps: [], ids: [], ts: [], cs: [], sig: '' }); }
   function arrayCopy() {
     const o = findSel(), kind = sk.sel?.kind; if (!o) return;
     const n = Math.max(1, Math.min(200, Math.round(Number(cpVal('n'))) || 1)), dist = parseLen(cpVal('d')), P = dimBase(kind, o);
@@ -1260,29 +1265,35 @@ export function createSketch(ctx) {
     const a = cpVal('a') !== '' ? Number(cpVal('a')) * Math.PI / 180 : kind === 'mass' && o.prm && P.length === 4 ? Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]) : 0;
     before();
     for (let i = 1; i <= n; i++) {
-      const q = JSON.parse(JSON.stringify(o)), dx = Math.cos(a) * dist * i, dy = Math.sin(a) * dist * i; q.id = uid();
+      const q = JSON.parse(JSON.stringify(o)), dx = Math.cos(a) * dist * i, dy = Math.sin(a) * dist * i; q.id = uid(); freeCopy(q);
       mapObj(q, p => [p[0] + dx, p[1] + dy, ...p.slice(2)]); list(kind).push(q);
     }
     cardEl.dataset.sig = ''; flash(`${n} cop${n > 1 ? 'ies' : 'y'}`); changed();
+  }
+  /** Lay line o parallel to src, d ft to its left (− = right). A road beside a road keeps true curves, concentric with the first. */
+  function layOffset(o, kind, src, d) {
+    for (const x of ['ctl', 'ctlSig', 'bendR', 'bendRs', 'bendEff']) delete o[x];
+    o.pts = offsetLine(src.pts, d * perFt());
+    if (kind === 'drive' && src.ctl && rounded(src)) {
+      o.ctl = offsetLine(src.ctl, d * perFt()); o.bendRs = {};
+      for (let i = 1; i < src.ctl.length - 1; i++) {
+        const [A, B, C] = [src.ctl[i - 1], src.ctl[i], src.ctl[i + 1]], turn = Math.sign((B[0] - A[0]) * (C[1] - B[1]) - (B[1] - A[1]) * (C[0] - B[0]));
+        if (src.bendEff?.[i] > 0) o.bendRs[i] = Math.max(0, Math.round((src.bendEff[i] - turn * d) * 100) / 100);
+      }
+      regenBends(o);
+    }
+    o.from = { id: src.id, d, src: lineSig(src.pts), mine: lineSig(o.pts) };
   }
   function offsetCopy(side) {
     const o = findSel(), kind = sk.sel?.kind, d = parseLen(cpVal('o')), as = cpVal('as'); if (!o || !isLine(kind)) return;
     if (!(d > 0)) { flash('Type the offset, e.g. 10\''); return; }
     const k = as === '' ? kind : as.startsWith('u:') ? 'util' : as;
-    const src = offsetLine(o.pts, d * side);
     before();
-    const q = as === '' ? { ...JSON.parse(JSON.stringify(o)), id: uid(), pts: src } : { id: uid(), pts: src };
-    for (const x of ['ctl', 'ctlSig', 'bendR', 'bendRs', 'bendEff', 'rj']) delete q[x];
-    if (kind === 'drive' && k === 'drive' && rounded(o)) {        // road from road: the bends stay curves, concentric with the first
-      q.ctl = offsetLine(o.ctl, d * side); q.bendRs = {};
-      for (let i = 1; i < o.ctl.length - 1; i++) {
-        const [A, B, C] = [o.ctl[i - 1], o.ctl[i], o.ctl[i + 1]], turn = Math.sign((B[0] - A[0]) * (C[1] - B[1]) - (B[1] - A[1]) * (C[0] - B[0]));
-        if (o.bendEff?.[i] > 0) q.bendRs[i] = Math.max(0, Math.round((o.bendEff[i] - side * turn * d / perFt()) * 100) / 100);
-      }
-      regenBends(q);
-    }
+    const q = as === '' ? { ...JSON.parse(JSON.stringify(o)), id: uid() } : { id: uid() };
+    for (const x of ['rj', 'rows']) delete q[x];
     if (k === 'util' && as) { q.ut = as.slice(2); if (sk.utilSize) q.size = sk.utilSize; } else if (as === 'walk') q.w = sk.walkW; else if (as === 'drive') q.w = 24;
-    (list(k)).push(q); sk.sel = { kind: k, id: q.id }; changed();
+    layOffset(q, k, o, d / perFt() * side);
+    list(k).push(q); sk.sel = { kind: k, id: q.id }; changed();
   }
 
   // ---------------------------------------------------------------- toolbar
@@ -1342,23 +1353,25 @@ export function createSketch(ctx) {
    * from the back of the walk (or the curb) by `setback` ft, width along the road. Skips spots that hit a home
    * already there or the cul-de-sac bulb.
    */
-  function homesAlong(d, sides, setback) {
-    const T = homeTypeOf(sk.homeType), oc = homeOC(T) * perFt(), w = (d.w || 24) * perFt(), out = [];
-    const bulb = culBulb(d), taken = sk.model.masses.filter(m => m.home && m.prm?.pts).map(m => m.prm.pts);
+  function homesAlong(d, sides, row) {
+    const T = homeTypeOf(row.t), oc = Math.max(T.w + 2, row.oc || T.w + 10) * perFt(), w = (d.w || 24) * perFt(), out = [], setback = row.sb || 0;
+    const mine = new Set(row.ids || []), gaps = row.gaps || [];
+    const bulb = culBulb(d), taken = sk.model.masses.filter(m => m.home && m.prm?.pts && !mine.has(m.id)).map(m => m.prm.pts);
     // Other roads (with their walks) and lots are taken too.
-    const ways = sk.model.drives.filter(q => q !== d).flatMap(q => { const W = ((q.w || 24) + 1) * perFt() + 2 * Math.max(q.walkL || 0, q.walkR || 0) * perFt(), L = q.pts.slice(1).map((p, i) => lanePoly(q.pts[i], p, W)), b = culBulb(q); return b ? [...L, b] : L; }).concat(sk.model.lots.map(l => l.pts));
-    const hits = (P, Q) => P.some(p => inPoly(Q, ...p)) || Q.some(p => inPoly(P, ...p)) || P.some((a, i) => { const b = P[(i + 1) % P.length]; return Q.some((c, j) => { const e = Q[(j + 1) % Q.length], o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) !== o(a, b, e) && o(c, e, a) !== o(c, e, b); }); });
-    const clash = ring => ways.some(Q => hits(ring, Q)) || taken.some(P => ring.some(p => inPoly(P, ...p)) || P.some(p => inPoly(ring, ...p))) || (bulb && ring.some(p => inPoly(bulb, ...p)));
+    const ways = sk.model.drives.filter(q => q !== d).flatMap(q => { const W = ((q.w || 24) + 1) * perFt() + 2 * Math.max(q.walkL || 0, q.walkR || 0) * perFt(), L = q.pts.slice(1).map((p, i) => lanePoly(q.pts[i], p, W)), b = culBulb(q); return b ? [...L, b] : L; }).concat(sk.model.lots.map(l => l.pts), d.pts.slice(1).map((p, i) => lanePoly(d.pts[i], p, ((d.w || 24) + 0.8) * perFt())));      // and this road itself, round a bend
+    const hits = (P, Q) => overlap(bbox(P), bbox(Q)) && (P.some(p => inPoly(Q, ...p)) || Q.some(p => inPoly(P, ...p)) || P.some((a, i) => { const b = P[(i + 1) % P.length]; return Q.some((c, j) => { const e = Q[(j + 1) % Q.length], o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) !== o(a, b, e) && o(c, e, a) !== o(c, e, b); }); }));
+    const clash = ring => ways.some(Q => hits(ring, Q)) || taken.some(P => hits(ring, P)) || (bulb && ring.some(p => inPoly(bulb, ...p)));
     for (const [side, sgn] of [['L', 1], ['R', -1]]) {
       if (!sides.includes(side)) continue;
       const walk = (d['walk' + side] || 0) * perFt();
       const off = w / 2 + (walk ? walk + 0.5 * perFt() : 0.5 * perFt()) + (setback || 0) * perFt() + T.d * perFt() / 2;
       const drv = (walk ? walk + 0.5 * perFt() : 0.5 * perFt()) / perFt() + (setback || 0);   // back of curb → front wall
-      const put = (a, ux, uy, t) => {
+      const put = (a, ux, uy, t, st) => {
+        if (gaps.some(q => Math.abs(q - st) < oc / 2 / perFt())) return;      // a home taken out or moved away by hand
         const nx = -uy * sgn, ny = ux * sgn, rot = Math.atan2(uy, ux) * 180 / Math.PI, c = [a[0] + ux * t + nx * off, a[1] + uy * t + ny * off];
         const keep = sk.homeRot; sk.homeRot = rot; const ring = homeRing(c, T); sk.homeRot = keep;
         if (clash(ring)) return;
-        taken.push(ring); out.push({ c, rot, drv });
+        taken.push(ring); out.push({ c, rot, drv, t: st });
       };
       if (d.ctl && rounded(d)) {
         // A rounded road: each home square to the road where it stands, spaced so the closer of its front and back
@@ -1385,18 +1398,75 @@ export function createSketch(ctx) {
         };
         if (Lt >= 2 * hw) {
           const r0 = run(hw), r1 = run(hw + Math.max(0, Lt - hw - r0.at(-1)) / 2);       // centred on the road where that fits as many
-          for (const t of r1.length >= r0.length ? r1 : r0) { const q = at(t); put(q.p, q.ux, q.uy, 0); }
+          for (const t of r1.length >= r0.length ? r1 : r0) { const q = at(t); put(q.p, q.ux, q.uy, 0, t / perFt()); }
         }
         continue;
       }
-      for (let i = 0; i < d.pts.length - 1; i++) {
+      for (let i = 0, run = 0; i < d.pts.length - 1; run += Math.hypot(d.pts[i + 1][0] - d.pts[i][0], d.pts[i + 1][1] - d.pts[i][1]), i++) {
         const a = d.pts[i], b = d.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < oc) continue;
         const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
         const n = Math.floor((L - T.w * perFt()) / oc) + 1, start = (L - (n - 1) * oc) / 2;
-        for (let k = 0; k < n; k++) put(a, ux, uy, start + k * oc);
+        for (let k = 0; k < n; k++) put(a, ux, uy, start + k * oc, (run + start + k * oc) / perFt());
       }
     }
     return out;
+  }
+  // Rows of homes belong to their road (d.rows.L / .R = { t: type, oc, sb, gaps, ids, ts, cs, sig }): change the road, the
+  // type, the spacing or the setback and the row is laid out again, each home keeping its own type, components, pad and
+  // floor. A home moved, reshaped or deleted by hand leaves the row and its place stays open.
+  // Lines made with Offset (o.from = { id, d }) stay parallel to their source until they are edited themselves.
+  function follow() {
+    const M = sk.model;
+    for (const kind of ['walk', 'drive', 'util']) for (const o of list(kind) || []) {
+      if (!o.from) continue;
+      const src = ['drive', 'walk', 'util'].map(k => list(k)?.find(q => q.id === o.from.id)).find(Boolean);
+      if (!src || lineSig(o.pts) !== o.from.mine) { delete o.from; continue; }
+      if (lineSig(src.pts) === o.from.src) continue;
+      layOffset(o, kind, src, o.from.d);
+    }
+    const byId = new Map(M.masses.map(m => [m.id, m])), free = m => m.home && !m.rd && m.prm?.pts;
+    for (const d of M.drives) for (const side of ['L', 'R']) {
+      const row = d.rows?.[side]; if (!row) continue;
+      const mid = m => { const P = m.prm.pts; return [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2]; };
+      const ids = [], drop = [];
+      row.ids.forEach((id, i) => {
+        const m = byId.get(id), c = m?.prm?.pts?.length === 4 && m.rd === d.id ? mid(m) : null;
+        if (c && Math.hypot(c[0] - row.cs[i][0], c[1] - row.cs[i][1]) < 0.02 * perFt()) { ids.push(id); return; }
+        if (m) delete m.rd; row.gaps.push(row.ts[i]); drop.push(i);
+      });
+      const T = homeTypeOf(row.t), near = sk.model.drives.filter(q => q !== d).map(q => [lineSig(q.pts), q.w, q.walkL, q.walkR, q.culR]);
+      const sig = JSON.stringify([lineSig(d.pts), d.w, d.walkL || 0, d.walkR || 0, d.culR || 0, row.t, row.oc || 0, row.sb || 0, row.gaps.length, T.w, T.d, near, M.lots.map(l => lineSig(l.pts)), M.masses.filter(free).map(m => lineSig(m.prm.pts))]);
+      if (sig === row.sig && !drop.length) continue;
+      const old = row.ids.filter((_, i) => !drop.includes(i)).map(id => byId.get(id));
+      row.ids = old.map(m => m.id);
+      const spots = homesAlong(d, side, row), keep = sk.homeRot, uses = scheme().uses, use = uses.some(u => u.key === 'residential') ? 'residential' : uses[0].key;
+      const made = spots.map((q, i) => {
+        let m = old[i]; const like = m || old.at(-1);
+        if (!m) { m = { id: uid(), use: like?.use || use, ftf: like?.ftf || (metric() ? 3 : 10), home: row.t, prm: { floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } }; if (like) for (const k of ['comp', 'pad', 'ff', 'qtyOv']) if (like[k] != null) m[k] = JSON.parse(JSON.stringify(like[k])); if (like?.prm.roof) m.prm.roof = { ...like.prm.roof }; M.masses.push(m); }
+        const Tm = homeTypeOf(m.home); sk.homeRot = q.rot;
+        // A home of another type in the row keeps its front wall on the setback line.
+        const sh = (Tm.d - T.d) / 2 * perFt() * (side === 'L' ? 1 : -1), a = (q.rot + 90) * Math.PI / 180, c = [q.c[0] + Math.cos(a) * sh, q.c[1] + Math.sin(a) * sh];
+        m.prm.pts = homeRing(c, Tm); m.rd = d.id; if (q.drv > 0) m.drv = Math.round(q.drv * 10) / 10; else delete m.drv;
+        regen(m); return { m, c };
+      });
+      sk.homeRot = keep;
+      const gone = new Set(old.slice(spots.length).map(m => m.id)); if (gone.size) { M.masses = M.masses.filter(m => !gone.has(m.id)); if (sk.sel && gone.has(sk.sel.id)) sk.sel = null; }
+      Object.assign(row, { ids: made.map(q => q.m.id), ts: spots.map(q => q.t), cs: made.map(q => q.c), sig });
+    }
+  }
+  const lineSig = P => { let h = P.length; for (const p of P) h = (h * 31 + Math.round(p[0] * 200) * 7 + Math.round(p[1] * 200)) % 9007199254740; return h; };
+  /** Rows on one or both sides of a road on (with the Home tool's type and spacing) or off. */
+  function toggleRows(d, sides) {
+    before();
+    const on = [...sides].every(q => d.rows?.[q]);
+    for (const q of sides) {
+      if (on) { const gone = new Set(d.rows[q].ids); sk.model.masses = sk.model.masses.filter(m => !gone.has(m.id)); delete d.rows[q]; }
+      else if (!d.rows?.[q]) { const o = Object.values(d.rows || {})[0]; (d.rows ||= {})[q] = { t: o?.t || sk.homeType, oc: o ? o.oc : sk.homeOC || null, sb: o ? o.sb : sk.homeSetback || 0, gaps: [], ids: [], ts: [], cs: [], sig: '' }; }
+    }
+    if (d.rows && !Object.keys(d.rows).length) delete d.rows;
+    cardEl.dataset.sig = ''; changed();
+    const n = Object.values(d.rows || {}).reduce((a, r) => a + r.ids.length, 0);
+    flash(on ? 'Homes removed' : n ? `${n} homes along the road` : 'No room for homes there');
   }
   const placeHome = c => placeHomes([c]);
   function drawHomeGhost(g) {
@@ -1638,7 +1708,8 @@ export function createSketch(ctx) {
           return `<div class="skc-row skc-bends"><span title="Each bend's own radius, numbered from the start (S)">Each bend</span>${Array.from({ length: n }, (_, k) => { const i = k + 1, own = o.bendRs?.[i], ask = own ?? o.bendR, got = rounded(o) ? o.bendEff?.[i] : null, short = ask > 0 && got != null && got < ask - 0.05;
             return `<label title="Bend ${i} (counting from the start, S): its own centerline radius — blank = the road's, 0 = sharp${short ? `. Only ${got} ${uLen()} fits between the neighbouring bends` : ''}"${short ? ' class="skc-short"' : ''}><span>${i}</span><input type="number" data-k="bendRi" data-i="${i}" min="0" max="5000" step="5" value="${own ?? ''}" placeholder="${o.bendR ?? ''}" style="width:46px">${short ? `<i>${got}</i>` : ''}</label>`; }).join('')}<span>${uLen()}</span></div>`; })()}
         <div class="skc-row"><span title="Cul-de-sac at the end (E): pavement radius, blank = none">Cul-de-sac R</span>${num('culR', o.culR ?? '', 0, 200, 1, 46)}<span>${uLen()}</span></div>
-        <div class="skc-row"><span title="Homes of the Home tool's type and spacing along this road, set back from the back of walk / curb">Homes</span><button type="button" data-k="along" data-side="L" title="Left side">L</button><button type="button" data-k="along" data-side="R" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button>${num('setback', sk.homeSetback ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">${uLen()} back</span></div>
+        ${(() => { const r = o.rows?.L || o.rows?.R, t = r?.t || sk.homeType, T = homeTypeOf(t); return `<div class="skc-row skc-home"><span title="A row of homes along either side. The row follows the road: move it, bend it, widen it and the homes go along; other roads and lots are kept clear">Homes</span>${homeTypes().map(q => `<button type="button" class="hm-t${q.id === t ? ' on' : ''}" data-k="rowT" data-ht="${q.id}" title="${q.name} · ${q.w} × ${q.d} ft">${q.id}</button>`).join('')}<button type="button" data-k="along" data-side="L" class="${o.rows?.L ? 'on' : ''}" title="Left side">L</button><button type="button" data-k="along" data-side="R" class="${o.rows?.R ? 'on' : ''}" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button></div>
+        <div class="skc-row"><span title="Spacing on centre (blank = width + 10 ft)">@</span>${num('rowOC', (r ? r.oc : sk.homeOC) ?? '', 0, 300, 1, 44).replace('>', ` placeholder="${T.w + 10}">`)}<span>ft o.c.</span>${num('setback', (r ? r.sb : sk.homeSetback) ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">${uLen()} back</span></div>`; })()}
         <div class="skc-row"><span title="Sidewalk along each side (0 = none)">Walk</span>${num('walkL', o.walkL || 0, 0, 30, 1, 38)}${num('walkR', o.walkR || 0, 0, 30, 1, 38)}<span>${uLen()} wide</span></div>
         <div class="skc-row"><label class="skc-chk" title="Traffic one way — arrows on the aisle"><input type="checkbox" data-k="oneWay"${o.oneWay ? ' checked' : ''}> One way</label>
           ${o.oneWay ? '<button type="button" data-k="flipDir" title="Turn the arrows around">⇄ reverse</button>' : ''}</div>
@@ -1760,7 +1831,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + copyHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -1792,16 +1863,19 @@ export function createSketch(ctx) {
     const b = e.target.closest('button[data-k]'); const o = findSel(); if (!b || !o) return;
     const k = b.dataset.k;
     if (k === 'along' && sk.sel.kind === 'drive') {
-      const spots = homesAlong(o, b.dataset.side, sk.homeSetback || 0);
-      if (!spots.length) { flash('No room for homes there'); return; }
-      placeHomes(spots, { keepSel: true });
-      flash(`${spots.length} homes`);
+      toggleRows(o, b.dataset.side);
+      return;
+    }
+    if (k === 'rowT') {
+      sk.homeType = b.dataset.ht; homeFlyRefresh(); cardEl.dataset.sig = '';
+      if (o.rows) { before(); for (const r of Object.values(o.rows)) { r.t = b.dataset.ht; for (const id of r.ids) { const m = massById(id); if (m) m.home = r.t; } } changed(); } else card();
       return;
     }
     if (k === 'htype' && o.home && b.dataset.ht !== o.home) {
       before();
       const from = o.home, list = sk.homeAll ? sk.model.masses.filter(m => m.home === from) : [o];
       for (const m of list) retypeHome(m, b.dataset.ht);
+      if (sk.homeAll) for (const d of sk.model.drives) for (const r of Object.values(d.rows || {})) if (r.t === from) r.t = b.dataset.ht;     // the rows re-space for the new width
       cardEl.dataset.sig = ''; changed(); return;
     }
     if (k === 'cpGo') { arrayCopy(); return; }
@@ -1809,7 +1883,7 @@ export function createSketch(ctx) {
     if (k === 'compAll') { sk.compAll = !sk.compAll; cardEl.dataset.sig = ''; card(); return; }
     if (k === 'del') { removeSel(); return; }
     if (k.startsWith('bool-')) { combine(k.slice(5)); return; }
-    if (k === 'fl-' || k === 'fl+') { before(); if (floorsBy(o, k === 'fl+' ? 1 : -1)) { remember(o); changed(true); } else sk.undo.pop(); }
+    if (k === 'fl-' || k === 'fl+') { before(); if (floorsBy(o, k === 'fl+' ? 1 : -1)) { remember(o); changed(true); } else unBefore(); }
     if (k === 'accAuto') { before(); delete o.accAt; changed(true); }
     if (k === 'wflip') { before(); o.pts = o.pts.slice().reverse(); changed(true); }
     if (k === 'flipDir') { before(); o.pts = o.pts.slice().reverse(); if (Array.isArray(o.cut)) o.cut = [o.cut[1], o.cut[0]]; changed(true); }
@@ -1906,7 +1980,12 @@ export function createSketch(ctx) {
     if (k === 'ut' && sk.sel.kind === 'util') { o.ut = t.value; sk.utilType = t.value; }
     if (k === 'size' && sk.sel.kind === 'util') { if (t.value === '') delete o.size; else o.size = Math.max(0, Number.isFinite(v) ? v : 0); }
     if (k === 'mixIn' || k === 'plants') { if (t.value === '') delete o[k]; else o[k] = Math.max(0, Number.isFinite(v) ? v : 0); }
-    if (k === 'setback' && sk.sel.kind === 'drive') { sk.homeSetback = t.value === '' ? null : Math.max(0, Number.isFinite(v) ? v : 0); sk.undo.pop(); return; }
+    if ((k === 'setback' || k === 'rowOC') && sk.sel.kind === 'drive') {
+      const V = t.value === '' ? null : Math.max(0, Number.isFinite(v) ? v : 0);
+      if (k === 'setback') sk.homeSetback = V; else { sk.homeOC = V || null; homeFlyRefresh(); }
+      if (!o.rows) { unBefore(); return; }
+      for (const r of Object.values(o.rows)) if (k === 'setback') r.sb = V || 0; else r.oc = V || null;
+    }
     if (k === 'culR') { if (t.value === '' || !(v > 0)) delete o.culR; else o.culR = Math.min(200, v); }
     if (k === 'bendR' && sk.sel.kind === 'drive') {
       const R = t.value === '' ? 0 : Math.max(0, Math.min(5000, Number.isFinite(v) ? v : 0));
@@ -2181,7 +2260,7 @@ export function createSketch(ctx) {
       for (let i = 0; i < (cl ? P.length : P.length - 1); i++) { const sg = { a: P[i], b: P[(i + 1) % P.length], t: `${t} edge` }; segs.push(sg); if (frame) fsegs.push(sg); }
     };
     for (const m of sk.model.masses) {
-      if (m.id === exclude) continue;
+      if (m.id === exclude || (exclude && m.rd === exclude)) continue;      // (homes in a road's row move with it)
       if (m.prm) ring(m.prm.pts, 'block');
       else {
         const I = info(m);
@@ -2204,12 +2283,12 @@ export function createSketch(ctx) {
     }
     for (const i of sk.model.islands) if (i.id !== exclude) ring(i.pts, 'island');
     for (const d of sk.model.drives) if (d.id !== exclude) ring(d.pts, 'drive aisle', false);
-    for (const w of sk.model.walks) if (w.id !== exclude) {
+    for (const w of sk.model.walks) if (w.id !== exclude && !(exclude && w.from?.id === exclude)) {
       ring(w.pts, 'sidewalk', false);
       for (const [a, b] of walkEdges(w)) segs.push({ a, b, t: 'sidewalk edge' });
     }
     for (const pl of sk.model.plants) if (pl.id !== exclude) ring(pl.pts, 'planting');
-    for (const u of sk.model.utils || []) if (u.id !== exclude) ring(u.pts, 'utility', false, false);
+    for (const u of sk.model.utils || []) if (u.id !== exclude && !(exclude && u.from?.id === exclude)) ring(u.pts, 'utility', false, false);
     for (const u of sk.model.upts || []) if (u.id !== exclude) pts.push({ p: u.pts[0].slice(0, 2), t: 'structure' });
     if (kind === 'dim') for (const d of sk.model.drives) for (const s of [1, -1]) { const E = offsetLine(d.pts, s * (d.w || 24) * perFt() / 2); for (let i = 0; i < E.length - 1; i++) segs.push({ a: E[i], b: E[i + 1], t: 'road edge' }); }
     for (const c of ctx.contextSegs?.() || []) ring(c.pts, c.t, c.closed, c.frame !== false);
@@ -2439,7 +2518,7 @@ export function createSketch(ctx) {
       ok = SO.splitFace(m, d.fi, idx) >= 0;
       if (!ok) flash('Couldn’t split that face — start and end on its outer edges.');
     }
-    if (ok) { sk.sel = { kind: 'mass', id: m.id }; changed(); } else { sk.undo.pop(); draw(); }
+    if (ok) { sk.sel = { kind: 'mass', id: m.id }; changed(); } else { unBefore(); draw(); }
   }
   function flash(text) {
     const h = hintEl(); if (!h) return;
@@ -2500,7 +2579,7 @@ export function createSketch(ctx) {
     const op = sk.op; sk.op = null; sk.baseLock = null;
     const m = massById(op.id);
     if (!m) return;
-    if (!op.moved) { resetOp(m); if (op.keepUndo) { sk.infos.delete(m.id); changed(); } else { sk.undo.pop(); draw(); card(); } return; }
+    if (!op.moved) { resetOp(m); if (op.keepUndo) { sk.infos.delete(m.id); changed(); } else { unBefore(); draw(); card(); } return; }
     sk.lastOp = { ...op };
     if (op.type === 'push') { const inp = bar.querySelector('[data-fly="dist"]'); if (inp) inp.value = (op.d / kz()).toFixed(1); }
     sk.infos.delete(m.id);
@@ -2871,7 +2950,7 @@ export function createSketch(ctx) {
     const pushed = ev.alt && !h.h;
     if (pushed) {                                          // Alt+drag: duplicate and move the copy
       before();
-      obj = JSON.parse(JSON.stringify(src)); obj.id = uid();
+      obj = JSON.parse(JSON.stringify(src)); obj.id = uid(); freeCopy(obj);
       list(h.kind).push(obj);
       target = { ...h, id: obj.id };
     }
@@ -3071,7 +3150,7 @@ export function createSketch(ctx) {
       if (d.rect) { finishDraw(drawPts()); return; }
       sk.draw = { kind: d.kind, shape: d.shape, pts: [d.a], perpN: d.perpN }; draw(); return;   // a click without dragging starts an outline
     }
-    if (sk.drag) { const { moved, accLot } = sk.drag; sk.drag = null; if (moved) changed(true); else { if (accLot) sk.undo.pop(); card(); } }
+    if (sk.drag) { const { moved, accLot } = sk.drag; sk.drag = null; if (moved) changed(true); else { if (accLot) unBefore(); card(); } }
   }
   function finishOutline() {
     if (sk.set === 'diagram') { finishNoteOutline(); return; }
@@ -3219,7 +3298,7 @@ export function createSketch(ctx) {
       draw(); return true;
     }
     if (k === 'Escape') {
-      if (sk.op) { const m = massById(sk.op.id); if (m) resetOp(m); sk.op = null; sk.baseLock = null; sk.undo.pop(); changed(true); }
+      if (sk.op) { const m = massById(sk.op.id); if (m) resetOp(m); sk.op = null; sk.baseLock = null; unBefore(); changed(true); }
       else if (sk.draw?.kind === 'drive' && sk.draw.pts?.length >= 2) finishOutline();
       else if (sk.draw) { sk.draw = null; draw(); } else if (sk.tool !== 'select') setTool('select'); else { sk.sel = null; draw(); panel(); card(); }
       return true;
@@ -3243,7 +3322,7 @@ export function createSketch(ctx) {
     const kind = sk.sel.kind;
     if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); removeSel(); return true; }
     if (kind === 'note' && k.toLowerCase() === 'f' && o.type !== 'label') { e.preventDefault(); before(); o.stand = !o.stand; cardEl.dataset.sig = ''; changed(true); return true; }
-    if (kind === 'mass' && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); before(); if (floorsBy(o, k === 'ArrowUp' ? 1 : -1)) { remember(o); changed(true); } else sk.undo.pop(); return true; }
+    if (kind === 'mass' && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); before(); if (floorsBy(o, k === 'ArrowUp' ? 1 : -1)) { remember(o); changed(true); } else unBefore(); return true; }
     if (kind === 'mass' && k.toLowerCase() === 'r' && o.prm) {
       e.preventDefault(); before();
       const i = ROOFS.findIndex(r => r[0] === (o.prm.roof?.type || 'flat'));

@@ -25,7 +25,7 @@ module.exports = async ({ page, shot, time, log, errors, out }) => {
   if (await page.evaluate(() => document.querySelector('.tab[data-view].active').dataset.view) !== 'map') fail('should come back to the plan');
   await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1200);
   const cam = () => page.evaluate(() => window.__c2r.v3().camState());
-  await page.keyboard.press('`'); await page.click('#fly-toggle'); await page.waitForTimeout(2500); const a = await cam(); await shot('90-fly'); await page.waitForTimeout(900); const b = await cam();
+  await page.mouse.move(900, 500); await page.waitForTimeout(400); await page.keyboard.press('`'); await page.click('#fly-toggle'); await page.waitForTimeout(2500); const a = await cam(); await shot('90-fly'); await page.waitForTimeout(900); const b = await cam();
   const mv = Math.hypot(a.p.x - b.p.x, a.p.z - b.p.z); log('fly moves the camera: ' + mv.toFixed(1)); if (!(mv > 1)) fail('fly does not move');
   const bx = await page.locator('#view3d').boundingBox(); await page.mouse.click(bx.x + 300, bx.y + 300); await page.waitForTimeout(100); const c = await cam(); await page.waitForTimeout(400); const d = await cam();
   if (Math.hypot(c.p.x - d.p.x, c.p.z - d.p.z) > 0.01) fail('a click should stop the fly-around');
