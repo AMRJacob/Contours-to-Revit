@@ -343,6 +343,10 @@ tools don't take the grid; a graded road's profile can't be edited point by poin
 - Not verified: the live site with real USGS / imagery (the page could not be opened from here), a real GPU, mobile, Revit plugin round-trip, summary sheet on paper, vertical curves
   (the road profile is eased, not designed to a K value).
 
+### Ship
+- Pushed to main in three steps (checks passed): v0.89.0 `d646268`, v0.90.0 `e72249e`, v0.91.0 `76ddef0`. The `nightly-2026-12-20` tag push was cut off by the session's git
+  proxy, same as nights 1 and 2. Rollback points: `3f32ee6` (before tonight, v0.88.1) and `76ddef0`.
+
 ### Next
 - Site design tools: grid, typed edge dimensions, and the same card side-switching.
 - Services from mains to homes; hydrant / light spacing helpers; 45° / 60° and accessible spaces along a road.
