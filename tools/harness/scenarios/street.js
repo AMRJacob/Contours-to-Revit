@@ -23,6 +23,9 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   const wk = await page.evaluate(() => { const S = window.__c2r.sketch; return S.quantities().find(r => /^drive\.walk/.test(r.key)); });
   const off = 12 + 0.5 + 2.5, want = 5 * (300 - Math.sqrt(43 * 43 - off * off) + 43 * (Math.PI - Math.asin(off / 43)));
   log(`walk: ${wk?.qty.toFixed(1)} sf, want ${want.toFixed(1)}`); if (!wk || Math.abs(wk.qty - want) > 4) fail('walk around the cul-de-sac');
+  // A second walk (right side): it crosses road 2 and runs into the lot — 2 ramps at the road, 1 each side of the lot.
+  const rp = await page.evaluate(() => { const S = window.__c2r.sketch; S._sk.model.drives[0].walkR = 5; S._sk.ver++; const q = S.quantities().find(r => r.key === 'drive.ramp')?.qty; S._sk.model.drives[0].walkR = 0; S._sk.ver++; return q; });
+  log('curb ramps: ' + rp); if (rp !== 4) fail('curb ramps should be 4');
   await time('3d', async () => { await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1500); });
   const c = await page.locator('#map').boundingBox().catch(() => null) || box;
   await page.mouse.move(cx, cy); for (let i = 0; i < 16; i++) { await page.mouse.wheel(0, -240); await page.waitForTimeout(40); }

@@ -10,6 +10,7 @@ export const CATALOG = {
   home: [
     C('unit', 'Home (each)', 'EA', m => 1),
     C('slab', 'Slab / foundation', 'SF', m => m.sf),
+    C('pad', 'Building pad', 'SF', m => m.pad || 0),
     C('porch', 'Porch / stoop', 'EA', m => 1, false),
     C('water', 'Water service + meter', 'EA', m => 1),
     C('sewer', 'Sewer service', 'EA', m => 1),
@@ -21,6 +22,7 @@ export const CATALOG = {
   mass: [
     C('gfa', 'Building floor area', 'SF', m => m.gfa),
     C('slab', 'Slab / foundation', 'SF', m => m.sf),
+    C('pad', 'Building pad', 'SF', m => m.pad || 0),
   ],
   lot: [
     C('surface', 'Asphalt surface', 'SF', m => m.sf),
@@ -37,6 +39,7 @@ export const CATALOG = {
     C('rollcurb', 'Rollover curb', 'LF', m => m.roll || 0),
     C('ribbon', 'Ribbon curb', 'LF', m => m.ribbon || 0),
     C('walk', 'Sidewalk along', 'SF', m => m.walkSf || 0),
+    C('ramp', 'Curb ramps (walk crossings)', 'EA', m => m.ramps || 0),
     C('stripe', 'Centerline striping', 'LF', m => m.lf, false),
   ],
   walk: [

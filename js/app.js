@@ -2743,12 +2743,15 @@ const sketch = createSketch({
     if (dz.site === site && designChanged()) { const z = dz.design.proposedAt(x, y); if (Number.isFinite(z)) return z; }
     return siteGroundAt(site, x, y);
   },
+  /** Grading that follows a Sketch item, as built (null when it has none): { el, slope, z0, z1 }. */
+  autoOut: id => (dz.site === state.result && dz.design?.autoOut.get(id)) || null,
+  sideRatio: () => dz.params?.ratio || 3,
   groundVer: () => (dz.site === state.result && designChanged() ? dz.design.version : 0),
   siteBox: () => state.result?.box || null,
   unitsPerFt: site => zoneUnitsPerMeter(site.zone) * 0.3048,
   mode: () => dz.mode,
   onNumbers: () => optLater(),
-  onChange: () => { projTouch(); optLater(); syncWalkGrades(); try { dzTreeSummary(); } catch { /* (before the design is set up) */ } v3Dirty(); if (sunS?.on) sunLater(); dgMapStyle(); if (windS?.on) windKick(); if (dz.mode === 'design') dzDraw(); },
+  onChange: () => { projTouch(); optLater(); syncWalkGrades(); syncAuto(); try { dzTreeSummary(); } catch { /* (before the design is set up) */ } v3Dirty(); if (sunS?.on) sunLater(); dgMapStyle(); if (windS?.on) windKick(); if (dz.mode === 'design') dzDraw(); },
   // Diagram paint bucket: keys for existing trees and buildings, and what's under a plan point.
   treeKey: t => treeKey(t),
   pickContext: (xy, kind) => pickContext(xy, kind),
@@ -3672,6 +3675,7 @@ async function dzEnsure() {
     if (pend) PROJ.pending = null;
     if (ok) { dz.contourVer = -1; setStatus('Restored your saved design for this site.'); }
   } catch { /* ignore */ }
+  try { syncAuto(true); } catch { /* (before the sketch is set up) */ }
   dzUpdateRaster(true);
   dzSyncUi();
   dzAfterChange(false);
@@ -3835,6 +3839,14 @@ function dzTreeSummary() {
   el.textContent = `${n} of ${tot} trees removed${why ? ` — ${why}` : ''}${kept ? `; ${kept} kept by hand` : ''}.`;
   }
   const eb = $('dz-bldg-n'); if (eb && dz.site) { const nb = shownBuildings(dz.site).filter(b => bldgsRemoved().has(bldgKey(b))).length; eb.textContent = `${nb} of ${shownBuildings(dz.site).length} buildings removed (layers shown on the map).`; }
+}
+/** Roads and lots graded to a slope limit, and building pads: the Sketch's own list, applied on top of the site design. */
+function syncAuto(quiet = false) {
+  const site = state.result, des = dz.design;
+  if (!site || dz.site !== site || !des) return;
+  if (!des.setAuto(sketch.autoGrades(), site.toOut || 1)) return;
+  dzChg.at = -1e9;
+  if (!quiet) { dzUpdateRaster(true); dzAfterChange(false); }
 }
 /** Graded sidewalks (Sketch) are Slopes in the site design, kept in step with their walks. */
 function syncWalkGrades() {

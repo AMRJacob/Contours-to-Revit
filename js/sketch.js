@@ -258,6 +258,33 @@ export function createSketch(ctx) {
   /** Sidewalks along a road / drive: [a, b, width] strips (native), each side offset past the curb; at a cul-de-sac
    *  each side's walk carries on around its half of the bulb. */
   function roadWalks(d) {
+    if (!(d.walkL > 0) && !(d.walkR > 0)) return [];
+    const C = sk.rwC?.ver === sk.ver ? sk.rwC : (sk.rwC = { ver: sk.ver, m: new Map() });
+    const key = `${d.id}:${d.walkL || 0}:${d.walkR || 0}`; let r = C.m.get(key);
+    if (!r) C.m.set(key, r = walkGaps(d, roadWalks0(d)));
+    return r;
+  }
+  /** Walk strips broken where they cross another road or a lot. .ramps: a curb ramp each side of every crossing. */
+  function walkGaps(d, S) {
+    const ft = perFt(), near = sk.model.drives.filter(q => q !== d && q.id !== d.id).flatMap(q => q.pts.slice(1).map((p, i) => [q.pts[i], p, (q.w || 24) * ft / 2])), lots = sk.model.lots.map(l => shapeOf(l));
+    const on = p => near.some(([a, b, h]) => distSeg(p, a, b) < h) || lots.some(P => inPoly(P, ...p));
+    const out = []; let ramps = 0, was = null, end = null;
+    for (const [a, b, ww] of S) {
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / (2 * ft))), at = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      if (!end || Math.hypot(end[0] - a[0], end[1] - a[1]) > 3 * ww + 10 * ft) was = null;      // the other side's walk starts: not a crossing
+      let from = null;
+      for (let i = 0; i <= n; i++) {
+        const c = i < n ? on(at((i + 0.5) / n)) : true;
+        if (!c && from == null) from = i / n;
+        if (c && from != null) { out.push([at(from), at(i / n), ww]); from = null; }
+        if (i < n) { if (was != null && was !== c) ramps++; was = c; }
+      }
+      end = b;
+    }
+    out.ramps = ramps;
+    return out;
+  }
+  function roadWalks0(d) {
     const out = [], w = (d.w || 24) * perFt(), c = d.pts.at(-1), pv = d.pts.at(-2), R = d.culR > 0 ? d.culR * perFt() : 0;
     for (const [k, sgn] of [['walkL', 1], ['walkR', -1]]) {
       const ww = (d[k] || 0) * perFt(); if (!ww) continue;
@@ -292,7 +319,7 @@ export function createSketch(ctx) {
   const freeze = m => { delete m.prm; };
   /** Everything derived from a solid (cached): triangles, floor plates, area, top surface, outline, base elevation. */
   function info(m) {
-    const key = JSON.stringify([m.v, m.f, m.ftf, kz(), m.ff || 0, ctx.groundVer?.() || 0]);
+    const key = JSON.stringify([m.v, m.f, m.ftf, kz(), m.ff || 0, m.pad || 0, ctx.groundVer?.() || 0]);
     const c = sk.infos.get(m.id);
     if (c && c.key === key && !(sk.baseLock?.id === m.id)) return c.I;
     const tris = SO.solidTris(m), P0 = SO.plates(m, ftfN(m), tris);
@@ -302,11 +329,36 @@ export function createSketch(ctx) {
     const F = foot.length >= 3 ? foot : xy;
     let base;
     if (sk.baseLock?.id === m.id) base = sk.baseLock.base;
-    else base = avgGrade(F) + (m.ff || 0) * outPerFt();      // sits at the average grade under it, ± the first-floor slider
+    else base = groundUnder(m, F) + (m.ff || 0) * outPerFt();      // sits at the average grade under it, ± the first-floor slider
     const I = { tris, P, floors: P.length, gfa: P.reduce((a, p) => a + p.area, 0), zmax: SO.zMax(m), top: SO.topAt(m, tris), edges: SO.edgesOf(m),
       c: centroid(xy), bb: bbox(xy), base, sheet: SO.isSheet(m), foot: F };
     sk.infos.set(m.id, { key, I });
     return I;
+  }
+  /** Level a building stands on: its pad when it has one, else the average grade under it. */
+  function groundUnder(m, F) { const p = m.pad && ctx.autoOut?.(m.id); return p ? p.el : avgGrade(F); }
+  /** Side slopes (H:V) of an item's grading: typed, else the Pad tool's. */
+  const sideR = o => (o > 0 ? o : ctx.sideRatio?.() || 3);
+  /** An outline pushed out by d (native) all round. */
+  function outset(P, d) {
+    if (!(d > 0)) return P.map(p => p.slice(0, 2));
+    const s = P.reduce((a, p, i) => { const q = P[(i + 1) % P.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) > 0 ? -d : d, Q = offsetLine([P.at(-1), ...P, P[0]], s);
+    return Q.slice(1, -1);
+  }
+  const padPoly = m => outset(m.prm?.pts || info(m).foot, (m.pad?.out || 0) * perFt());
+  /** Grading that follows the sketch, for the site design (see Design.setAuto). */
+  function autoGrades() {
+    const out = [], f = perFt(), r4 = P => P.map(p => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4]);
+    for (const l of sk.model.lots) if (l.gr?.max > 0) out.push({ id: l.id, type: 'lot', poly: r4(shapeOf(l)), max: l.gr.max / 100, ratio: sideR(l.gr.ratio) });
+    for (const d of sk.model.drives) if (d.gr?.max > 0) { const w = Math.max(d.walkL || 0, d.walkR || 0); out.push({ id: d.id, type: 'road', pts: r4(d.pts), half: ((d.w || 24) / 2 + 0.5 + w) * f, bulb: d.culR > 0 ? (d.culR + 0.5 + w) * f : 0, max: d.gr.max / 100, ratio: sideR(d.gr.ratio) }); }
+    for (const m of sk.model.masses) if (m.pad && (m.prm || info(m).foot.length >= 3)) out.push({ id: m.id, type: 'pad', poly: r4(padPoly(m)), el: Number.isFinite(m.pad.el) ? m.pad.el : null, ratio: sideR(m.pad.ratio) });
+    return out;
+  }
+  /** Steepest ground along a line, sampled every 10 ft (%). */
+  function steepest(P) {
+    let L = 0, prev = null, best = 0; const st = 10 * perFt();
+    for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let t = i === 1 ? 0 : st - (L % st); t <= l; t += st) { const z = ctx.zAt(a[0] + (b[0] - a[0]) * t / l, a[1] + (b[1] - a[1]) * t / l); if (prev != null && Number.isFinite(z)) best = Math.max(best, Math.abs(z - prev) / (st / kz())); prev = z; } L += l; }
+    return best * 100;
   }
   /** Average ground elevation under an outline (a grid of samples inside it; corners + centre for slivers). */
   function avgGrade(F) {
@@ -1293,7 +1345,10 @@ export function createSketch(ctx) {
   function homesAlong(d, sides, setback) {
     const T = homeTypeOf(sk.homeType), oc = homeOC(T) * perFt(), w = (d.w || 24) * perFt(), out = [];
     const bulb = culBulb(d), taken = sk.model.masses.filter(m => m.home && m.prm?.pts).map(m => m.prm.pts);
-    const clash = ring => taken.some(P => ring.some(p => inPoly(P, ...p)) || P.some(p => inPoly(ring, ...p))) || (bulb && ring.some(p => inPoly(bulb, ...p)));
+    // Other roads (with their walks) and lots are taken too.
+    const ways = sk.model.drives.filter(q => q !== d).flatMap(q => { const W = ((q.w || 24) + 1) * perFt() + 2 * Math.max(q.walkL || 0, q.walkR || 0) * perFt(), L = q.pts.slice(1).map((p, i) => lanePoly(q.pts[i], p, W)), b = culBulb(q); return b ? [...L, b] : L; }).concat(sk.model.lots.map(l => l.pts));
+    const hits = (P, Q) => P.some(p => inPoly(Q, ...p)) || Q.some(p => inPoly(P, ...p)) || P.some((a, i) => { const b = P[(i + 1) % P.length]; return Q.some((c, j) => { const e = Q[(j + 1) % Q.length], o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) !== o(a, b, e) && o(c, e, a) !== o(c, e, b); }); });
+    const clash = ring => ways.some(Q => hits(ring, Q)) || taken.some(P => ring.some(p => inPoly(P, ...p)) || P.some(p => inPoly(ring, ...p))) || (bulb && ring.some(p => inPoly(bulb, ...p)));
     for (const [side, sgn] of [['L', 1], ['R', -1]]) {
       if (!sides.includes(side)) continue;
       const walk = (d['walk' + side] || 0) * perFt();
@@ -1485,6 +1540,11 @@ export function createSketch(ctx) {
     if (kind === 'mass' && o.home && !sk.sel2) return homeCardRow(o) + cardHtml0(kind, o);
     return cardHtml0(kind, o);
   }
+  /** Building pad: graded level under the building, a typed distance beyond its walls, at a typed level or the average grade. */
+  const padRow = o => `<div class="skc-row skc-nw"><label class="skc-chk" title="Grade a level pad under it; the ground ties back in at the side slope. Cut and fill count it"><input type="checkbox" data-k="padOn"${o.pad ? ' checked' : ''}> Pad</label>${o.pad ? `${num('padOut', o.pad.out ?? '', 0, 100, 1, 34).replace('>', ' placeholder="0">')}<span title="Distance the pad runs past the walls">${uLen()} +</span><span>EL</span>${num('padEl', o.pad.el ?? '', -2000, 30000, 0.1, 62).replace('>', ` placeholder="${ctx.autoOut?.(o.id)?.el?.toFixed(1) ?? 'avg'}" title="Pad elevation (blank = average grade)">`)}${sideRow(o.pad.ratio)}` : ''}</div>`;
+  const sideRow = r => `${num('sideR', r ?? '', 0.5, 20, 0.5, 34).replace('>', ` placeholder="${sideR(0)}" title="Side slope, horizontal to 1 vertical (blank = the Pad tool's)">`)}<span>: 1</span>`;
+  /** Slope limit of a road or lot: a number grades it, blank leaves it on the ground. */
+  const gradeRow = o => `<div class="skc-row"><span title="Grade it no steeper than this: a road takes a profile that balances cut and fill, a lot a plane fitted to the ground. Blank = lies on the ground as it is">Grade ≤</span>${num('grMax', o.gr?.max ?? '', 0, 30, 0.5, 46)}<span>%</span>${o.gr ? sideRow(o.gr.ratio) : ''}</div>`;
   /** Less-used settings of a card, folded under More (stays open or closed per kind). */
   const more = (id, html) => `<details class="skc-more" data-more="${id}"${sk.moreOpen?.[id] ? ' open' : ''}><summary>More</summary>${html}</details>`;
   const courtRows = (o, st) => `<div class="skc-row"><span title="Open courtyard: building depth around it (0 = solid)">Courtyard ring</span>${num('court', o.prm.court || 0, 0, 500, 5)}<span>${uLen()} deep</span></div>
@@ -1528,7 +1588,7 @@ export function createSketch(ctx) {
     if (kind === 'mass') {
       const head = `<div class="skc-row"><select data-k="use">${scheme().uses.map(u => `<option value="${u.key}"${u.key === o.use ? ' selected' : ''}>${escapeHtml(u.label)}</option>`).join('')}</select>
           <button type="button" data-k="del" title="Delete (Del)">🗑</button></div>`;
-      const avg = avgGrade(info(o).foot), u = uLen(), ffEl = avg + (o.ff || 0) * outPerFt();
+      const avg = groundUnder(o, info(o).foot), u = uLen(), ffEl = avg + (o.ff || 0) * outPerFt();
       const floors = `<div class="skc-row"><span>Floors</span><button type="button" data-k="fl-" title="↓">−</button><output data-o="floors"></output><button type="button" data-k="fl+" title="↑">+</button>
           <span>@</span>${num('ftf', o.ftf, 2, 40, 0.5)}<span>${u}</span></div>
         <div class="skc-row" title="The block sits at the average grade under it; slide the first floor up or down to line it up with a point on the grade"><span>First floor</span><input type="range" data-k="ff" min="-20" max="20" step="0.5" value="${o.ff || 0}" style="flex:1;min-width:90px">
@@ -1538,6 +1598,7 @@ export function createSketch(ctx) {
       if (!o.prm) return `${head}${floors}<div class="skc-row skc-note skc-how">Edited by hand — shape it with Draw, Push/Pull, Slope and Ctrl+drag.</div><div class="skc-row skc-read" data-o="read"></div>`;
       const r = o.prm.roof || { type: 'flat', pitch: 6 }, st = o.prm.step || { at: 0, inset: 10 };
       if (o.home) return `<div class="skc-row" title="Finished floor against the average grade under it"><span>First floor</span>${num('ffn', o.ff || 0, -20, 20, 0.5, 46)}<span>ft ±</span><span class="skc-read" data-o="ffel">FF ${ffEl.toFixed(1)}</span><span style="flex:1"></span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
+        ${padRow(o)}
         <div class="skc-row skc-read" data-o="read"></div>
         ${more('home', `<div class="skc-row"><span>Use</span><select data-k="use">${scheme().uses.map(u2 => `<option value="${u2.key}"${u2.key === o.use ? ' selected' : ''}>${escapeHtml(u2.label)}</option>`).join('')}</select></div>
         <div class="skc-row"><span>Floors</span><button type="button" data-k="fl-" title="↓">−</button><output data-o="floors"></output><button type="button" data-k="fl+" title="↑">+</button><span>@</span>${num('ftf', o.ftf, 2, 40, 0.5)}<span>${u}</span></div>
@@ -1547,6 +1608,7 @@ export function createSketch(ctx) {
       return `${head}${floors}
         <div class="skc-row seg seg-dark" title="Roof form (Shift+R)">${ROOFS.map(([k, l]) => `<label><input type="radio" name="skc-roof" value="${k}"${r.type === k ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
         ${r.type !== 'flat' ? `<div class="skc-row"><span>Pitch</span>${num('pitch', r.pitch, 0.5, 24, 0.5, 42)}<span>: 12</span>${r.type === 'shed' ? '<button type="button" data-k="flip" title="Turn the slope around">⇄</button>' : ''}</div>` : ''}
+        ${padRow(o)}
         ${more('mass', courtRows(o, st))}
         <div class="skc-row skc-read" data-o="read"></div>`;
     }
@@ -1559,10 +1621,12 @@ export function createSketch(ctx) {
           <span title="Accessible spaces go at the row ends nearest the building; drag the blue spaces to move them">Accessible</span>${o.accAt ? '<span class="skc-read">placed by hand</span><button type="button" data-k="accAuto" title="Back to the row ends nearest the building">auto</button>' : '<span class="skc-read">auto</span>'}</div>
         <div class="skc-row"><label class="skc-chk"><input type="checkbox" data-k="endIslands"${o.endIslands ? ' checked' : ''}> End islands</label>
           <span>Island every</span>${num('islandEvery', o.islandEvery || 0, 0, 40, 1, 38)}<span>stalls</span></div>
+        ${gradeRow(o)}
         <div class="skc-row skc-read" data-o="read"></div>`;
     }
     if (kind === 'drive') {
       return `<div class="skc-row"><span>Drive aisle</span>${num('w', o.w || 24, 10, 60, 1)}<span>${uLen()} wide</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
+        ${gradeRow(o)}
         <div class="skc-row"><span title="Curb return where it meets a lot or another aisle, and at curb cuts">Turn radius</span>${num('r', o.r ?? 15, 0, 60, 1, 42)}<span>${uLen()}</span>
 </div>
         <div class="skc-row"><span title="Flared apron and depressed curb where an end leaves all paving (at the street)">Curb cut</span>
@@ -1608,13 +1672,13 @@ export function createSketch(ctx) {
   function measure(kind, o) {
     if (kind === 'dim') return null;
     const sf2 = sfPerNative2(), ft = 1 / perFt();
-    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; return { cat: o.home ? 'home' : 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0 } }; }
+    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; return { cat: o.home ? 'home' : 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0, pad: o.pad ? area(padPoly(o)) * sf2 : 0 } }; }
     if (kind === 'lot') { const L = lotLayout(o), P = shapeOf(o); return { cat: 'lot', m: { sf: area(P) * sf2, lf: ringLen(P) * ft, stalls: L.total, acc: L.acc } }; }
     if (kind === 'drive') {
       const L = lenOf(o.pts) * ft, w = o.w || 24, side = t => ['curbL', 'curbR'].filter(k => (o[k] || 'cg') === t).length * L;
       const R = o.culR > 0 ? o.culR : 0, bulbSf = R ? Math.PI * R * R - w * R : 0;   // the bulb less the lane already counted inside it
       const bulbLf = R ? Math.max(0, 2 * Math.PI * R - w) : 0, bt = o.curbL || 'cg';      // bulb curb: the left side's type
-      return { cat: 'drive', m: { sf: L * w + Math.max(0, bulbSf), lf: L, cg: side('cg') + (bt === 'cg' ? bulbLf : 0), roll: side('roll') + (bt === 'roll' ? bulbLf : 0), ribbon: side('ribbon') + (bt === 'ribbon' ? bulbLf : 0), walkSf: o.culR > 0 ? roadWalks(o).reduce((t, [a, b, ww]) => t + Math.hypot(b[0] - a[0], b[1] - a[1]) * ww, 0) * sf2 : L * ((o.walkL || 0) + (o.walkR || 0)) } };
+      return { cat: 'drive', m: { sf: L * w + Math.max(0, bulbSf), lf: L, cg: side('cg') + (bt === 'cg' ? bulbLf : 0), roll: side('roll') + (bt === 'roll' ? bulbLf : 0), ribbon: side('ribbon') + (bt === 'ribbon' ? bulbLf : 0), walkSf: roadWalks(o).reduce((t, [a, b, ww]) => t + Math.hypot(b[0] - a[0], b[1] - a[1]) * ww, 0) * sf2, ramps: roadWalks(o).ramps || 0 } };
     }
     if (kind === 'walk') { const L = lenOf(o.pts) * ft, w = o.w || 5; return { cat: kind, m: { sf: L * w, lf: L } }; }
     if (kind === 'util') return { cat: utilOf(o.ut).id, m: { lf: lenOf(o.pts) * ft } };
@@ -1696,7 +1760,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, sk.copy, o.qtyOv, o.bendRs, !!sk.compAll])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + copyHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -1705,13 +1769,13 @@ export function createSketch(ctx) {
       read.textContent = I.sheet ? fmtArea(area(I.foot) * sfPerNative2()) : `${fmtArea(massGfa(o))} total · ${I.floors ? `${fmtArea(I.P[0].area * sfPerNative2())} ground floor · ` : ''}${fmtLen(I.zmax)} tall`;
     } else if (kind === 'lot') {
       const Lr = lotLayout(o);
-      read.textContent = `${Lr.total} spaces (${Lr.acc} accessible${Lr.van ? `, ${Lr.van} van` : ''}) · ${Math.round(area(o.pts) * sfPerNative2() / Math.max(1, Lr.total))} sf per space`;
+      read.textContent = `${Lr.total} spaces (${Lr.acc} accessible${Lr.van ? `, ${Lr.van} van` : ''}) · ${Math.round(area(o.pts) * sfPerNative2() / Math.max(1, Lr.total))} sf per space${o.gr && ctx.autoOut?.(o.id) ? ` · ${(ctx.autoOut(o.id).slope * 100).toFixed(1)}%` : ''}`;
     } else if (kind === 'tree' || kind === 'upt' || kind === 'revit' || kind === 'dim') { /* nothing to read out */
     } else if (kind === 'util') {
       read.textContent = `${fmtLen(lenOf(o.pts))} long`;
     } else if (kind === 'drive' || kind === 'walk') {
       let Ln = 0; for (let i = 1; i < o.pts.length; i++) Ln += Math.hypot(o.pts[i][0] - o.pts[i - 1][0], o.pts[i][1] - o.pts[i - 1][1]);
-      read.textContent = kind === 'walk' ? `${fmtLen(Ln)} long · ${fmtArea(Ln * (o.w || 5) * perFt() * sfPerNative2())}` : `${fmtLen(Ln)} long · stalls it crosses are cleared`;
+      read.textContent = kind === 'walk' ? `${fmtLen(Ln)} long · ${fmtArea(Ln * (o.w || 5) * perFt() * sfPerNative2())}` : `${fmtLen(Ln)} long · steepest ${steepest(o.pts).toFixed(1)}%`;
     } else read.textContent = fmtArea(area(o.pts) * sfPerNative2());
     cardEl.hidden = false;
     // Pinned at the bottom-left of the view (beside the toolbar), so it never covers the blocks you're clicking.
@@ -1779,7 +1843,7 @@ export function createSketch(ctx) {
     if (!sk.ffPushed) { before(); sk.ffPushed = true; }
     o.ff = Number(t.value) || 0;
     const out = cardEl.querySelector('[data-o="ff"]'); if (out) out.textContent = `${o.ff > 0 ? '+' : ''}${o.ff} ft`;
-    const avg = avgGrade(info(o).foot), rd = cardEl.querySelector('[data-o="ffel"]'); if (rd) rd.textContent = `FF ${(avg + o.ff * outPerFt()).toFixed(1)} · average grade ${avg.toFixed(1)}`;
+    const avg = groundUnder(o, info(o).foot), rd = cardEl.querySelector('[data-o="ffel"]'); if (rd) rd.textContent = `FF ${(avg + o.ff * outPerFt()).toFixed(1)} · average grade ${avg.toFixed(1)}`;
     draw(); live();
   });
   cardEl.addEventListener('change', e => {
@@ -1799,6 +1863,17 @@ export function createSketch(ctx) {
       if (t.dataset.col === 'custom') o.color = t.value;
       cardEl.dataset.sig = ''; changed(true); return;
     }
+    if (['padOn', 'padOut', 'padEl'].includes(k) || (k === 'sideR' && sk.sel.kind === 'mass')) {
+      const V = t.value === '' || !Number.isFinite(v) ? null : v;
+      for (const m of o.home && sk.homeAll ? sk.model.masses.filter(q => q.home === o.home) : [o]) {
+        if (k === 'padOn') { if (t.checked) m.pad = m.pad || { out: sk.lastPad?.out ?? null, ratio: sk.lastPad?.ratio ?? null }; else delete m.pad; continue; }
+        const p2 = { ...(m.pad || {}) }, f2 = { padOut: 'out', padEl: 'el', sideR: 'ratio' }[k]; if (V == null) delete p2[f2]; else p2[f2] = f2 === 'el' ? V : Math.max(f2 === 'ratio' ? 0.5 : 0, V);
+        m.pad = p2; if (f2 !== 'el') sk.lastPad = { ...sk.lastPad, [f2]: p2[f2] ?? null };
+      }
+    }
+    if (k === 'padOn') t.blur();
+    if (k === 'grMax') { if (t.value === '' || !(v > 0)) delete o.gr; else o.gr = { ...(o.gr || {}), max: Math.min(30, v) }; }
+    if (k === 'sideR' && (sk.sel.kind === 'drive' || sk.sel.kind === 'lot') && o.gr) { if (t.value === '' || !(v > 0)) delete o.gr.ratio; else o.gr = { ...o.gr, ratio: Math.max(0.5, v) }; }
     if (k === 'use') o.use = t.value;
     if (k === 'ffn') { const l = o.home && sk.homeAll ? sk.model.masses.filter(m => m.home === o.home) : [o]; for (const m of l) m.ff = Math.max(-20, Math.min(20, Number.isFinite(v) ? v : 0)); }
     if (k === 'ftf') { o.ftf = Math.max(2, v || o.ftf); regen(o); }
@@ -3369,13 +3444,15 @@ export function createSketch(ctx) {
     };
     // A strip a→b, w wide, cut into short pieces so it follows the ground.
     const drape = (a, b, w, outArr, mk = true, up = 0) => {
-      const Ln = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(Ln / (8 * perFt())));
-      const nx = -(b[1] - a[1]) / (Ln || 1) * w / 2, ny = (b[0] - a[0]) / (Ln || 1) * w / 2;
+      const Ln = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(Ln / (8 * perFt()))), m = Math.max(1, Math.ceil(w / (8.5 * perFt())));   // pieces along, strips across
+      const nx = -(b[1] - a[1]) / (Ln || 1) * w, ny = (b[0] - a[0]) / (Ln || 1) * w;
+      const at = (i, j) => { const x = a[0] + (b[0] - a[0]) * i / n + nx * (0.5 - j / m), y = a[1] + (b[1] - a[1]) * i / n + ny * (0.5 - j / m); return [x, y, z(x, y) + 0.05 + up]; };
+      let row = Array.from({ length: m + 1 }, (_, j) => at(0, j));
       for (let i = 0; i < n; i++) {
-        const p = [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n], q = [a[0] + (b[0] - a[0]) * (i + 1) / n, a[1] + (b[1] - a[1]) * (i + 1) / n];
-        const c = [[p[0] + nx, p[1] + ny], [q[0] + nx, q[1] + ny], [q[0] - nx, q[1] - ny], [p[0] - nx, p[1] - ny]].map(r => [...r, z(...r) + 0.05 + up]);
-        outArr.push(...c[0], ...c[1], ...c[2], ...c[0], ...c[2], ...c[3]);
-        if (mk && i % 2 === 0) marks.push(...p, z(...p) + 0.12, ...q, z(...q) + 0.12);
+        const next = Array.from({ length: m + 1 }, (_, j) => at(i + 1, j));
+        for (let j = 0; j < m; j++) outArr.push(...row[j], ...next[j], ...next[j + 1], ...row[j], ...next[j + 1], ...row[j + 1]);
+        row = next;
+        if (mk && i % 2 === 0) { const p = [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n], q = [a[0] + (b[0] - a[0]) * (i + 1) / n, a[1] + (b[1] - a[1]) * (i + 1) / n]; marks.push(...p, z(...p) + 0.12, ...q, z(...q) + 0.12); }
       }
     };
     for (const l of sk.model.lots) {
@@ -3479,6 +3556,7 @@ export function createSketch(ctx) {
       const foot = m.prm?.pts || info(m).foot; if (!foot?.length) continue;
       add('A-BLDG-PROP', 30, foot, true);
       const c = centroid(foot);
+      if (m.pad) { const e = ctx.autoOut?.(m.id)?.el; add('C-PAD', 4, padPoly(m), true); if (Number.isFinite(e)) add('C-PAD-TEXT', 4, [[c[0], c[1] - 5 * perFt()]], false, `PAD EL ${e.toFixed(2)}`); }
       add('A-BLDG-PROP-TEXT', 30, [c], false, m.home ? `HOME TYPE ${m.home}` : `${String(useLabel(m)).toUpperCase()} ${info(m).floors} FL`);
     }
     for (const d of sk.model.drives) {
@@ -3486,7 +3564,7 @@ export function createSketch(ctx) {
       add('C-ROAD-CNTR', 2, d.pts);
       add('C-ROAD-EDGE', 8, offsetLine(d.pts, w / 2)); add('C-ROAD-EDGE', 8, offsetLine(d.pts, -w / 2));
       const bulb = culBulb(d); if (bulb) add('C-ROAD-EDGE', 8, bulb, true);
-      for (const [k, sg] of [['walkL', 1], ['walkR', -1]]) { const ww = (d[k] || 0) * perFt(); if (!ww) continue; if (d.culR > 0) { const S = roadWalks({ ...d, walkL: 0, walkR: 0, [k]: d[k] }); if (S.length) { const P = [S[0][0], ...S.map(q => q[1])]; add('C-WALK', 9, offsetLine(P, ww / 2)); add('C-WALK', 9, offsetLine(P, -ww / 2)); } continue; } add('C-WALK', 9, offsetLine(d.pts, sg * (w / 2 + 0.5 * perFt()))); add('C-WALK', 9, offsetLine(d.pts, sg * (w / 2 + 0.5 * perFt() + ww))); }
+      for (const [k, sg] of [['walkL', 1], ['walkR', -1]]) { const ww = (d[k] || 0) * perFt(); if (!ww) continue; if (d.culR > 0) { const S = roadWalks0({ ...d, walkL: 0, walkR: 0, [k]: d[k] }); if (S.length) { const P = [S[0][0], ...S.map(q => q[1])]; add('C-WALK', 9, offsetLine(P, ww / 2)); add('C-WALK', 9, offsetLine(P, -ww / 2)); } continue; } add('C-WALK', 9, offsetLine(d.pts, sg * (w / 2 + 0.5 * perFt()))); add('C-WALK', 9, offsetLine(d.pts, sg * (w / 2 + 0.5 * perFt() + ww))); }
     }
     for (const w of sk.model.walks) { const ww = (w.w || 5) * perFt(); add('C-WALK', 9, offsetLine(w.pts, ww / 2)); add('C-WALK', 9, offsetLine(w.pts, -ww / 2)); }
     for (const l of sk.model.lots) add('C-PRKG', 8, shapeOf(l), true);
@@ -3523,7 +3601,7 @@ export function createSketch(ctx) {
     return { paved, keep };
   }
   return {
-    trees3d, exportShapes, revit3d, pavedAreas, quantities, dxfItems, imperviousSf,
+    autoGrades, trees3d, exportShapes, revit3d, pavedAreas, quantities, dxfItems, imperviousSf,
     /** Rational Method inputs (the user's own): { ci, cp, i } — C for hard surface, C for the rest, intensity in/hr. */
     get runoff() { return sk.model.runoff || {}; },
     setRunoff(r) { sk.model.runoff = r; save(); ctx.onChange?.(); },

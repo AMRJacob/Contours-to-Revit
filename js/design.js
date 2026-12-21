@@ -24,6 +24,8 @@ export class Design {
     this.delta = new Float32Array(n);         // total change = brush + features
     this.z = Float32Array.from(grid.z);       // proposed = existing + delta
     this.features = [];                       // [{id, type, geom, p, out}]
+    this.auto = [];                           // grading that follows Sketch items (setAuto): lots, roads, building pads
+    this.autoOut = new Map();                 // id → { el, slope, z0, z1 } as graded
     this.treesOut = new Set();                // existing trees removed by hand (tree keys "x,y")
     this.treesKeep = new Set();               // trees kept even though the grade changes under them
     this.bldgOut = new Set();                 // existing buildings removed (building keys "x,y")
@@ -40,7 +42,7 @@ export class Design {
 
   // Whether the brush layer holds any change: cached (a full scan of the layer is ~1M cells on a big site).
   get changed() {
-    if (this.features.length) return true;
+    if (this.features.length || this.auto.length) return true;
     if (this._bnz === undefined || this._bnzOf !== this.brush) { this._bnz = this.brush.some(v => v !== 0); this._bnzOf = this.brush; }
     return this._bnz;
   }
@@ -144,7 +146,7 @@ export class Design {
     const j0 = Math.max(0, Math.floor((cy - R - y0) / s)), j1 = Math.min(ny - 1, Math.ceil((cy + R - y0) / s));
     if (i0 > i1 || j0 > j1) return;
     const E = this.g.z, B = this.brush, W = st.w, S = st.start, soft = st.p.soft;
-    const plain = !this.features.length;
+    const plain = !this.features.length && !this.auto.length;
     if (st.tool === 'smooth') {
       // Blend each node toward the mean of its 3x3 neighbourhood (existing + brush).
       const k = Math.max(0.05, Math.min(1, st.p.strength ?? 0.5));
@@ -223,6 +225,124 @@ export class Design {
     return true;
   }
 
+  /**
+   * Grading that belongs to Sketch items — not listed, not undone here, not saved with the design: the Sketch hands the
+   * whole list over whenever it changes. Returns false when nothing changed.
+   * { id, type: 'lot', poly, max, ratio } plane fitted to the ground, no steeper than max;
+   * { id, type: 'road', pts, half, bulb (native radius or 0), max, ratio } profile that balances cut and fill, no steeper than max;
+   * { id, type: 'pad', poly, el (null = the average ground under it), ratio } level. Native XY; max as a fraction; ratio H:V.
+   */
+  setAuto(list, k) {
+    const key = JSON.stringify(list);
+    if (key === (this.autoKey ?? '[]')) return false;
+    this.autoKey = key; this.auto = list; this.autoK = k;
+    this.rebuild();
+    return true;
+  }
+  _auto(D) {
+    this.autoOut = new Map();
+    const { x0, y0, s, nx, ny } = this.g, E = this.g.z, K = this.autoK, n = nx * ny;
+    const lock = new Uint8Array(n);                       // nodes on something already graded
+    const inside = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+    const [lo, hi] = this.zRange;
+    for (const stage of [['lot', 'road'], ['pad']]) {
+      const items = this.auto.filter(o => stage.includes(o.type)); if (!items.length) continue;
+      const G = Float32Array.from(D), g = k => E[k] + G[k], gAt = (x, y) => this.sample(E, x, y) + this.sample(G, x, y);
+      const Z = new Map(), shapes = [];                   // Z: node → graded level
+      for (const o of stage[0] === 'lot' ? [...items.filter(q => q.type === 'lot'), ...items.filter(q => q.type === 'road')] : items) {
+        let S = null;
+        if (o.type === 'road') S = this._autoRoad(o, gAt, Z, K);
+        else {
+          const xs = o.poly.map(p => p[0]), ys = o.poly.map(p => p[1]), bb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+          const cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2;
+          // Ground under the outline, sampled finer than the grid for small footprints.
+          const m = 12, A = [0, 0, 0, 0, 0, 0, 0, 0, 0]; let c = 0;
+          for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+            const x = bb[0] + (i + 0.5) / m * (bb[2] - bb[0]), y = bb[1] + (j + 0.5) / m * (bb[3] - bb[1]); if (!inside(o.poly, x, y)) continue;
+            const z = gAt(x, y); if (!Number.isFinite(z)) continue;
+            const u = x - cx, v = y - cy; c++; A[0] += u; A[1] += v; A[2] += z; A[3] += u * u; A[4] += u * v; A[5] += v * v; A[6] += u * z; A[7] += v * z;
+          }
+          if (!c && !Number.isFinite(o.el)) continue;
+          let gx = 0, gy = 0; const mu = c ? A[0] / c : 0, mv = c ? A[1] / c : 0, mz = c ? A[2] / c : 0;
+          if (o.type === 'lot' && c > 3) {
+            const uu = A[3] - c * mu * mu, uv = A[4] - c * mu * mv, vv = A[5] - c * mv * mv, uz = A[6] - c * mu * mz, vz = A[7] - c * mv * mz, det = uu * vv - uv * uv;
+            if (Math.abs(det) > 1e-9) { gx = (uz * vv - vz * uv) / det; gy = (vz * uu - uz * uv) / det; }
+            const sl = Math.hypot(gx, gy) / K; if (sl > o.max) { gx *= o.max / sl; gy *= o.max / sl; }
+          }
+          const e0 = o.type === 'pad' && Number.isFinite(o.el) ? o.el : mz, zp = (x, y) => e0 + gx * (x - cx - mu) + gy * (y - cy - mv);
+          const near = (x, y) => { let b = null; const P = o.poly; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const dx = P[i][0] - P[j][0], dy = P[i][1] - P[j][1], L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, ((x - P[j][0]) * dx + (y - P[j][1]) * dy) / L2)) : 0, X = P[j][0] + t * dx, Y = P[j][1] + t * dy, d = (X - x) ** 2 + (Y - y) ** 2; if (!b || d < b.d) b = { d, X, Y }; } return { d: Math.sqrt(b.d), z: zp(b.X, b.Y) }; };
+          S = { bb, at: (x, y) => (inside(o.poly, x, y) ? { d: 0, z: zp(x, y) } : near(x, y)), zmin: Math.min(...o.poly.map(p => zp(...p))), zmax: Math.max(...o.poly.map(p => zp(...p))), out: { el: zp(cx + mu, cy + mv), slope: Math.hypot(gx, gy) / K } };
+        }
+        if (!S) continue;
+        this.autoOut.set(o.id, S.out); shapes.push({ o, S });
+        this._forBox(S.bb[0], S.bb[1], S.bb[2], S.bb[3], (k, x, y) => { if (lock[k] || (o.type === 'road' && Z.has(k))) return; const q = S.at(x, y); if (!q.d) Z.set(k, q.z); });
+      }
+      // Side slopes out to the ground from every edge; where two meet, the nearer one holds. Each box grows only until
+      // the ground all along its rim is back inside the daylight cone.
+      const nd = new Map();                                // node → { z, e, r } of the nearest edge
+      const cur = new Map(), cl = (z, w) => Math.max(w.z - w.e / w.r, Math.min(w.z + w.e / w.r, z));
+      for (const { o, S } of shapes) {
+        const [a, b, c, d] = S.bb, far = (hi - lo + 60) * o.ratio / K, slack = (x, y) => Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - y, 0, y - d)) * K / o.ratio;
+        const clear = (x, y) => { const i = Math.round((x - x0) / s), j = Math.round((y - y0) / s); if (i < 0 || j < 0 || i >= nx || j >= ny) return true; const z = g(j * nx + i), h = slack(x, y); return !(z === z) || (z >= S.zmax - h && z <= S.zmin + h); };
+        let reach = 30 / K;
+        while (reach < far) {
+          let ok = true; const X0 = a - reach, Y0 = b - reach, X1 = c + reach, Y1 = d + reach;
+          for (let x = X0; ok && x <= X1 + s; x += s) ok = clear(x, Y0) && clear(x, Y1);
+          for (let y = Y0; ok && y <= Y1 + s; y += s) ok = clear(X0, y) && clear(X1, y);
+          if (ok) break; reach *= 1.6;
+        }
+        reach = Math.min(reach, far);
+        this._forBox(a - reach, b - reach, c + reach, d + reach, (k, x, y) => {
+          if (lock[k] || Z.has(k)) return;
+          const z0 = cur.get(k) ?? g(k), h = slack(x, y);
+          if (h > 0 && z0 >= S.zmax - h && z0 <= S.zmin + h) return;                  // inside the cone whatever the edge's level
+          const q = S.at(x, y), me = { z: q.z, e: q.d * K, r: o.ratio }, was = nd.get(k);
+          let z = cl(z0, me); if (z === z0 && !was) return;
+          if (was && was.e < me.e) z = cl(z, was); else nd.set(k, me);
+          cur.set(k, z);
+        });
+      }
+      for (const [k, z] of cur) D[k] = z - E[k];
+      for (const [k, z] of Z) { D[k] = z - E[k]; lock[k] = 1; }
+    }
+  }
+  /** Road profile: midway between the lowest line above and the highest line below the ground that keep to the maximum grade, eased, and tied to anything already graded where it crosses. */
+  _autoRoad(o, gAt, Z, K) {
+    const P = Design.measure(o.pts), { x0, y0, s, nx, ny } = this.g; if (P.pts.length < 2) return null;
+    const n = Math.max(2, Math.ceil(P.len / Math.max(s / 2, P.len / 3000))), st = P.len / n, m = o.max * st * K, z = new Float64Array(n + 1), pin = [];
+    let seg = 1, have = false;
+    for (let i = 0; i <= n; i++) {
+      const sv = Math.min(P.len, i * st); while (seg < o.pts.length - 1 && P.cum[seg] < sv) seg++;
+      const a = o.pts[seg - 1], b = o.pts[seg], L = (P.cum[seg] - P.cum[seg - 1]) || 1, t = (sv - P.cum[seg - 1]) / L, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+      z[i] = gAt(x, y); if (Number.isFinite(z[i])) have = true;
+      const k = Math.round((y - y0) / s) * nx + Math.round((x - x0) / s), zz = Z.get(k); if (zz !== undefined) pin.push([i, zz]);
+    }
+    if (!have) return null;
+    for (let i = 1; i <= n; i++) if (!Number.isFinite(z[i])) z[i] = z[i - 1];
+    for (let i = n - 1; i >= 0; i--) if (!Number.isFinite(z[i])) z[i] = z[i + 1];
+    const U = Float64Array.from(z), W = Float64Array.from(z);
+    for (let i = 1; i <= n; i++) { U[i] = Math.max(U[i], U[i - 1] - m); W[i] = Math.min(W[i], W[i - 1] + m); }
+    for (let i = n - 1; i >= 0; i--) { U[i] = Math.max(U[i], U[i + 1] - m); W[i] = Math.min(W[i], W[i + 1] + m); }
+    let p = U.map((u, i) => (u + W[i]) / 2);
+    const h = Math.max(1, Math.round(20 / K / st));         // eased over ± 20 output units, so grade breaks aren't sharp
+    for (let r = 0; r < 2; r++) { const q = new Float64Array(n + 1); for (let i = 0; i <= n; i++) { const w = Math.min(h, i, n - i); let a = 0; for (let j = i - w; j <= i + w; j++) a += p[j]; q[i] = a / (2 * w + 1); } p = q; }
+    if (o.bulb) {                                           // a cul-de-sac is level: the road reaches its rim at that level
+      const i0 = Math.max(0, Math.ceil(n - o.bulb / st)), was = pin.filter(q => q[0] >= i0); let v = 0;
+      if (was.length) v = was[0][1]; else { for (let i = i0; i <= n; i++) v += p[i]; v /= n - i0 + 1; }
+      for (let i = i0; i <= n; i++) pin.push([i, v]);
+    }
+    if (pin.length) { const lo = new Float64Array(n + 1).fill(-Infinity), hi = new Float64Array(n + 1).fill(Infinity); for (const [i, v] of pin) { lo[i] = hi[i] = v; } for (let i = 1; i <= n; i++) { lo[i] = Math.max(lo[i], lo[i - 1] - m); hi[i] = Math.min(hi[i], hi[i - 1] + m); } for (let i = n - 1; i >= 0; i--) { lo[i] = Math.max(lo[i], lo[i + 1] - m); hi[i] = Math.min(hi[i], hi[i + 1] + m); } for (let i = 0; i <= n; i++) p[i] = lo[i] <= hi[i] ? Math.max(lo[i], Math.min(hi[i], p[i])) : (lo[i] + hi[i]) / 2; }
+    const zAt = v => { const f = Math.max(0, Math.min(n, v / st)), i = Math.min(n - 1, Math.floor(f)); return p[i] + (p[i + 1] - p[i]) * (f - i); };
+    let steep = 0; for (let i = 1; i <= n; i++) steep = Math.max(steep, Math.abs(p[i] - p[i - 1]) / (st * K));
+    const c = o.pts.at(-1), B = o.bulb || 0, zc = p[n], R = Math.max(o.half, B, 1.5 * s), bb = Design.bbox(o.pts, R);
+    let mn = Infinity, mx = -Infinity; for (const v of p) { if (v < mn) mn = v; if (v > mx) mx = v; }
+    return { bb, zmin: mn, zmax: mx, out: { slope: steep, z0: p[0], z1: p[n], cut: 0 },
+      at: (x, y) => {
+        const q = P.at(x, y), dr = Math.hypot(Math.max(0, (q.over || 0) - 1.5 * s), Math.max(0, q.d - o.half)), dc = B ? Math.max(0, Math.hypot(x - c[0], y - c[1]) - B) : Infinity;
+        return dc < dr || (dc === 0 && dr === 0 && Math.hypot(x - c[0], y - c[1]) < B) ? { d: dc, z: zc } : { d: dr, z: zAt(q.s) };
+      } };
+  }
+
   /** Recompute the proposed surface: brush layer, then each feature in order over the result so far. */
   rebuild() {
     const E = this.g.z;
@@ -238,6 +358,7 @@ export class Design {
           : this._slope(D, base, baseAt, f.geom, f.p);
       } catch { f.out = null; }
     }
+    if (this.auto.length || this.autoOut.size) this._auto(D);
     this.delta = D;
     // Only the nodes whose proposed height moved are marked: the contours and cut/fill picture are redrawn there.
     const { nx } = this.g, Z = this.z;
