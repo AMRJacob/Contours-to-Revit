@@ -26,6 +26,14 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: â
 | toolbar | one grouped map toolbar: same layout in Site design and Sketch, no duplicate keys, every key lands on its tool and mode, Brush cycle, Pond proxy, undo / redo across modes |
 | roads | L-shaped road by typed lengths, bends rounded at R 100 (checks 457 ft), homes along the rounded road with driveway lengths, impervious % and Rational Method peak Q |
 | structures | hydrants / manholes from the Utility tool, take-off counts, retype, move, delete / undo, hydrant reach check, Sketch layers in the proposed DXF |
+| dims | typed rectangle size, edge dimensions by click / Tab, placed dimensions, copy, offset, grid, spacing on a curve, stall sizes |
+| street | crossing roads with curbs, cul-de-sac and its walk, curb ramps, utilities and structures in plan and 3D |
+| grading | road held to 8 %, lot to 3 %, pads under a whole row: slope, level, tie-in, take-off, undo, rebuild time |
+| rows | homes and an offset main follow their road; gaps; type change; a road drawn through; live-drag frame time |
+| onstreet | 90Â° and parallel parking along a road: count, bays, homes behind it |
+| shared | extra home type, shared buildings |
+| sheet | summary sheet download, Fly |
+| meeting | the owner meeting by mouse and keys only, with action counts and times |
 
 The terrain is synthetic, the lidar point cloud is absent (that error is expected and filtered), and imagery
 is a stand-in, so screenshots show layout and behaviour, not real site data.

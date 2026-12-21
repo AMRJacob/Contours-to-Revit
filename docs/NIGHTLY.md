@@ -31,6 +31,11 @@ Read this whole file at the start of every nightly session, then `docs/NIGHTLY-L
   - Optional persistent dimension annotations that can be shown on plan/exports.
   - This must stay fast and game-like: typing a number is the shortcut, not a mode change.
 
+- Dec 20: **professional control.** The v0.88.1 commit message (`3f32ee6`) says a "professional-control rule" from Jacob was added here, but
+  the text was not in that commit. What that commit did shows the intent: every quantity and dimension can be typed over (the
+  measured value is the placeholder, a typed one wins, blank goes back to measured), and where a typed value can't be met the value
+  actually used is shown. Followed from here on; his own words are still missing from this file.
+
 ## Standing preferences (from Jacob)
 - If a figure has no primary source, say so. **Unit costs:** never invent prices. Ship cost fields empty or marked "no source – enter yours", allow import/export of his own cost table (CSV), and show which numbers are his vs. defaults. Code-based defaults (ADA, parking ratios, fire access) name their source in the hover tip.
 - No unrequested directives/next steps in UI text or in reports to him.
@@ -41,16 +46,20 @@ Read this whole file at the start of every nightly session, then `docs/NIGHTLY-L
 The Hot Springs site he has been working on: ~1,550 ft box between the US-270 bypass interchange and the Albert Pike Walmart. Plan a micro-home village on it (or the nearest workable open ground in that box): ~40–80 small homes in 2–4 house types, community building, parking, entry road with curbs, internal lanes, sidewalks/trails, landscape beds, stormwater detention, utilities. Keep this one design in the harness as the running "owner meeting" scenario and grow it each night.
 
 ## Target feature set (build toward, roughly in this order)
-Status after night 2 (v0.88.0): done — options/iterations + compare, live numbers strip, project file save/open,
-right-click components popover (Sketch items), cost table (his costs only, CSV in/out), Present mode, home types +
-rows (separation check, parking per type, type swap, homes along a road, driveway LF / curb cuts), road curbs + walks
-+ cul-de-sac + rounded bends (intersections with curb returns already existed), pad-as-pond storage (drawn as water,
-Pond tool, remembered depth), schematic utilities + structures (hydrant reach check), landscape area types (bed, lawn,
-patio, playground, dog park, garden), impervious % + Rational Method peak Q (his C and i), typed lengths in Sketch and
-Site design, **one grouped map toolbar + one key map + one undo history across Site design and Sketch**, Sketch
-objects on their own layers in the proposed DXF, harness in tools/harness/. Open — image-export merge (overlap 6),
-swale↔pond flow, utilities / structures in 3D, 3D fly-around export, building pad (FFE) on homes (overlap 1),
-spacing of homes on the inside of a tight curve.
+Status after night 3 (v0.91.0): done — options/iterations + compare, live numbers strip, project file save/open,
+right-click components with typed quantities, cost table (his costs only, CSV in/out), Present mode, **Fly** (3D turn-around),
+**summary sheet** (11 × 17 PNG: plan, 3D, numbers, options, budget); home types (any number) + **shared buildings**
+(community, laundry, mail kiosk, dumpster, shed, pavilion), **rows of homes that belong to their road** and re-lay when it
+changes; road curbs in plan and 3D, walks that carry around a cul-de-sac and break at crossings (ramps counted), rounded bends
+reshaped by their corners, **parking along a road** (90° / parallel), **roads and lots held to a typed maximum grade**, **building
+pads**; stall / aisle / island sizes per lot; pond storage, ground draining to ponds, impervious %, Rational Method peak Q (his C and
+i); schematic utilities + structures in plan and 3D, offset mains that follow their road, inverts / slope / cover on gravity lines;
+landscape area types; **precision**: typed lengths and rectangle sizes while drawing, live edge dimensions (click / Tab), placed
+dimensions that follow and drive items, copy at a spacing, offset by a distance, snap grid; one grouped toolbar, one key map, one
+undo history; Sketch in the proposed DXF; harness in tools/harness/. Open — swale ↔ pond sizing beyond the drainage area, 45° / 60°
+parking along a road and accessible spaces on it, typed dimensions / grid inside the Site design tools, retaining walls between
+stepped pads, services from mains to homes, light / hydrant spacing helpers, budget by phase, plugin round-trip of curbs / pads,
+project file size.
 
 1. **Interface overhaul (first, and revisited every night).**
    - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.

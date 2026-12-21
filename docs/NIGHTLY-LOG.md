@@ -260,3 +260,97 @@ Run started 22:41 CST Dec 19 (04:41 UTC). Projects tool not available in this se
   meter.each, manhole.each, cleanout.each, inlet.each, stormmh.each, transformer.each, light.each, lawn.*, pavers.*,
   play.*, dogpark.*, garden.* (Export CSV lists the exact keys).
 - Runoff C values and design rainfall intensity, and the hydrant reach figure, are his to enter — none ship.
+
+## 2026-12-20/21 — night 3 (v0.88.1 → v0.91.0)
+Run started 22:41 CST Dec 20 (04:41 UTC). Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated.
+
+### What changed
+- **Dimensions you can type into.** A selected item shows the length of its sides; click one, or `Tab`, and type (`24'-6 1/2"`,
+  `24.5`, `24-6`, `,angle` on lines); `Tab` goes to the next side. On a line everything past the edited segment moves with it; a rectangle
+  or L stays square; a rounded road is edited by its corners and keeps its curves. While dragging a rectangle, type `120,60` + Enter.
+- **Dimension tool (`R`)**: click two points, then the line's place. Ends on corners / edges stay with the item; typing a new distance in
+  its card moves the item at the second end (or resizes the edge). Shown in plan, 3D, images and the proposed DXF (C-ANNO-DIMS), can be hidden.
+- **Grid (`Z`)** with typed spacing; **Copy** n @ distance, angle; **Offset** a line by a distance as a road, walk or any utility.
+- **Rows of homes belong to their road**: type, spacing, setback and L / R on the road's card; drag, bend or widen the road, change the
+  type, or draw another road or lot through it and the row lays out again, live. Moved or deleted homes leave their place open. On a
+  curve the spacing is held where neighbours are closest. Offset lines follow their source the same way until edited.
+- **Parking along a road**: 90° or parallel per side, in bays clear of corners, other roads and lots, with curbs; walks and homes move
+  back behind it; counted as provided and in the take-off. Stall, aisle, island and accessible sizes can be typed per lot.
+- **Grading that follows the sketch**: `Grade ≤ %` on a road (profile midway between the envelopes that keep to the limit, eased over
+  ± 20 ft, tied to roads / lots it meets, level at a cul-de-sac) or a lot (fitted plane); **Pad** under a home (or all of a type) or a block —
+  distance beyond the walls, elevation (blank = average grade), side slope. Cut / fill / net and 3D include them. They are derived from
+  the Sketch, so they never appear as Site design features and undo with the Sketch.
+- **Curbs in plan and 3D** by type, open at crossings, lots, returns and bays; walks carry around a cul-de-sac and stop at crossings, with
+  curb ramps counted; no street apron at a cul-de-sac.
+- **Utilities in 3D** and drawn over paving on plan; sewer / storm lines take inverts (start + end or slope) and show slope and cover against
+  the proposed ground, red below his typed minimums (none ship).
+- **Shared buildings** and `+` home types on the Home tool. Footprints are placeholders with no source.
+- **Water**: To pond (acres inside the survey that drain to the ponds, steepest descent with fill-and-spill), and a lone pond's storage as
+  inches over that area.
+- **Image ▾ › Summary sheet** and **Fly** (3D). Images of the plan now include the proposed contours, pads and ponds (they were missing), and the
+  aerial is only faded in the Diagram.
+- **Cleaner cards**: a home's card is 216 px tall (was ~470); a road's shows the essentials; less-used settings are under More; the card opens on the
+  side away from the selection. Home options are down to type, size, spacing and ▾. The strip uses the full width; Net sits beside Fill.
+- The plan (homes, roads, lots) now shows under the grading tools in Site design — it used to vanish when a pond was being placed.
+
+### Bugs found by using it
+- A fast drag finished at the last mouse position the browser reported, not where the button came up: rows and lots came up short (this was
+  the "503 / 340 spaces" variation logged on night 2). Fixed; the count is the same every run now.
+- A click with a slightly moving hand nudged (and snapped) the item. Now 3 px before anything moves.
+- Moving the end of a rounded road flattened its bend. Fixed by reshaping from the corners.
+- Homes along a road could land on another road or a lot, or overlap at a sharp bend.
+- An abandoned edit left a stray entry in the shared undo order.
+
+### Controls moved / renamed (all functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| Drive aisle (tool label) | Drive aisle | Road (same tool, `D`) |
+| Roof form shortcut on a block | `R` | `Shift+R` (`R` is Dimension) |
+| Road: turn radius, curb cuts, each bend, one way | road card | road card › More |
+| Block: courtyard ring, step back; home: use, floors, roof | card | card › More |
+| Home first floor | slider | typed number (± ft) |
+| Home tool: parking per home, separation, turn | options row | options row › ▾ |
+| Homes L / R / Both | places homes once | turns the side's row on or off |
+
+### Ease-of-use run (scenario `meeting`, mouse and keys only, software GL)
+Actions / scripted time including waits: road with bend, cul-de-sac, walk and 8 % limit 9 / 0.75 s · homes both sides (64) 2 / 0.4 s · parking along it
+1 / 0.3 s · water main 8 ft off the centreline 5 / 0.4 s · community building + typed lot 6 / 0.75 s · pond 3 / 1.8 s · Option B, swing the road's end 4 / 1.3 s ·
+Option C, swap the homes 2 / 0.4 s · compare 1 · back to A 1 / 0.5 s (numbers identical to before). On night 2 swinging the road meant deleting and
+re-placing its homes by hand.
+Still open: pads on steep ground step between neighbours with no wall; the numbers strip is two rows at three options plus every number; Site design's own
+tools don't take the grid; a graded road's profile can't be edited point by point; the lot count tag covers small lots when zoomed out.
+
+### Research
+- TestFit's cut-and-fill page (read): solves early earthwork by recalculating cut / fill as a pad or parking changes. Our answer: the slope limit and the
+  pad live on the road, lot or home itself, and the numbers tick on the strip.
+- A Manor Lords forum thread on road snap points (read): players dislike snapping that forces odd shapes, can't be turned off, or grabs neighbouring points.
+  Our answer: Alt skips snapping, a road never snaps to its own homes or mains, and a typed number always wins.
+- Nothing copied. Sources: https://www.testfit.io/blog/how-to-calculate-cut-and-fill-volume ·
+  https://steamcommunity.com/app/1363080/discussions/3/4355620303680191248/
+
+### Checks
+- All 21 harness scenarios pass with no console errors (new: dims, street, grading, rows, onstreet, shared, sheet, meeting); the ones touched by the last edits
+  were run again after them.
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to v0.88.1 on the synthetic site with an empty Sketch
+  (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c / 9098e3c68bbf).
+- A proposed DXF with graded road, parking, pads, sewer and dimensions opens in ezdxf with 0 audit errors and the expected layers (not opened in AutoCAD / Revit).
+- Independent numbers checked in the scenarios: walk around a bulb 1,897 sf, bend lengths, pad take-off, catchment on a tilted plane (1,600 nodes), inverts, homes' front walls from
+  the centreline.
+- In-page medians (58 homes, software GL; v0.88.1 the same night in brackets): metrics 2.5–5.7 ms (5.6), take-off 0.5–0.6 (0.6), option switch 30–37 (34), undo + redo 19–23 (18), frame
+  16–34 (16). New: re-grading 45 pads + 2 roads + a lot 23–41 ms; dragging a road with ~48 homes and a main 26–34 ms a frame, worst ~110.
+- One run on a metric site: grading and typed dimensions right. It showed two older errors, now fixed: the strip printed square feet as m², and road, lot and walk cards labelled feet as m.
+- Screenshots looked at: cards, dimensions, street in plan and 3D, graded village, on-street parking, summary sheet, Fly, 1366 × 768.
+- Not verified: the live site with real USGS / imagery (the page could not be opened from here), a real GPU, mobile, Revit plugin round-trip, summary sheet on paper, vertical curves
+  (the road profile is eased, not designed to a K value).
+
+### Next
+- Site design tools: grid, typed edge dimensions, and the same card side-switching.
+- Services from mains to homes; hydrant / light spacing helpers; 45° / 60° and accessible spaces along a road.
+- Retaining walls between stepped pads; editable road profile.
+- Budget by phase; project file size.
+
+### Needs Jacob
+- Home types and shared-building footprints, spacing and parking per home are still placeholders.
+- Unit costs, runoff C and i, hydrant reach, minimum pipe slope and cover, and grade limits are his to enter; none ship.
+- New cost keys: home.pad, mass.pad, drive.ramp, drive.stalls, and community / laundry / mail / dumpster / shed / pavilion (.each .slab .pad .water .sewer .power).
+- His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).

@@ -328,7 +328,7 @@ export class Design {
     for (let i = 1; i <= n; i++) { U[i] = Math.max(U[i], U[i - 1] - m); W[i] = Math.min(W[i], W[i - 1] + m); }
     for (let i = n - 1; i >= 0; i--) { U[i] = Math.max(U[i], U[i + 1] - m); W[i] = Math.min(W[i], W[i + 1] + m); }
     let p = U.map((u, i) => (u + W[i]) / 2);
-    const h = Math.max(1, Math.round(20 / K / st));         // eased over ± 20 output units, so grade breaks aren't sharp
+    const h = Math.max(1, Math.round((o.ease || 20 / K) / st));   // eased over ± 20 ft, so grade breaks aren't sharp
     for (let r = 0; r < 2; r++) { const q = new Float64Array(n + 1); for (let i = 0; i <= n; i++) { const w = Math.min(h, i, n - i); let a = 0; for (let j = i - w; j <= i + w; j++) a += p[j]; q[i] = a / (2 * w + 1); } p = q; }
     if (o.bulb) {                                           // a cul-de-sac is level: the road reaches its rim at that level
       const i0 = Math.max(0, Math.ceil(n - o.bulb / st)), was = pin.filter(q => q[0] >= i0); let v = 0;
