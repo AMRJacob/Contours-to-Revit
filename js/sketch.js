@@ -209,7 +209,7 @@ export function createSketch(ctx) {
     return out;
   }
   /** Curb cuts at an aisle's [start, end] (older saves: one boolean for both). */
-  const cutsOf = d => (Array.isArray(d.cut) ? d.cut.slice(0, 2) : [d.cut !== false, d.cut !== false]);
+  const cutsOf = d => { const c = Array.isArray(d.cut) ? d.cut.slice(0, 2) : [d.cut !== false, d.cut !== false]; if (d.culR > 0) c[1] = false; return c; };   // (a cul-de-sac end has no street apron)
   const zGround = p => { const z = ctx.zAt(p[0], p[1]); return Number.isFinite(z) ? z : 0; };
   const isLine = kind => kind === 'drive' || kind === 'walk' || kind === 'util';
   /** A cul-de-sac bulb at the end of a road / drive (pavement radius o.culR ft): polygon or null. */
@@ -255,15 +255,28 @@ export function createSketch(ctx) {
     o.bendEff = Object.fromEntries(Object.entries(eff).map(([i, r]) => [i, Math.round(r / perFt() * 10) / 10]));
     o.ctlSig = ptsSig(o.pts);
   }
-  /** Sidewalks along a road / drive: [a, b, width] strips (native), each side offset past the curb. */
+  /** Sidewalks along a road / drive: [a, b, width] strips (native), each side offset past the curb; at a cul-de-sac
+   *  each side's walk carries on around its half of the bulb. */
   function roadWalks(d) {
-    const out = [], w = (d.w || 24) * perFt();
+    const out = [], w = (d.w || 24) * perFt(), c = d.pts.at(-1), pv = d.pts.at(-2), R = d.culR > 0 ? d.culR * perFt() : 0;
     for (const [k, sgn] of [['walkL', 1], ['walkR', -1]]) {
       const ww = (d[k] || 0) * perFt(); if (!ww) continue;
       const off = w / 2 + 0.5 * perFt() + ww / 2;           // half a foot of curb between pavement and walk
+      const Rb = R ? R + 0.5 * perFt() + ww / 2 : 0;
       for (let i = 0; i < d.pts.length - 1; i++) {
         const a = d.pts[i], b = d.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L * sgn * off, ny = (b[0] - a[0]) / L * sgn * off;
-        out.push([[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], ww]);
+        let p = [a[0] + nx, a[1] + ny], q = [b[0] + nx, b[1] + ny];
+        if (Rb > off) {                                     // stop where the walk meets its ring around the bulb
+          const dp = Math.hypot(p[0] - c[0], p[1] - c[1]), dq = Math.hypot(q[0] - c[0], q[1] - c[1]);
+          if (dp <= Rb && dq <= Rb) continue;
+          if (dq < Rb) { const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, t = (p[0] - c[0]) * ux + (p[1] - c[1]) * uy, h2 = dp * dp - t * t, s = -t - Math.sqrt(Math.max(0, Rb * Rb - h2)); q = [p[0] + ux * s, p[1] + uy * s]; }
+        }
+        out.push([p, q, ww]);
+      }
+      if (Rb > off) {
+        const f = Math.atan2(c[1] - pv[1], c[0] - pv[0]), a0 = f + sgn * (Math.PI - Math.asin(off / Rb)), n = Math.max(6, Math.ceil(Math.abs(a0 - f) / (Math.PI / 24)));
+        const at = i => { const t = a0 + (f - a0) * i / n; return [c[0] + Rb * Math.cos(t), c[1] + Rb * Math.sin(t)]; };
+        for (let i = 0; i < n; i++) out.push([at(i), at(i + 1), ww]);
       }
     }
     return out;
@@ -342,6 +355,36 @@ export function createSketch(ctx) {
     const J = driveJoins(sk.model.drives.map(d => ({ pts: d.pts, w: (d.w || 24) * perFt(), r: (d.r ?? 15) * perFt(), rAt: rAt(d), cut: cutsOf(d) })), sk.model.lots.map(l => shapeOf(l)));
     sk.joins = { ver: sk.ver, J };
     return J;
+  }
+  /** Curbs as drawn (cached per sketch version): [{ d, type, pts }] — centrelines of the 6 in curb just outside each
+   *  road's pavement, open where another road, a lot or a curb return takes over; the returns' own curbs follow their arc. */
+  function curbRuns() {
+    if (sk.curbC?.ver === sk.ver) return sk.curbC.R;
+    const R = [], ft = perFt(), J = joins(), step = 4 * ft, lots = sk.model.lots.map(l => shapeOf(l)).map(P => ({ P, b: bbox(P) }));
+    const inb = (b, p) => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3];
+    const W = J.wedges.map(P => ({ P, b: bbox(P) })), D = sk.model.drives.map(d => { const b = bbox(d.pts), w = (d.w || 24) * ft / 2; return { d, w, b: [b[0] - w, b[1] - w, b[2] + w, b[3] + w], bulb: d.culR > 0 ? { c: d.pts.at(-1), r: d.culR * ft } : null }; });
+    const open = (p, own, bulbOwn, ret) => (!ret && W.some(w => inb(w.b, p) && inPoly(w.P, ...p))) || lots.some(l => inb(l.b, p) && inPoly(l.P, ...p))
+      || D.some(q => (q.bulb && !(q.d === own && bulbOwn) && Math.hypot(p[0] - q.bulb.c[0], p[1] - q.bulb.c[1]) < q.bulb.r) || ((q.d !== own || bulbOwn) && inb(q.b, p) && q.d.pts.some((a, i) => i && distSeg(p, q.d.pts[i - 1], a) < q.w)));
+    const lay = (P, d, type, bulbOwn, ret) => {
+      let run = null;
+      for (let i = 1; i < P.length; i++) {
+        const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-9) continue;
+        const n = Math.max(1, Math.ceil(L / step));
+        for (let k = 0; k < n; k++) {
+          const p = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], q = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n];
+          if (open([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], d, bulbOwn, ret)) { run = null; continue; }
+          if (run) run.pts.push(q); else R.push(run = { d, type, pts: [p, q] });
+        }
+      }
+    };
+    for (const d of sk.model.drives) {
+      const w = (d.w || 24) * ft / 2 + 0.25 * ft;
+      for (const [k, sg] of [['curbL', 1], ['curbR', -1]]) if ((d[k] || 'cg') !== 'none') lay(offsetLine(d.pts, w * sg), d, d[k] || 'cg', false);
+      if (d.culR > 0 && (d.curbL || 'cg') !== 'none') { const c = d.pts.at(-1), r = d.culR * ft + 0.25 * ft; lay(Array.from({ length: 73 }, (_, i) => [c[0] + r * Math.cos(i * Math.PI / 36), c[1] + r * Math.sin(i * Math.PI / 36)]), d, d.curbL || 'cg', true); }
+    }
+    if (sk.model.drives.some(d => (d.curbL || 'cg') !== 'none' || (d.curbR || 'cg') !== 'none')) for (const P of J.wedges) if (P.length > 3) lay(P.slice(1), null, 'cg', false, true);
+    sk.curbC = { ver: sk.ver, R };
+    return R;
   }
   const islandShape = (P, r) => roundPoly(P, (r ?? 3) * perFt());
   /** An outline with its rounded corners (o.rad: { corner index: radius }). Free islands round every corner by o.r (3) unless set. */
@@ -647,23 +690,6 @@ export function createSketch(ctx) {
       g.restore();
       path(plS); g.strokeStyle = sk.sel?.id === pl.id ? ORANGE : 'rgba(20,83,45,0.85)'; g.lineWidth = sk.sel?.id === pl.id ? 2.5 : 1.2; g.stroke();
     }
-    for (const u of sk.model.utils || []) {
-      if (!path(u.pts, false)) continue;
-      const U = utilOf(u.ut), sel = sk.sel?.id === u.id;
-      g.lineJoin = 'round'; g.lineCap = 'round';
-      if (sel) { g.lineWidth = 7; g.strokeStyle = ORANGE; g.stroke(); path(u.pts, false); }
-      g.setLineDash([10, 5]); g.lineWidth = 3; g.strokeStyle = U.color; g.stroke(); g.setLineDash([]);
-      g.lineJoin = 'miter'; g.lineCap = 'butt';
-      const i = Math.floor((u.pts.length - 1) / 2), a = u.pts[i], b = u.pts[i + 1], q = a && b && scr([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
-      if (q) { g.font = 'bold 10px system-ui, sans-serif'; const t = `${U.code}${u.size ? ` ${u.size}"` : ''}`, w = g.measureText(t).width + 8; g.fillStyle = 'rgba(15,23,42,.85)'; g.beginPath(); g.roundRect(q[0] - w / 2, q[1] - 8, w, 16, 4); g.fill(); g.fillStyle = U.color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, q[0], q[1] + 0.5); }
-    }
-    for (const st of sk.model.upts || []) {
-      const q = scr(st.pts[0]); if (!q) continue;
-      const S = structOf(st.st), col = utilOf(S.ut).color, sel = sk.sel?.id === st.id;
-      g.beginPath(); g.arc(q[0], q[1], 7, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = sel ? 3.5 : 2.5; g.strokeStyle = sel ? ORANGE : col; g.stroke();
-      g.beginPath(); g.arc(q[0], q[1], 2.5, 0, Math.PI * 2); g.fillStyle = col; g.fill();
-      if (showTags()) { g.font = 'bold 9px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = 'rgba(15,23,42,.85)'; g.strokeText(S.code, q[0] + 9, q[1]); g.fillStyle = '#fff'; g.fillText(S.code, q[0] + 9, q[1]); }
-    }
     for (const w of sk.model.walks) {
       if (!path(w.pts, false)) continue;
       g.lineJoin = 'round'; g.lineCap = 'butt';
@@ -711,8 +737,18 @@ export function createSketch(ctx) {
       }
       const bulb = culBulb(d); if (bulb && path(bulb)) { g.fillStyle = siteColor(`d:${d.id}`, 'lot'); g.globalAlpha = 0.9; g.fill(); g.globalAlpha = 1; }
     }
-    for (const d of sk.model.drives) for (const [a, b, ww] of roadWalks(d)) { path(lanePoly(a, b, ww)); g.fillStyle = colorOf(scheme(), 'plaza'); g.fill(); }
+    for (const d of sk.model.drives) {                    // stroked as runs, so the pieces of a curve join without gaps
+      let run = null; const runs = [];
+      for (const [a, b, ww] of roadWalks(d)) { if (run && Math.hypot(run.P.at(-1)[0] - a[0], run.P.at(-1)[1] - a[1]) < 1.5 * perFt()) run.P.push(b); else runs.push(run = { P: [a, b], ww }); }
+      g.lineJoin = 'round'; for (const r of runs) if (path(r.P, false)) { g.lineWidth = r.ww * px; g.strokeStyle = colorOf(scheme(), 'plaza'); g.stroke(); }
+      g.lineJoin = 'miter';
+    }
     for (const W of J.wedges) { path(W); g.fillStyle = colorOf(scheme(), 'lot'); g.globalAlpha = 0.9; g.fill(); g.globalAlpha = 1; }
+    if (sk.model.drives.length) {
+      g.lineWidth = Math.max(1.1, 0.5 * perFt() * px); g.lineJoin = 'round';
+      for (const r of curbRuns()) if (path(r.pts, false)) { g.strokeStyle = r.type === 'ribbon' ? '#b9b4a8' : '#f1efe9'; g.stroke(); }
+      g.lineJoin = 'miter';
+    }
     for (const d of sk.model.drives) {
       if (!d.oneWay) { path(d.pts, false); g.setLineDash([8, 6]); g.strokeStyle = '#fde047'; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]); }
       else for (const ar of driveArrows(d)) { path(ar, false); g.strokeStyle = '#ffffff'; g.lineWidth = 2.2; g.stroke(); }
@@ -720,6 +756,24 @@ export function createSketch(ctx) {
     }
     for (const [a, b] of J.cuts) { path([a, b], false); g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.setLineDash([4, 3]); g.stroke(); g.setLineDash([]); }
     for (const isl of sk.model.islands) { path(shapeOf(isl, 'island')); g.fillStyle = siteColor(`i:${isl.id}`, 'green'); g.fill(); g.strokeStyle = sk.sel?.id === isl.id ? ORANGE : 'rgba(20,83,45,0.8)'; g.lineWidth = sk.sel?.id === isl.id ? 2.5 : 1.2; g.stroke(); }
+    // Schematic utilities over the paving, so a main under a road still reads.
+    for (const u of sk.model.utils || []) {
+      if (!path(u.pts, false)) continue;
+      const U = utilOf(u.ut), sel = sk.sel?.id === u.id;
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      if (sel) { g.lineWidth = 7; g.strokeStyle = ORANGE; g.stroke(); path(u.pts, false); }
+      g.setLineDash([10, 5]); g.lineWidth = 3; g.strokeStyle = U.color; g.stroke(); g.setLineDash([]);
+      g.lineJoin = 'miter'; g.lineCap = 'butt';
+      const i = Math.floor((u.pts.length - 1) / 2), a = u.pts[i], b = u.pts[i + 1], q = a && b && scr([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+      if (q) { g.font = 'bold 10px system-ui, sans-serif'; const t = `${U.code}${u.size ? ` ${u.size}"` : ''}`, w = g.measureText(t).width + 8; g.fillStyle = 'rgba(15,23,42,.85)'; g.beginPath(); g.roundRect(q[0] - w / 2, q[1] - 8, w, 16, 4); g.fill(); g.fillStyle = U.color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, q[0], q[1] + 0.5); }
+    }
+    for (const st of sk.model.upts || []) {
+      const q = scr(st.pts[0]); if (!q) continue;
+      const S = structOf(st.st), col = utilOf(S.ut).color, sel = sk.sel?.id === st.id;
+      g.beginPath(); g.arc(q[0], q[1], 7, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = sel ? 3.5 : 2.5; g.strokeStyle = sel ? ORANGE : col; g.stroke();
+      g.beginPath(); g.arc(q[0], q[1], 2.5, 0, Math.PI * 2); g.fillStyle = col; g.fill();
+      if (showTags()) { g.font = 'bold 9px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = 'rgba(15,23,42,.85)'; g.strokeText(S.code, q[0] + 9, q[1]); g.fillStyle = '#fff'; g.fillText(S.code, q[0] + 9, q[1]); g.lineJoin = 'miter'; }
+    }
     for (const l of sk.model.lots) {
       if (!showTags()) break;
       const L = lotLayout(l);
@@ -1560,7 +1614,7 @@ export function createSketch(ctx) {
       const L = lenOf(o.pts) * ft, w = o.w || 24, side = t => ['curbL', 'curbR'].filter(k => (o[k] || 'cg') === t).length * L;
       const R = o.culR > 0 ? o.culR : 0, bulbSf = R ? Math.PI * R * R - w * R : 0;   // the bulb less the lane already counted inside it
       const bulbLf = R ? Math.max(0, 2 * Math.PI * R - w) : 0, bt = o.curbL || 'cg';      // bulb curb: the left side's type
-      return { cat: 'drive', m: { sf: L * w + Math.max(0, bulbSf), lf: L, cg: side('cg') + (bt === 'cg' ? bulbLf : 0), roll: side('roll') + (bt === 'roll' ? bulbLf : 0), ribbon: side('ribbon') + (bt === 'ribbon' ? bulbLf : 0), walkSf: L * ((o.walkL || 0) + (o.walkR || 0)) } };
+      return { cat: 'drive', m: { sf: L * w + Math.max(0, bulbSf), lf: L, cg: side('cg') + (bt === 'cg' ? bulbLf : 0), roll: side('roll') + (bt === 'roll' ? bulbLf : 0), ribbon: side('ribbon') + (bt === 'ribbon' ? bulbLf : 0), walkSf: o.culR > 0 ? roadWalks(o).reduce((t, [a, b, ww]) => t + Math.hypot(b[0] - a[0], b[1] - a[1]) * ww, 0) * sf2 : L * ((o.walkL || 0) + (o.walkR || 0)) } };
     }
     if (kind === 'walk') { const L = lenOf(o.pts) * ft, w = o.w || 5; return { cat: kind, m: { sf: L * w, lf: L } }; }
     if (kind === 'util') return { cat: utilOf(o.ut).id, m: { lf: lenOf(o.pts) * ft } };
@@ -3314,12 +3368,12 @@ export function createSketch(ctx) {
       for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], za = zGround(a) - 0.2, zb = zGround(b) - 0.2; out.push(...a, za, ...b, zb, ...b, top, ...a, za, ...b, top, ...a, top); }
     };
     // A strip a→b, w wide, cut into short pieces so it follows the ground.
-    const drape = (a, b, w, outArr, mk = true) => {
+    const drape = (a, b, w, outArr, mk = true, up = 0) => {
       const Ln = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(Ln / (8 * perFt())));
       const nx = -(b[1] - a[1]) / (Ln || 1) * w / 2, ny = (b[0] - a[0]) / (Ln || 1) * w / 2;
       for (let i = 0; i < n; i++) {
         const p = [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n], q = [a[0] + (b[0] - a[0]) * (i + 1) / n, a[1] + (b[1] - a[1]) * (i + 1) / n];
-        const c = [[p[0] + nx, p[1] + ny], [q[0] + nx, q[1] + ny], [q[0] - nx, q[1] - ny], [p[0] - nx, p[1] - ny]].map(r => [...r, z(...r) + 0.05]);
+        const c = [[p[0] + nx, p[1] + ny], [q[0] + nx, q[1] + ny], [q[0] - nx, q[1] - ny], [p[0] - nx, p[1] - ny]].map(r => [...r, z(...r) + 0.05 + up]);
         outArr.push(...c[0], ...c[1], ...c[2], ...c[0], ...c[2], ...c[3]);
         if (mk && i % 2 === 0) marks.push(...p, z(...p) + 0.12, ...q, z(...q) + 0.12);
       }
@@ -3356,6 +3410,32 @@ export function createSketch(ctx) {
       const arr = []; extra.push({ tris: arr, color: lsOf(pl).color && !(diagramOn() && sk.model.paint?.[`g:${pl.id}`]) ? lsOf(pl).color : siteColor(`g:${pl.id}`, 'green'), role: lsOf(pl).id === 'pavers' ? 'walk' : 'planting' });
       tess(shapeOf(pl), arr, 0.08);
     }
+    // Curbs: 6 in wide, raised by type (drawing heights: curb & gutter 6 in, rollover 4 in, ribbon flush).
+    if (sk.model.drives.length) {
+      const arr = []; extra.push({ tris: arr, color: '#dedbd2', role: 'curb' });
+      const u = 0.25 * perFt();
+      for (const r of curbRuns()) {
+        const h = ({ cg: 0.5, roll: 0.33, ribbon: 0.04 }[r.type] ?? 0.5) * outPerFt() + 0.06, A = offsetLine(r.pts, u), B = offsetLine(r.pts, -u);
+        for (let i = 1; i < r.pts.length; i++) {
+          const q = [A[i - 1], A[i], B[i], B[i - 1]], T = q.map(p => [...p, z(...p) + h]), G = q.map(p => [...p, z(...p) - 0.1]);
+          for (const [a, b, c] of [[T[0], T[1], T[2]], [T[0], T[2], T[3]], [G[0], G[1], T[1]], [G[0], T[1], T[0]], [G[3], G[2], T[2]], [G[3], T[2], T[3]]]) arr.push(...a, ...b, ...c);
+        }
+      }
+    }
+    // Utilities: a coloured band on the ground along each line, a simple marker for each structure (symbols, not sizes).
+    const byU = new Map(), uArr = id => { if (!byU.has(id)) { const a = []; byU.set(id, a); extra.push({ tris: a, color: utilOf(id).color, role: 'util' }); } return byU.get(id); };
+    for (const l of sk.model.utils || []) for (let i = 0; i < l.pts.length - 1; i++) drape(...[l.pts[i], l.pts[i + 1]], 1.4 * perFt(), uArr(l.ut), false, 0.3);
+    const prism = (c, r, h, n, arr, z0 = 0, rot = 0) => {
+      const g0 = zGround(c) + z0 * outPerFt(), top = g0 + h * outPerFt(), P = Array.from({ length: n }, (_, i) => [c[0] + r * perFt() * Math.cos(rot + i / n * 2 * Math.PI), c[1] + r * perFt() * Math.sin(rot + i / n * 2 * Math.PI)]);
+      for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; arr.push(...c.slice(0, 2), top, ...a, top, ...b, top, ...a, g0 - 0.5, ...b, g0 - 0.5, ...b, top, ...a, g0 - 0.5, ...b, top, ...a, top); }
+    };
+    for (const u of sk.model.upts || []) {
+      const c = u.pts[0], arr = uArr(structOf(u.st).ut);
+      if (u.st === 'hydrant') { prism(c, 0.45, 2.4, 8, arr); prism(c, 0.75, 0.35, 8, arr, 1.5); }
+      else if (u.st === 'light') { prism(c, 0.25, 16, 6, arr); prism(c, 1.1, 0.5, 4, arr, 16, Math.PI / 4); }
+      else if (u.st === 'transformer') prism(c, 2.8, 3.5, 4, arr, 0, Math.PI / 4);
+      else prism(c, u.st === 'inlet' ? 2 : u.st === 'manhole' || u.st === 'stormmh' ? 1.5 : 0.8, 0.35, u.st === 'inlet' ? 4 : 12, arr);
+    }
     for (const [a, b] of J.cuts) lines.push(a[0], a[1], z(...a) + 0.1, b[0], b[1], z(...b) + 0.1);
     for (const d of sk.model.drives) if (d.oneWay) for (const ar of driveArrows(d)) for (let i = 0; i < ar.length - 1; i++) { const [p, q] = [ar[i], ar[i + 1]]; lines.push(p[0], p[1], z(...p) + 0.1, q[0], q[1], z(...q) + 0.1); }
     if (lotPave.length) extra.unshift({ tris: lotPave, color: colorOf(scheme(), 'lot'), role: 'paving' });
@@ -3375,7 +3455,7 @@ export function createSketch(ctx) {
     });
     const P = parking3d();
     const surfaces = { paving: [...P.drives], island: [...P.islands], walk: [], planting: [] };
-    for (const x of P.extra) (surfaces[x.role] || surfaces.paving).push(...x.tris);
+    for (const x of P.extra) if (x.role !== 'util' && x.role !== 'curb') (surfaces[x.role] || surfaces.paving).push(...x.tris);
     return { blocks, surfaces, colors: { paving: colorOf(scheme(), 'lot'), island: colorOf(scheme(), 'green'), walk: colorOf(scheme(), 'plaza'), planting: colorOf(scheme(), 'green') } };
   }
   /** A polyline offset sideways by dist (native; + = left looking along it), mitred at the bends. */
@@ -3406,7 +3486,7 @@ export function createSketch(ctx) {
       add('C-ROAD-CNTR', 2, d.pts);
       add('C-ROAD-EDGE', 8, offsetLine(d.pts, w / 2)); add('C-ROAD-EDGE', 8, offsetLine(d.pts, -w / 2));
       const bulb = culBulb(d); if (bulb) add('C-ROAD-EDGE', 8, bulb, true);
-      for (const [k, sg] of [['walkL', 1], ['walkR', -1]]) { const ww = (d[k] || 0) * perFt(); if (!ww) continue; add('C-WALK', 9, offsetLine(d.pts, sg * (w / 2 + 0.5 * perFt()))); add('C-WALK', 9, offsetLine(d.pts, sg * (w / 2 + 0.5 * perFt() + ww))); }
+      for (const [k, sg] of [['walkL', 1], ['walkR', -1]]) { const ww = (d[k] || 0) * perFt(); if (!ww) continue; if (d.culR > 0) { const S = roadWalks({ ...d, walkL: 0, walkR: 0, [k]: d[k] }); if (S.length) { const P = [S[0][0], ...S.map(q => q[1])]; add('C-WALK', 9, offsetLine(P, ww / 2)); add('C-WALK', 9, offsetLine(P, -ww / 2)); } continue; } add('C-WALK', 9, offsetLine(d.pts, sg * (w / 2 + 0.5 * perFt()))); add('C-WALK', 9, offsetLine(d.pts, sg * (w / 2 + 0.5 * perFt() + ww))); }
     }
     for (const w of sk.model.walks) { const ww = (w.w || 5) * perFt(); add('C-WALK', 9, offsetLine(w.pts, ww / 2)); add('C-WALK', 9, offsetLine(w.pts, -ww / 2)); }
     for (const l of sk.model.lots) add('C-PRKG', 8, shapeOf(l), true);
