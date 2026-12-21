@@ -1309,10 +1309,8 @@ export function createSketch(ctx) {
     const T = homeTypeOf(sk.homeType);
     return `<span class="hm-types">${homeTypes().map(t => `<button type="button" class="hm-t${t.id === T.id ? ' on' : ''}" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}</span>`
       + `<input type="number" step="1" min="8" max="80" value="${T.w}" data-fly="homeW" title="Width"><span>×</span><input type="number" step="1" min="8" max="120" value="${T.d}" data-fly="homeD" title="Depth"><span>ft</span>`
-      + `<span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type">`
-      + `<span>@</span><input type="number" step="1" min="6" max="200" value="${sk.homeOC || ''}" placeholder="${T.w + 10}" data-fly="homeOC" title="Row spacing on centre (ft)"><span>o.c.</span>`
-      + `<span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span>`
-      + `<span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span>`;
+      + `<span>@</span><input type="number" step="1" min="6" max="200" value="${sk.homeOC || ''}" placeholder="${T.w + 10}" data-fly="homeOC" title="Row spacing on centre (ft)"><span>o.c.</span><button type="button" class="hm-t" data-act="homeMore" title="Parking per home, separation check, turn">▾</button>`
+      + (!sk.homeMore ? '' : `<span class="fly-more"><span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type"><span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span><span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span></span>`);
   }
   function homeFlyRefresh() { const f = bar.querySelector('[data-for="home"]'); if (f) f.innerHTML = homeFly(); }
   /** Corners of a home footprint centred at c (native units), turned by the tool's angle. */
@@ -1521,6 +1519,7 @@ export function createSketch(ctx) {
     if (b.dataset.ls) { sk.lsType = b.dataset.ls; bar.querySelectorAll('[data-ls]').forEach(x => x.classList.toggle('on', x.dataset.ls === sk.lsType)); }
     if (b.dataset.upt) { sk.utilPt = sk.utilPt === b.dataset.upt ? null : b.dataset.upt; sk.draw = null; draw(); }
     if (b.dataset.utl || b.dataset.upt) { bar.querySelectorAll('[data-utl]').forEach(x => x.classList.toggle('on', !sk.utilPt && x.dataset.utl === sk.utilType)); bar.querySelectorAll('[data-upt]').forEach(x => x.classList.toggle('on', x.dataset.upt === sk.utilPt)); }
+    if (b.dataset.act === 'homeMore') { sk.homeMore = !sk.homeMore; homeFlyRefresh(); }
     if (b.dataset.act === 'undo') doUndo();
     if (b.dataset.act === 'redo') doRedo();
     if (b.dataset.col) setStyle({ color: b.dataset.col });
@@ -1698,25 +1697,24 @@ export function createSketch(ctx) {
         <div class="skc-row"><span title="Width of the end and in-row planter islands">Island</span>${n('islandW', 9)}<span title="Accessible stall width, access aisle, van access aisle — 2010 ADA Standards 502.2, 502.3">Acc.</span>${n('accW', D.accW)}${n('accAisle', D.accAisle)}${n('vanAisle', D.vanAisle)}<span>ft</span></div>`; })())}`;
     }
     if (kind === 'drive') {
-      return `<div class="skc-row"><span>Road</span>${num('w', o.w || 24, 10, 60, 1)}<span>${uLen()} wide</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
+      return `<div class="skc-row"><span>Road</span>${num('w', o.w || 24, 10, 60, 1)}<span>${uLen()} wide</span><span style="flex:1"></span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
         ${gradeRow(o)}
-        <div class="skc-row"><span title="Curb return where it meets a lot or another aisle, and at curb cuts">Turn radius</span>${num('r', o.r ?? 15, 0, 60, 1, 42)}<span>${uLen()}</span>
+        <div class="skc-row"><span title="Curb each side (left / right looking from the start, S)">Curb</span>${['curbL', 'curbR'].map(k => `<select data-k="${k}">${[['cg', 'Curb & gutter'], ['roll', 'Rollover'], ['ribbon', 'Ribbon'], ['none', 'None']].map(([v, l]) => `<option value="${v}"${(o[k] || 'cg') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
+        <div class="skc-row"><span title="Centerline radius for every bend (blank = sharp corners); a bend below can have its own. Dragging a point afterwards keeps the shape as it is">Bends R</span>${num('bendR', bendOf(o) ?? '', 0, 5000, 5, 46)}<span title="Cul-de-sac at the end (E): pavement radius, blank = none">Cul-de-sac R</span>${num('culR', o.culR ?? '', 0, 200, 1, 46)}<span>${uLen()}</span></div>
+        ${(() => { const r = o.rows?.L || o.rows?.R, t = r?.t || sk.homeType, T = homeTypeOf(t); return `<div class="skc-row skc-home"><span title="A row of homes along either side. The row follows the road: move it, bend it, widen it and the homes go along; other roads and lots are kept clear">Homes</span>${homeTypes().map(q => `<button type="button" class="hm-t${q.id === t ? ' on' : ''}" data-k="rowT" data-ht="${q.id}" title="${q.name} · ${q.w} × ${q.d} ft">${q.id}</button>`).join('')}<button type="button" data-k="along" data-side="L" class="${o.rows?.L ? 'on' : ''}" title="Left side">L</button><button type="button" data-k="along" data-side="R" class="${o.rows?.R ? 'on' : ''}" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button></div>
+        <div class="skc-row"><span title="Spacing on centre (blank = width + 10 ft)">@</span>${num('rowOC', (r ? r.oc : sk.homeOC) ?? '', 0, 300, 1, 44).replace('>', ` placeholder="${T.w + 10}">`)}<span>ft o.c.</span>${num('setback', (r ? r.sb : sk.homeSetback) ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">${uLen()} back</span></div>`; })()}
+        <div class="skc-row"><span title="Sidewalk along each side (0 = none)">Walk</span>${num('walkL', o.walkL || 0, 0, 30, 1, 38)}${num('walkR', o.walkR || 0, 0, 30, 1, 38)}<span>${uLen()} wide</span></div>
+        <div class="skc-row skc-read" data-o="read"></div>
+        ${more('drive', `<div class="skc-row"><span title="Curb return where it meets a lot or another aisle, and at curb cuts">Turn radius</span>${num('r', o.r ?? 15, 0, 60, 1, 42)}<span>${uLen()}</span>
 </div>
         <div class="skc-row"><span title="Flared apron and depressed curb where an end leaves all paving (at the street)">Curb cut</span>
           <label class="skc-chk" title="The end you started drawing from (marked S)"><input type="checkbox" data-k="cut0"${cutsOf(o)[0] ? ' checked' : ''}> start</label>
           <label class="skc-chk" title="The end you finished drawing at (marked E)"><input type="checkbox" data-k="cut1"${cutsOf(o)[1] ? ' checked' : ''}> end</label></div>
-        <div class="skc-row"><span title="Curb each side (left / right looking from the start, S)">Curb</span>${['curbL', 'curbR'].map(k => `<select data-k="${k}">${[['cg', 'Curb & gutter'], ['roll', 'Rollover'], ['ribbon', 'Ribbon'], ['none', 'None']].map(([v, l]) => `<option value="${v}"${(o[k] || 'cg') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
-        <div class="skc-row"><span title="Centerline radius for every bend (blank = sharp corners); a bend below can have its own. Dragging a point afterwards keeps the shape as it is">Bends R</span>${num('bendR', bendOf(o) ?? '', 0, 5000, 5, 46)}<span>${uLen()}</span></div>
         ${(() => { const C = rounded(o) ? o.ctl : o.pts, n = C.length - 2; if (n < 1 || n > 12) return '';
           return `<div class="skc-row skc-bends"><span title="Each bend's own radius, numbered from the start (S)">Each bend</span>${Array.from({ length: n }, (_, k) => { const i = k + 1, own = o.bendRs?.[i], ask = own ?? o.bendR, got = rounded(o) ? o.bendEff?.[i] : null, short = ask > 0 && got != null && got < ask - 0.05;
             return `<label title="Bend ${i} (counting from the start, S): its own centerline radius — blank = the road's, 0 = sharp${short ? `. Only ${got} ${uLen()} fits between the neighbouring bends` : ''}"${short ? ' class="skc-short"' : ''}><span>${i}</span><input type="number" data-k="bendRi" data-i="${i}" min="0" max="5000" step="5" value="${own ?? ''}" placeholder="${o.bendR ?? ''}" style="width:46px">${short ? `<i>${got}</i>` : ''}</label>`; }).join('')}<span>${uLen()}</span></div>`; })()}
-        <div class="skc-row"><span title="Cul-de-sac at the end (E): pavement radius, blank = none">Cul-de-sac R</span>${num('culR', o.culR ?? '', 0, 200, 1, 46)}<span>${uLen()}</span></div>
-        ${(() => { const r = o.rows?.L || o.rows?.R, t = r?.t || sk.homeType, T = homeTypeOf(t); return `<div class="skc-row skc-home"><span title="A row of homes along either side. The row follows the road: move it, bend it, widen it and the homes go along; other roads and lots are kept clear">Homes</span>${homeTypes().map(q => `<button type="button" class="hm-t${q.id === t ? ' on' : ''}" data-k="rowT" data-ht="${q.id}" title="${q.name} · ${q.w} × ${q.d} ft">${q.id}</button>`).join('')}<button type="button" data-k="along" data-side="L" class="${o.rows?.L ? 'on' : ''}" title="Left side">L</button><button type="button" data-k="along" data-side="R" class="${o.rows?.R ? 'on' : ''}" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button></div>
-        <div class="skc-row"><span title="Spacing on centre (blank = width + 10 ft)">@</span>${num('rowOC', (r ? r.oc : sk.homeOC) ?? '', 0, 300, 1, 44).replace('>', ` placeholder="${T.w + 10}">`)}<span>ft o.c.</span>${num('setback', (r ? r.sb : sk.homeSetback) ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">${uLen()} back</span></div>`; })()}
-        <div class="skc-row"><span title="Sidewalk along each side (0 = none)">Walk</span>${num('walkL', o.walkL || 0, 0, 30, 1, 38)}${num('walkR', o.walkR || 0, 0, 30, 1, 38)}<span>${uLen()} wide</span></div>
         <div class="skc-row"><label class="skc-chk" title="Traffic one way — arrows on the aisle"><input type="checkbox" data-k="oneWay"${o.oneWay ? ' checked' : ''}> One way</label>
-          ${o.oneWay ? '<button type="button" data-k="flipDir" title="Turn the arrows around">⇄ reverse</button>' : ''}</div>
-        <div class="skc-row skc-read" data-o="read"></div>`;
+          ${o.oneWay ? '<button type="button" data-k="flipDir" title="Turn the arrows around">⇄ reverse</button>' : ''}</div>`)}`;
     }
     if (kind === 'revit') return `<div class="skc-row"><b>${escapeHtml(o.name || 'Revit building')}</b><span class="skc-read">from Revit ${escapeHtml(o.at || '')}</span><button type="button" data-k="del" title="Remove it from the site (Del)">🗑</button></div>
         <div class="skc-row"><span>Use</span><select data-k="use">${scheme().uses.map(u => `<option value="${u.key}"${u.key === o.use ? ' selected' : ''}>${escapeHtml(u.label)}</option>`).join('')}</select>
@@ -1800,6 +1798,7 @@ export function createSketch(ctx) {
     const o = findSel(), L = parseLen(e.target.value); cardEl.dataset.sig = '';
     if (o && L > 0) setDimLen(o, L); else card();
   });
+  cardEl.addEventListener('click', e => { const D = e.target.closest?.('summary')?.parentElement; if (D?.dataset.more) (sk.moreOpen ||= {})[D.dataset.more] = !D.open; }, true);     // (toggle comes later than a quick next edit)
   cardEl.addEventListener('toggle', e => { const id = e.target.dataset?.more; if (id) (sk.moreOpen ||= {})[id] = e.target.open; }, true);
   cardEl.addEventListener('change', e => {
     const t = e.target; if (!t.dataset?.cp) return;
@@ -1853,8 +1852,15 @@ export function createSketch(ctx) {
     } else read.textContent = fmtArea(area(o.pts) * sfPerNative2());
     cardEl.hidden = false;
     // Pinned at the bottom-left of the view (beside the toolbar), so it never covers the blocks you're clicking.
-    void x1; void y0; void W; void H;
-    cardEl.style.left = `${bar.hidden ? 78 : Math.round(bar.offsetLeft + bar.offsetWidth + 8)}px`; cardEl.style.top = 'auto'; cardEl.style.bottom = '70px';
+    void x1; void y0;
+    // It stays put while you work on the item: the side is picked when the selection changes.
+    const L0 = bar.hidden ? 78 : Math.round(bar.offsetLeft + bar.offsetWidth + 8), k2 = `${kind}:${o.id}:${!!sk.v3}`;
+    if (sk.cardFor !== k2) {
+      sk.cardFor = k2;
+      const cw = cardEl.offsetWidth, ch = cardEl.offsetHeight, hits = x => pts.some(q => q && q[0] > x - 20 && q[0] < x + cw + 20 && q[1] > H - 70 - ch - 20 && q[1] < H - 50);
+      sk.cardR = hits(L0) && !hits(W - 12 - cw);
+    }
+    cardEl.style.left = sk.cardR ? 'auto' : `${L0}px`; cardEl.style.right = sk.cardR ? '12px' : 'auto'; cardEl.style.top = 'auto'; cardEl.style.bottom = '70px';
   }
   function floorsBy(o, dir) {
     if (o.prm) { o.prm.floors = Math.max(1, Math.min(120, o.prm.floors + dir)); if (o.prm.step && o.prm.step.at >= o.prm.floors) o.prm.step = null; regen(o); return true; }
@@ -3051,6 +3057,7 @@ export function createSketch(ctx) {
       if (!g.pushed) { before(); g.pushed = true; }
       const [a, b] = dimPts(o); o.off = dimOffOf(a, b, ev.xy); g.moved = true; draw(); return;
     }
+    if (!g.moved && Math.hypot(ev.sx - g.sx, ev.sy - g.sy) < 3) return;      // a click with a shaky hand isn't a move
     const cur = ev.at(g.z); if (!cur) return;
     if (!g.pushed) { before(); g.pushed = true; }
     const dx = cur[0] - g.start[0], dy = cur[1] - g.start[1];

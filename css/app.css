@@ -1242,3 +1242,4 @@ body.presenting .img-menu { display: none !important; }
 .sk-card input[type="text"][data-cp], .sk-card input[data-k="dimL"] { background: #2b3338; color: #e7e4dd; border: 1px solid #3c464c; border-radius: 4px; font: inherit; padding: 2px 4px; }
 .skc-row.skc-nw { flex-wrap: nowrap; white-space: nowrap; }
 .skc-home button[data-k="along"].on { background: var(--mode, #9c9cf2); color: #10131a; }
+.fly-more { display: inline-flex; align-items: center; gap: 5px; }

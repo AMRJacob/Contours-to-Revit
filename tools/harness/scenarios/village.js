@@ -48,7 +48,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await page.keyboard.press('Escape');
   // Type A homes need 1 space each, type B keeps the residential ratio (1.5 per unit as shipped): 10 + 15 = 25.
   await page.keyboard.press('h'); await page.keyboard.press('1');
-  await page.fill('[data-fly="homePark"]', '1'); await page.keyboard.press('Enter');
+  await page.click('[data-act="homeMore"]'); await page.fill('[data-fly="homePark"]', '1'); await page.keyboard.press('Enter');
   // Separation 15 ft: the type B row (30 ft on centre, 20 ft wide → 10 ft apart) goes red.
   await page.fill('[data-fly="homeSep"]', '15'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
   const sp = await nums(); log('separation: ' + sp);

@@ -40,6 +40,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   if (Math.abs(L3 - 500) > 0.05) fail('blank R should restore the corner');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100);
   const L4 = await len(); if (Math.abs(L4 - L2) > 0.05) fail('undo should bring back R 150: ' + L4);
+  await page.click('.sk-card .skc-more[data-more="drive"] summary');
   // One bend its own radius (50 ft) over the road's 150; then 400 ft, which can't fit: 200 ft is used and flagged.
   await page.fill('.sk-card [data-k="bendRi"][data-i="1"]', '50'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
   const L5 = await len(); log('bend 1 R 50: ' + L5.toFixed(2) + ' ft');
