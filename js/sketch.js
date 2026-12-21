@@ -8,15 +8,15 @@
 // rows · R roof form (shape presets) · [ ] turn parking rows · Enter / double-click finish · Alt+drag duplicate ·
 // Alt+click a corner removes it · Ctrl+drag (Select tool) moves a point, edge or face; add Shift to move it up/down ·
 // Shift: square corners, snap rotation, free (unsnapped) push/pull.
-import { layoutLot, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.88.1';
-import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.88.1';
-import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.88.1';
-import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.88.1';
-import * as SO from './solid.js?v=0.88.1';
-import { noteGeom, WIDTHS } from './notes.js?v=0.88.1';
-import { booleanSolids } from './bool.js?v=0.88.1';
+import { layoutLot, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.89.0';
+import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.89.0';
+import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.89.0';
+import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.89.0';
+import * as SO from './solid.js?v=0.89.0';
+import { noteGeom, WIDTHS } from './notes.js?v=0.89.0';
+import { booleanSolids } from './bool.js?v=0.89.0';
 import { CODES, codeFor, spacesFor } from './parking-codes.js?v=0.51.1';
-import { componentsOf, takeoff } from './components.js?v=0.88.1';
+import { componentsOf, takeoff } from './components.js?v=0.89.0';
 
 const TOOLS = [
   { id: 'select', key: 'V', label: 'Select', icon: '<path d="M5 3l14 8-6 1.5L10 19z"/>' },
@@ -3291,7 +3291,7 @@ export function createSketch(ctx) {
       ...Object.entries(sk.model.masses.reduce((a, m) => { if (m.home) (a[m.home] ||= []).push(m); return a; }, {})).map(([id, ms]) => ({ kind: 'mass', o: ms[0], t: `Homes · ${homeTypeOf(id)?.name || id} × ${ms.length} · ${fmtArea(ms.reduce((a, m) => a + massGfa(m), 0))}`, c: colorOf(scheme(), ms[0].use) })),
       ...sk.model.masses.filter(m => !m.home).map(m => ({ kind: 'mass', o: m, t: `${useLabel(m)} · ${info(m).sheet ? 'flat shape' : `${info(m).floors} fl · ${fmtArea(massGfa(m))}`}`, c: colorOf(scheme(), m.use) })),
       ...sk.model.lots.map(l => ({ kind: 'lot', o: l, t: `Parking · ${lotLayout(l).total} spaces · ${l.stall}°`, c: colorOf(scheme(), 'lot') })),
-      ...sk.model.drives.map(d => ({ kind: 'drive', o: d, t: `${d.walkL || d.walkR ? 'Road' : 'Drive aisle'} · ${d.w || 24} ${uLen()}`, c: colorOf(scheme(), 'lot') })),
+      ...sk.model.drives.map(d => ({ kind: 'drive', o: d, t: `Road · ${d.w || 24} ${uLen()}`, c: colorOf(scheme(), 'lot') })),
       ...sk.model.islands.map(i => ({ kind: 'island', o: i, t: `Island · ${fmtArea(area(i.pts) * sfPerNative2())}`, c: colorOf(scheme(), 'green') })),
       ...STRUCTS.map(S => ({ S, L: (sk.model.upts || []).filter(x => x.st === S.id) })).filter(g => g.L.length).map(({ S, L }) => ({ kind: 'upt', o: L[0], t: `${S.label} · ${L.length}`, c: utilOf(S.ut).color })),
       ...(sk.model.utils || []).map(u => ({ kind: 'util', o: u, t: `${utilOf(u.ut).label}${u.size ? ` ${u.size}″` : ''} · ${fmtLen(lenOf(u.pts))}`, c: utilOf(u.ut).color })),
