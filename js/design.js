@@ -42,12 +42,16 @@ export class Design {
 
   // Whether the brush layer holds any change: cached (a full scan of the layer is ~1M cells on a big site).
   get changed() {
-    if (this.features.length || this.auto.length) return true;
+    return this.auto.length > 0 || this._own;
+  }
+  /** Graded by hand here (brush or features), apart from what follows the sketch. */
+  get _own() {
+    if (this.features.length) return true;
     if (this._bnz === undefined || this._bnzOf !== this.brush) { this._bnz = this.brush.some(v => v !== 0); this._bnzOf = this.brush; }
     return this._bnz;
   }
   /** Anything in the design: grading, or trees removed / kept. */
-  get edited() { return this.changed || this.treesOut.size > 0 || this.treesKeep.size > 0 || this.bldgOut.size > 0; }
+  get edited() { return this._own || this.treesOut.size > 0 || this.treesKeep.size > 0 || this.bldgOut.size > 0; }
   _trees(saved) { this.treesOut = new Set(saved?.treesOut || []); this.treesKeep = new Set(saved?.treesKeep || []); this.bldgOut = new Set(saved?.bldgOut || []); }
   grid() { return { ...this.g, z: this.z }; }
 

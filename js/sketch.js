@@ -28,7 +28,7 @@ const TOOLS = [
   { id: 'slope', key: 'Q', label: 'Pitch', icon: '<path d="M3 19L21 9v10z"/><path d="M6 15l9-5M12 9.5l3 .5-1 3" opacity=".8"/>' },
   { id: 'lot', key: 'K', group: 'Parking', label: 'Lot', icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v6M11 4v6M15 4v6M7 20v-6M11 20v-6M15 20v-6" opacity=".7"/>' },
   { id: 'island', key: 'I', label: 'Island', icon: '<rect x="3" y="8" width="18" height="8" rx="4"/><path d="M9 12h6" opacity=".7"/>' },
-  { id: 'drive', key: 'D', label: 'Drive aisle', icon: '<path d="M5 21L10 3M19 21L14 3"/><path d="M12 5v3M12 11v3M12 17v3" opacity=".7"/>' },
+  { id: 'drive', key: 'D', label: 'Road', icon: '<path d="M5 21L10 3M19 21L14 3"/><path d="M12 5v3M12 11v3M12 17v3" opacity=".7"/>' },
   { id: 'radius', key: 'F', label: 'Radius', icon: '<path d="M4 20V12a8 8 0 0 1 8-8h8"/><path d="M4 20h4M20 4v4" opacity=".5"/>' },
   { id: 'walk', key: 'E', group: 'Site', label: 'Sidewalk', icon: '<path d="M4 20C9 16 10 9 20 4" stroke-width="4" opacity=".35"/><path d="M4 20C9 16 10 9 20 4"/>' },
   { id: 'plant', key: 'J', label: 'Planting', icon: '<path d="M4 15c2-6 6-9 9-8s6 4 7 8c-2 4-5 5-8 5s-7-1-8-5z" fill="currentColor" fill-opacity=".25"/><path d="M8 15c1-2 2-3 3-3M13 15c1-2 2-3 3-3" opacity=".7"/>' },
@@ -733,7 +733,7 @@ export function createSketch(ctx) {
       if (LS.id !== 'bed') {
         if (LS.fence) { path(plS); g.setLineDash([2, 3]); g.lineWidth = 2.5; g.strokeStyle = 'rgba(60,50,40,0.9)'; g.stroke(); g.setLineDash([]); }
         path(plS); g.strokeStyle = sk.sel?.id === pl.id ? ORANGE : 'rgba(40,40,40,0.6)'; g.lineWidth = sk.sel?.id === pl.id ? 2.5 : 1; g.stroke();
-        if (showTags()) { const q = scr(centroid(plS)); if (q) { g.font = 'bold 10px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.8)'; g.strokeText(LS.label, q[0], q[1]); g.fillStyle = '#1f2937'; g.fillText(LS.label, q[0], q[1]); } }
+        if (showTags()) { const q = scr(centroid(plS)); if (q) { g.font = 'bold 10px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,255,255,.8)'; g.strokeText(LS.label, q[0], q[1]); g.lineJoin = 'miter'; g.fillStyle = '#1f2937'; g.fillText(LS.label, q[0], q[1]); } }
         continue;
       }
       g.save(); g.clip(); g.strokeStyle = 'rgba(20,83,45,0.35)'; g.lineWidth = 1;          // a light stipple of shrubs
@@ -1249,7 +1249,7 @@ export function createSketch(ctx) {
     if (sk.set !== 'sketch' || ['note', 'dim', 'revit'].includes(kind) || sk.sel2) return '';
     const c = sk.copy ||= {}, line = isLine(kind), P = dimBase(kind, o), e = kind === 'mass' && o.prm && P.length === 4 ? Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]) * 180 / Math.PI : 0;
     return more('copy', `<div class="skc-row"><span title="Copies spaced this far apart, on centre">Copy</span><input type="number" data-cp="n" min="1" max="200" value="${c.n || 1}" style="width:40px"><span>@</span><input type="text" data-cp="d" value="${escapeHtml(c.d || '')}" placeholder="30'" style="width:52px"><input type="number" data-cp="a" value="${c.a ?? ''}" placeholder="${((Math.round(e * 10) / 10) % 360)}" step="15" style="width:52px" title="Direction, degrees counter-clockwise from east (blank = along a building's first side)"><span>°</span><button type="button" data-k="cpGo" title="Make the copies">+</button></div>`
-      + (line ? `<div class="skc-row"><span title="A parallel line this far from this one's centre, on its left (L) or right (R) looking from the start">Offset</span><input type="text" data-cp="o" value="${escapeHtml(c.o || '')}" placeholder="10'" style="width:52px"><select data-cp="as">${[['', 'same'], ['walk', 'Sidewalk'], ['drive', 'Drive aisle'], ...UTILS.map(u => [`u:${u.id}`, u.label])].map(([v, l]) => `<option value="${v}"${(c.as || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><button type="button" data-k="offL">L</button><button type="button" data-k="offR">R</button></div>` : ''))
+      + (line ? `<div class="skc-row"><span title="A parallel line this far from this one's centre, on its left (L) or right (R) looking from the start">Offset</span><input type="text" data-cp="o" value="${escapeHtml(c.o || '')}" placeholder="10'" style="width:52px"><select data-cp="as">${[['', 'same'], ['walk', 'Sidewalk'], ['drive', 'Road'], ...UTILS.map(u => [`u:${u.id}`, u.label])].map(([v, l]) => `<option value="${v}"${(c.as || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><button type="button" data-k="offL">L</button><button type="button" data-k="offR">R</button></div>` : ''))
       .replace('<summary>More</summary>', `<summary>Copy${line ? ' · offset' : ''}</summary>`);
   }
   const cpVal = k => cardEl.querySelector(`[data-cp="${k}"]`)?.value ?? '';
@@ -1625,7 +1625,7 @@ export function createSketch(ctx) {
         <div class="skc-row skc-read" data-o="read"></div>`;
     }
     if (kind === 'drive') {
-      return `<div class="skc-row"><span>Drive aisle</span>${num('w', o.w || 24, 10, 60, 1)}<span>${uLen()} wide</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
+      return `<div class="skc-row"><span>Road</span>${num('w', o.w || 24, 10, 60, 1)}<span>${uLen()} wide</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
         ${gradeRow(o)}
         <div class="skc-row"><span title="Curb return where it meets a lot or another aisle, and at curb cuts">Turn radius</span>${num('r', o.r ?? 15, 0, 60, 1, 42)}<span>${uLen()}</span>
 </div>
@@ -3601,6 +3601,14 @@ export function createSketch(ctx) {
     return { paved, keep };
   }
   return {
+    /** Box around everything drawn (native [x0, y0, x1, y1]), or null. */
+    extent() {
+      const P = []; for (const k of ['lots', 'drives', 'walks', 'plants', 'islands']) for (const o of sk.model[k]) P.push(...o.pts);
+      for (const m of sk.model.masses) P.push(...outline(m));
+      return P.length ? bbox(P) : null;
+    },
+    /** Select an item ({ kind, id }) or nothing (null). */
+    select(s) { sk.sel = s; draw(); panel(); card(); },
     autoGrades, trees3d, exportShapes, revit3d, pavedAreas, quantities, dxfItems, imperviousSf,
     /** Rational Method inputs (the user's own): { ci, cp, i } — C for hard surface, C for the rest, intensity in/hr. */
     get runoff() { return sk.model.runoff || {}; },

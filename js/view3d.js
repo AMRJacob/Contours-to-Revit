@@ -1137,7 +1137,33 @@ export class SiteView3D {
   // ---- Walkthrough: first-person camera at eye height. WASD / arrows move, drag looks, Q / E down / up,
   // Shift runs, wheel sets the walking speed, double-click jumps to that spot. Height is kept above the ground.
   /** Orbit controls or the walk camera, once per frame (dt ms). */
-  _nav(dt) { if (this.walk) this._walkStep(dt); else this.controls.update(); }
+  _nav(dt) {
+    if (this.walk) { this._walkStep(dt); return; }
+    if (this.fly) this._flyStep(dt); else this.controls.update();
+  }
+  /** Where the camera sits to look at a native point c [x, y, z] from az (degrees from south, counter-clockwise) and
+   *  el above the ground, with r (native) filling the view. */
+  _flyPos(c, r, az, el) {
+    const t = this.world(...c), fov = this.camera.fov * Math.PI / 180, h = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * this.camera.aspect)), D = r * this.k / Math.tan(h / 2) * 1.05, a = az * Math.PI / 180, e = el * Math.PI / 180;
+    return { t, p: t.clone().add(new THREE.Vector3(Math.sin(a) * Math.cos(e) * D, Math.sin(e) * D, Math.cos(a) * Math.cos(e) * D)) };
+  }
+  /** Aim the camera at the plan at once (for a picture). */
+  aim(c, r, az = -35, el = 32) { const q = this._flyPos(c, r, az, el); this.camera.position.copy(q.p); this.controls.target.copy(q.t); this.controls.update(); }
+  camState() { return { p: this.camera.position.clone(), t: this.controls.target.clone() }; }
+  setCam(s) { this.camera.position.copy(s.p); this.controls.target.copy(s.t); this.controls.update(); }
+  /** Slow turn around the plan: eases in from wherever the camera is, then circles. null stops it where it is. */
+  setFly(o, onStop) {
+    if (this.fly && !o) { const f = this.fly; this.fly = null; this.controls.update(); f.onStop?.(); return; }
+    if (!o || this.walk) return;
+    const d = this.camera.position.clone().sub(this.controls.target);
+    this.fly = { ...o, az: Math.atan2(d.x, d.z) * 180 / Math.PI, el: o.el ?? 30, k: 0, from: this.camState(), onStop };
+    if (!this._flyWired) { this._flyWired = true; for (const ev of ['pointerdown', 'wheel']) this.el.addEventListener(ev, () => { if (this.fly) this.setFly(null); }, { capture: true, passive: true }); }
+  }
+  _flyStep(dt) {
+    const f = this.fly; dt = Math.min(dt, 100); f.k = Math.min(1, f.k + dt / 1600); f.az += (f.speed ?? 9) * dt / 1000 * f.k;
+    const q = this._flyPos(f.c, f.r, f.az, f.el), e = f.k * f.k * (3 - 2 * f.k);
+    this.camera.position.lerpVectors(f.from.p, q.p, e); this.controls.target.lerpVectors(f.from.t, q.t, e); this.camera.lookAt(this.controls.target); this.camera.updateMatrixWorld();
+  }
 
   /** on: start / stop walking. opts: { eye (output units), speed (output units / s), onInfo(info) } */
   setWalk(on, opts = {}) {

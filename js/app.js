@@ -19,6 +19,7 @@ import { loadLidar, applyLidar } from './lidar.js?v=0.88.1';
 import { findTrees } from './trees.js?v=0.88.1';
 import { initRevit, revitSiteChanged } from './revit.js?v=0.88.1';
 import { createOptions, fileStore } from './options.js?v=0.88.1';
+import { drawSheet } from './sheet.js?v=0.88.1';
 import { budget, budgetCsv, parseCostCsv, KIND_LABEL } from './components.js?v=0.88.1';
 import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.88.1';
 
@@ -2792,6 +2793,27 @@ $('dg-fade').addEventListener('input', e => {
   $('dg-treefade').addEventListener('input', e => { dg.treeFade = Number(e.target.value) / 100; show(); try { localStorage.setItem('c2r-dgtrees', String(dg.treeFade)); } catch { /* ignore */ } if (v3 && dz.mode === 'diagram') v3.setTreeOpacity(1 - dg.treeFade); });
 }
 $('dg-labels').addEventListener('change', e => { sketch.setShowLabels(e.target.checked); });
+/** The plan map as shown, on a canvas. */
+function planCanvas() {
+  const cont = map.getContainer(), dpr = window.devicePixelRatio || 1, r0 = cont.getBoundingClientRect();
+  const W = Math.round(cont.clientWidth * dpr), H = Math.round(cont.clientHeight * dpr), out = document.createElement('canvas'); out.width = W; out.height = H;
+  const g = out.getContext('2d');
+  g.fillStyle = '#fafaf7'; g.fillRect(0, 0, W, H);
+  // Our own canvases only (basemap tiles from other sites can't be copied into an image): site aerial, map layers
+  // (contours, buildings, roads), then the sketch and annotations.
+  const layers = [...cont.querySelectorAll('.leaflet-siteImg-pane canvas, .leaflet-overlay-pane canvas, .leaflet-sunImg-pane canvas')];
+  for (const c of layers) {
+    const r = c.getBoundingClientRect();
+    try {
+      g.globalAlpha = c.closest('.leaflet-siteImg-pane') && dz.mode === 'diagram' ? 1 - dg.fade : 1;     // the aerial fades in the Diagram only, as on screen
+      g.drawImage(c, (r.left - r0.left) * dpr, (r.top - r0.top) * dpr, r.width * dpr, r.height * dpr);
+    } catch { /* a tainted canvas — skip it */ }
+  }
+  g.globalAlpha = 1;
+  if (!dzCanvas.hidden) { dzDraw(); g.drawImage(dzCanvas, 0, 0, W, H); }      // proposed contours, pads, ponds, walls
+  g.drawImage(sketch.overlay(), 0, 0, W, H);
+  return out;
+}
 /** Save the plan map as shown, as a PNG (Diagram › Export image, while the Plan view is up). */
 async function dgExport() {
   const site = state.result; if (!site) return;
@@ -2802,25 +2824,7 @@ async function dgExport() {
     out = document.createElement('canvas'); out.width = W; out.height = H;
     const g = out.getContext('2d'); g.drawImage(gl, 0, 0);
     g.drawImage(sketch.overlay(), 0, 0, W, H);
-  } else {
-    const cont = map.getContainer(), dpr = window.devicePixelRatio || 1, r0 = cont.getBoundingClientRect();
-    W = Math.round(cont.clientWidth * dpr); H = Math.round(cont.clientHeight * dpr);
-    out = document.createElement('canvas'); out.width = W; out.height = H;
-    const g = out.getContext('2d');
-    g.fillStyle = '#fafaf7'; g.fillRect(0, 0, W, H);
-    // Our own canvases only (basemap tiles from other sites can't be copied into an image): site aerial, map layers
-    // (contours, buildings, roads), then the sketch and annotations.
-    const layers = [...cont.querySelectorAll('.leaflet-siteImg-pane canvas, .leaflet-overlay-pane canvas, .leaflet-sunImg-pane canvas')];
-    for (const c of layers) {
-      const r = c.getBoundingClientRect();
-      try {
-        g.globalAlpha = c.closest('.leaflet-siteImg-pane') ? 1 - dg.fade : 1;
-        g.drawImage(c, (r.left - r0.left) * dpr, (r.top - r0.top) * dpr, r.width * dpr, r.height * dpr);
-      } catch { /* a tainted canvas — skip it */ }
-    }
-    g.globalAlpha = 1;
-    g.drawImage(sketch.overlay(), 0, 0, W, H);
-  }
+  } else out = planCanvas();
   if (pres.legend) drawLegend(out, legendGroups(site, view === '3d'));
   const a = document.createElement('a');
   a.download = `${(PROJ.list.find(p => p.id === PROJ.current)?.name || 'site').replace(/[^\w-]+/g, '_')}_diagram.png`;
@@ -4221,7 +4225,7 @@ $('img-toggle').addEventListener('click', e => { e.stopPropagation(); $('img-men
 $('img-menu').addEventListener('click', e => {
   const k = e.target.closest('[data-img]')?.dataset.img; if (!k) return;
   $('img-menu').hidden = true;
-  if (k === 'view') presSave(); else document.querySelector('.dl[data-out="png"]').click();
+  if (k === 'summary') summarySheet(); else if (k === 'view') presSave(); else document.querySelector('.dl[data-out="png"]').click();
 });
 document.addEventListener('mousedown', e => { if (!e.target.closest('#img-menu, #img-toggle')) $('img-menu').hidden = true; });
 // One key map: a letter picks its tool in whichever mode it lives (Site design and Sketch; not Diagram or Walk).
@@ -5453,8 +5457,71 @@ document.addEventListener('keydown', e => {
   if (e.key === '`') { e.preventDefault(); setPresenting(!document.body.classList.contains('presenting')); }
   else if (e.key === 'Escape' && document.body.classList.contains('presenting')) setPresenting(false);
 });
+// ----- Fly: a slow turn around the plan in 3D -----
+/** What the 3D camera frames: the drawn plan, else the whole site. { c: [x, y, z], r } native, z in output units. */
+function planFrame() {
+  const site = state.result, b = sketch.extent() || [site.box.xmin, site.box.ymin, site.box.xmax, site.box.ymax], x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2;
+  const z = dz.design && dz.site === site ? dz.design.proposedAt(x, y) : siteGroundAt(site, x, y);
+  return { c: [x, y, Number.isFinite(z) ? z : siteGroundAt(site, x, y)], r: Math.max(60 * zoneUnitsPerMeter(site.zone), Math.hypot(b[2] - b[0], b[3] - b[1]) / 2) };
+}
+function flyUi() {
+  const b = $('fly-toggle'), on = document.querySelector('.tab[data-view].active')?.dataset.view === '3d';
+  b.hidden = !on; if (!on && v3?.fly) v3.setFly(null);
+  b.setAttribute('aria-pressed', String(!!v3?.fly));
+}
+$('fly-toggle').addEventListener('click', () => { if (!v3 || !state.result) return; if (v3.fly) v3.setFly(null); else v3.setFly(planFrame(), flyUi); flyUi(); });
+document.querySelectorAll('.tab[data-view]').forEach(t => t.addEventListener('click', () => flyUi()));
+
+// ----- Summary sheet: plan, 3D, numbers, options and budget on one 11 × 17 page -----
+async function summarySheet() {
+  const site = state.result; if (!site) return;
+  const wait = ms => new Promise(r => setTimeout(r, ms)), was = document.querySelector('.tab[data-view].active')?.dataset.view || 'map', go = v => document.querySelector(`.tab[data-view="${v}"]`).click();
+  setStatus('Making the summary sheet…');
+  // Plan: fitted to the site, cropped to it, then the map goes back where it was.
+  const c0 = map.getCenter(), z0 = map.getZoom(); if (was !== 'map') { go('map'); await wait(60); }
+  const dpr0 = window.devicePixelRatio || 1, snap0 = map.options.zoomSnap;
+  let plan, planFt;
+  try {
+    if (dz.mode === 'design') setMode('sketch');
+    sketch.select(null);
+    // As large as the window holds, drawn at twice the pixels so lines and text print crisp.
+    const rb = state.rect?.getBounds(), size = map.getSize();
+    map.options.zoomSnap = 0;
+    if (rb) { const a = map.project(rb.getNorthWest(), z0), b = map.project(rb.getSouthEast(), z0); map.setView(rb.getCenter(), z0 + Math.log2(Math.min(size.x / Math.abs(b.x - a.x), size.y / Math.abs(b.y - a.y)) * 0.98), { animate: false }); }
+    await wait(450);
+    Object.defineProperty(window, 'devicePixelRatio', { value: Math.max(2, dpr0), configurable: true });
+    const full = planCanvas(), dpr = window.devicePixelRatio || 1, M = dzAffine(site), b = site.box, Q = [[b.xmin, b.ymin], [b.xmax, b.ymin], [b.xmax, b.ymax], [b.xmin, b.ymax]].map(p => toScreen(M, ...p));
+    const x0 = Math.max(0, Math.min(...Q.map(q => q[0])) * dpr), y0 = Math.max(0, Math.min(...Q.map(q => q[1])) * dpr), x1 = Math.min(full.width, Math.max(...Q.map(q => q[0])) * dpr), y1 = Math.min(full.height, Math.max(...Q.map(q => q[1])) * dpr);
+    plan = document.createElement('canvas'); plan.width = Math.round(x1 - x0); plan.height = Math.round(y1 - y0); plan.getContext('2d').drawImage(full, -x0, -y0);
+    planFt = plan.width / dpr / M.scale * site.toOut;
+  } finally { delete window.devicePixelRatio; map.options.zoomSnap = snap0; map.setView(c0, z0, { animate: false }); dzDraw(); sketch.redraw(); }
+  let view = null;
+  try {
+    go('3d'); for (let i = 0; i < 60 && !(v3?.visible && v3.g); i++) await wait(50);
+    await wait(500);
+    const cam = v3.camState(), F = planFrame(); v3.setBackdrop('#dfe7ef'); v3.aim(F.c, F.r * 0.92);
+    try { view = v3.renderImage(1410); } finally { v3.setBackdrop(null); v3.setCam(cam); }
+  } catch (e) { console.warn('summary sheet: no 3D view', e); }
+  if (was !== '3d') go(was);
+  const cells = metricCells(planMetrics()).map(([, l, t, st]) => [l, t, st]), rows = OPTS.compare();
+  let options = null;
+  if (rows.length > 1) {
+    const keys = [], label = new Map(), vals = rows.map(r => new Map(metricCells({ units: site.units, ...r.m }).map(([k, l, t]) => { if (!label.has(k)) { label.set(k, l); keys.push(k); } return [k, t]; })));
+    options = { names: rows.map(r => r.name), cur: rows.findIndex(r => r.cur), rows: keys.filter(k => k !== 'none').map(k => [label.get(k), vals.map(v => v.get(k) ?? '—')]) };
+  }
+  const B = budget(sketch.quantities(), sketch.costs, sketch.contingency); let cost = null;
+  if (B.priced) {
+    const by = new Map(); for (const l of B.lines) if (l.total != null) by.set(l.cat, (by.get(l.cat) || 0) + l.total);
+    cost = { rows: [...by].map(([k, v]) => [KIND_LABEL[k] || k, money(v)]), total: money(B.total), note: B.priced < B.lines.length ? `${B.priced} of ${B.lines.length} items priced` : '' };
+    if (B.contingency) cost.rows.push(['Contingency', money(B.contingency)]);
+  }
+  const name = PROJ.list.find(p => p.id === PROJ.current)?.name || 'Site plan';
+  const img = drawSheet({ title: name, option: OPTS.current()?.name || '', date: new Date().toLocaleDateString(), plan, planFt, unit: site.units === 'm' ? 'm' : 'ft', view, cells, options, cost,
+    credit: 'Preliminary — not survey data. Elevations: USGS 3DEP. Quantities as drawn; unit costs from the project cost table.' });
+  img.toBlob(b => { saveBlob(`${name.replace(/[^\w-]+/g, '_')}_${(OPTS.current()?.name || 'plan').replace(/[^\w-]+/g, '_')}_summary.png`, b, 'image/png'); setStatus('Summary sheet saved.'); }, 'image/png');
+}
 // Test harness hook (tools/harness): only with ?harness in the address.
-if (new URLSearchParams(location.search).has('harness')) window.__c2r = { sketch, OPTS, dz, state, map, planMetrics, toScreen: p => toScreen(dzAffine(state.result), p[0], p[1]) };
+if (new URLSearchParams(location.search).has('harness')) window.__c2r = { sketch, OPTS, dz, state, map, planMetrics, v3: () => v3, toScreen: p => toScreen(dzAffine(state.result), p[0], p[1]) };
 $('proj-file-save').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileSave(); });
 $('proj-file-open').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileOpen(); });
 // ----- Project file (download / open). Storage goes through one interface (fileStore) so a shared drive can be added. -----
