@@ -24,6 +24,14 @@ export const CATALOG = {
     C('slab', 'Slab / foundation', 'SF', m => m.sf),
     C('pad', 'Building pad', 'SF', m => m.pad || 0),
   ],
+  ...Object.fromEntries(['community', 'laundry', 'mail', 'dumpster', 'shed', 'pavilion'].map(id => [id, [
+    C('each', 'Complete (each)', 'EA', () => 1),
+    C('slab', 'Slab / foundation', 'SF', m => m.sf),
+    C('pad', 'Building pad', 'SF', m => m.pad || 0),
+    C('water', 'Water service', 'EA', () => 1, false),
+    C('sewer', 'Sewer service', 'EA', () => 1, false),
+    C('power', 'Electric service', 'EA', () => 1, false),
+  ]])),
   lot: [
     C('surface', 'Asphalt surface', 'SF', m => m.sf),
     C('base', 'Aggregate base', 'SF', m => m.sf),
@@ -107,7 +115,7 @@ export const CATALOG = {
   light: [C('each', 'Site light pole', 'EA', m => 1)],
 };
 
-export const KIND_LABEL = { home: 'Homes', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', lawn: 'Lawn', pavers: 'Patios / pavers', play: 'Playgrounds', dogpark: 'Dog parks', garden: 'Community gardens', tree: 'Trees', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom', hydrant: 'Water', valve: 'Water', meter: 'Water', manhole: 'Sanitary sewer', cleanout: 'Sanitary sewer', inlet: 'Storm drain', stormmh: 'Storm drain', transformer: 'Electric', light: 'Site lighting' };
+export const KIND_LABEL = { home: 'Homes', community: 'Community building', laundry: 'Laundry', mail: 'Mail kiosk', dumpster: 'Dumpster enclosure', shed: 'Maintenance shed', pavilion: 'Pavilion', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', lawn: 'Lawn', pavers: 'Patios / pavers', play: 'Playgrounds', dogpark: 'Dog parks', garden: 'Community gardens', tree: 'Trees', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom', hydrant: 'Water', valve: 'Water', meter: 'Water', manhole: 'Sanitary sewer', cleanout: 'Sanitary sewer', inlet: 'Storm drain', stormmh: 'Storm drain', transformer: 'Electric', light: 'Site lighting' };
 
 /** Components of one item, with its on/off choices (o.comp overrides the defaults). */
 export function componentsOf(cat, o) {

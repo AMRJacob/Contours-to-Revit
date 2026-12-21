@@ -101,6 +101,16 @@ export const HOME_TYPES0 = [
   { id: 'B', name: 'Type B', w: 20, d: 28, floors: 1, beds: 2 },
   { id: 'C', name: 'Type C', w: 24, d: 32, floors: 1, beds: 2 },
 ];
+// Buildings the homes share, placed with the Home tool: starting footprints only (feet), not from any plan or product.
+// gfa: counts as floor area (parking, FAR).
+export const SHARED0 = [
+  { id: 'community', code: 'CB', name: 'Community building', w: 40, d: 60, floors: 1, gfa: true },
+  { id: 'laundry', code: 'LN', name: 'Laundry', w: 20, d: 30, floors: 1, gfa: true },
+  { id: 'mail', code: 'MK', name: 'Mail kiosk', w: 8, d: 14, floors: 1 },
+  { id: 'dumpster', code: 'DE', name: 'Dumpster enclosure', w: 12, d: 24, floors: 1, ftf: 6, roof: 'flat' },
+  { id: 'shed', code: 'MS', name: 'Maintenance shed', w: 24, d: 30, floors: 1 },
+  { id: 'pavilion', code: 'PV', name: 'Pavilion', w: 24, d: 36, floors: 1 },
+];
 const SHAPES = [
   { id: 'box', key: '1', label: 'Box or outline', icon: '<rect x="5" y="6" width="14" height="12"/>' },
   { id: 'circle', key: '2', label: 'Round (drag from the centre)', icon: '<circle cx="12" cy="12" r="7.5"/>' },
@@ -142,6 +152,10 @@ export function createSketch(ctx) {
   };
   const homeTypes = () => (sk.model.homeTypes ||= JSON.parse(JSON.stringify(HOME_TYPES0)));
   const homeTypeOf = id => homeTypes().find(t => t.id === id) || homeTypes()[0];
+  const sharedTypes = () => (sk.model.sharedTypes ||= JSON.parse(JSON.stringify(SHARED0)));
+  const sharedOf = id => sharedTypes().find(t => t.id === id) || SHARED0.find(t => t.id === id);
+  /** What the Home tool places: the chosen shared building, else the home type. */
+  const placeT = () => (sk.shared && sharedOf(sk.shared)) || homeTypeOf(sk.homeType);
   function blank() {
     return { v: 3, masses: [], lots: [], islands: [], drives: [], notes: [], walks: [], plants: [], trees: [], rvbs: [], utils: [], upts: [], dims: [], dg: { ...DG0 }, paint: {}, scheme: JSON.parse(JSON.stringify(BUILTIN_SCHEMES[0])), ratios: JSON.parse(JSON.stringify(DEFAULT_RATIOS)) };
   }
@@ -360,6 +374,21 @@ export function createSketch(ctx) {
     for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let t = i === 1 ? 0 : st - (L % st); t <= l; t += st) { const z = ctx.zAt(a[0] + (b[0] - a[0]) * t / l, a[1] + (b[1] - a[1]) * t / l); if (prev != null && Number.isFinite(z)) best = Math.max(best, Math.abs(z - prev) / (st / kz())); prev = z; } L += l; }
     return best * 100;
   }
+  /** A sewer or storm line's profile from what's typed (start invert, and its slope % or end invert), or null:
+   *  { i0, i1, slope (%), cov: [least, most] (ground to top of pipe), low, shallow } — checked against the user's own minimums. */
+  function gravity(u) {
+    if (!['sewer', 'storm'].includes(utilOf(u.ut).id) || !Number.isFinite(u.inv0)) return null;
+    const L = lenOf(u.pts) / kz(); if (!(L > 0)) return null;
+    const i1 = Number.isFinite(u.sl) ? u.inv0 - u.sl / 100 * L : u.inv1; if (!Number.isFinite(i1)) return null;
+    const slope = (u.inv0 - i1) / L * 100, dia = (u.size || 0) / 12 * outPerFt(); let lo = Infinity, hi = -Infinity, run = 0;
+    for (let i = 1; i < u.pts.length; i++) {
+      const a = u.pts[i - 1], b = u.pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / (10 * perFt())));
+      for (let k = 0; k <= n; k++) { const z = ctx.zAt(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n), c = z - (u.inv0 - slope / 100 * (run + l * k / n) / kz()) - dia; if (Number.isFinite(c)) { lo = Math.min(lo, c); hi = Math.max(hi, c); } }
+      run += l;
+    }
+    const M = sk.model;
+    return { i0: u.inv0, i1, slope, cov: [lo, hi], low: M.minSlope > 0 ? slope < M.minSlope - 1e-9 : slope <= 0, shallow: M.minCover > 0 ? lo < M.minCover - 1e-9 : lo < 0 };
+  }
   /** Average ground elevation under an outline (a grid of samples inside it; corners + centre for slivers). */
   function avgGrade(F) {
     const [x0, y0, x1, y1] = bbox(F), n = 14; let sum = 0, cnt = 0;
@@ -371,7 +400,7 @@ export function createSketch(ctx) {
     if (!cnt) for (const p of [...F, centroid(F)]) { const z = ctx.zAt(...p); if (Number.isFinite(z)) { sum += z; cnt++; } }
     return cnt ? sum / cnt : 0;
   }
-  const massGfa = m => info(m).gfa * sfPerNative2();
+  const massGfa = m => (m.shared && !sharedOf(m.shared)?.gfa ? 0 : info(m).gfa * sfPerNative2());
   const massBase = m => info(m).base;
   const massTop = m => massBase(m) + info(m).zmax / kz();
   /** Output elevation (as drawn in the current view) of a solid-space point. */
@@ -864,8 +893,9 @@ export function createSketch(ctx) {
       if (sel) { g.lineWidth = 7; g.strokeStyle = ORANGE; g.stroke(); path(u.pts, false); }
       g.setLineDash([10, 5]); g.lineWidth = 3; g.strokeStyle = U.color; g.stroke(); g.setLineDash([]);
       g.lineJoin = 'miter'; g.lineCap = 'butt';
+      if (sel) for (const [p, m] of [[u.pts[0], 'S'], [u.pts.at(-1), 'E']]) { const e = scr(p); if (!e) continue; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(15,23,42,.85)'; g.beginPath(); g.arc(e[0], e[1] - 14, 8, 0, Math.PI * 2); g.fill(); g.fillStyle = '#fff'; g.fillText(m, e[0], e[1] - 14); }
       const i = Math.floor((u.pts.length - 1) / 2), a = u.pts[i], b = u.pts[i + 1], q = a && b && scr([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
-      if (q) { g.font = 'bold 10px system-ui, sans-serif'; const t = `${U.code}${u.size ? ` ${u.size}"` : ''}`, w = g.measureText(t).width + 8; g.fillStyle = 'rgba(15,23,42,.85)'; g.beginPath(); g.roundRect(q[0] - w / 2, q[1] - 8, w, 16, 4); g.fill(); g.fillStyle = U.color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, q[0], q[1] + 0.5); }
+      if (q && !sel) { g.font = 'bold 10px system-ui, sans-serif'; const G = gravity(u), t = `${U.code}${u.size ? ` ${u.size}"` : ''}${G ? ` ${G.slope.toFixed(2)}%` : ''}`, w = g.measureText(t).width + 8; g.fillStyle = G && (G.low || G.shallow) ? 'rgba(153,27,27,.95)' : 'rgba(15,23,42,.85)'; g.beginPath(); g.roundRect(q[0] - w / 2, q[1] - 8, w, 16, 4); g.fill(); g.fillStyle = G && (G.low || G.shallow) ? '#fff' : U.color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, q[0], q[1] + 0.5); }
     }
     for (const st of sk.model.upts || []) {
       const q = scr(st.pts[0]); if (!q) continue;
@@ -918,7 +948,7 @@ export function createSketch(ctx) {
       g.beginPath(); g.arc(q[0], q[1], 2, 0, Math.PI * 2); g.fillStyle = '#3b2a1a'; g.fill();
     }
     if (showTags()) for (const m of ms) {
-      if (m.home && !homeBig(m)) continue;          // a home too small on screen for its tag: the footprint says enough
+      if ((m.home || m.shared) && (!homeBig(m) || sk.sel?.id === m.id)) continue;          // a home too small on screen for its tag: the footprint says enough
       label(g, scr(labelPt(m)), massTitle(m), massSub(m));
     }
   }
@@ -930,8 +960,8 @@ export function createSketch(ctx) {
   const treeKeyOf = t => `${Math.round(t.pts[0][0])},${Math.round(t.pts[0][1])}`;
   const showTags = () => !diagramOn() || sk.showLabels;
   const useLabel = m => scheme().uses.find(x => x.key === m.use)?.label || m.use;
-  const massTitle = m => m.home ? m.home : (info(m).sheet ? `${useLabel(m)} · flat shape` : `${useLabel(m)} · ${info(m).floors} fl`);
-  const massSub = m => m.home ? '' : (info(m).sheet ? 'pull it up (U)' : fmtArea(massGfa(m)));
+  const massTitle = m => m.home ? m.home : m.shared ? sharedOf(m.shared)?.name || m.shared : (info(m).sheet ? `${useLabel(m)} · flat shape` : `${useLabel(m)} · ${info(m).floors} fl`);
+  const massSub = m => m.home || (m.shared && !sharedOf(m.shared)?.gfa) ? '' : (info(m).sheet ? 'pull it up (U)' : fmtArea(massGfa(m)));
   /** A label spot on top of the block (not over a courtyard). */
   function labelPt(m) {
     const I = info(m);
@@ -947,7 +977,7 @@ export function createSketch(ctx) {
       label(g, scr(c, zGround(c) + 1), `${L.total} spaces`, L.acc ? `${L.acc} accessible${L.van ? ` (${L.van} van)` : ''}` : '');
     }
     for (const m of sk.model.masses) {
-      if (m.home && !homeBig(m)) continue;
+      if ((m.home || m.shared) && (!homeBig(m) || sk.sel?.id === m.id)) continue;
       const c = labelPt(m), I = info(m), t = I.top(...c);
       label(g, scr(c, zOut(m, (t ? t.z : I.zmax)) + 3 / ex3()), massTitle(m), massSub(m));
     }
@@ -1351,11 +1381,12 @@ export function createSketch(ctx) {
   const swatchHtml = cur => swatchKeys().map(u => `<button type="button" class="dg-sw${cur === u.key ? ' on' : ''}" data-col="${u.key}" title="${escapeHtml(u.label)}" style="background:${u.color}"></button>`).join('')
     + `<label class="dg-sw dg-custom${cur?.startsWith?.('#') ? ' on' : ''}" title="Any colour"><input type="color" data-col="custom" value="${cur?.startsWith?.('#') ? cur : '#e8913f'}"></label>`;
   function homeFly() {
-    const T = homeTypeOf(sk.homeType);
-    return `<span class="hm-types">${homeTypes().map(t => `<button type="button" class="hm-t${t.id === T.id ? ' on' : ''}" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}</span>`
+    const T = placeT(), sh = !!sk.shared;
+    return `<span class="hm-types">${homeTypes().map(t => `<button type="button" class="hm-t${t.id === T.id ? ' on' : ''}" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}<button type="button" class="hm-t" data-act="homeAdd" title="Another home type, starting from this size">+</button></span>`
+      + `<select data-fly="shared" title="Buildings the homes share"><option value="">Other…</option>${sharedTypes().map(t => `<option value="${t.id}"${t.id === sk.shared ? ' selected' : ''}>${t.name}</option>`).join('')}</select>`
       + `<input type="number" step="1" min="8" max="80" value="${T.w}" data-fly="homeW" title="Width"><span>×</span><input type="number" step="1" min="8" max="120" value="${T.d}" data-fly="homeD" title="Depth"><span>ft</span>`
       + `<span>@</span><input type="number" step="1" min="6" max="200" value="${sk.homeOC || ''}" placeholder="${T.w + 10}" data-fly="homeOC" title="Row spacing on centre (ft)"><span>o.c.</span><button type="button" class="hm-t" data-act="homeMore" title="Parking per home, separation check, turn">▾</button>`
-      + (!sk.homeMore ? '' : `<span class="fly-more"><span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type"><span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span><span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span></span>`);
+      + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type"><span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span><span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span></span>`);
   }
   function homeFlyRefresh() { const f = bar.querySelector('[data-for="home"]'); if (f) f.innerHTML = homeFly(); }
   /** Corners of a home footprint centred at c (native units), turned by the tool's angle. */
@@ -1373,7 +1404,7 @@ export function createSketch(ctx) {
     return Array.from({ length: n }, (_, i) => [a[0] + ux * s * i, a[1] + uy * s * i]);
   }
   function placeHomes(cs, opts) {
-    const T = homeTypeOf(sk.homeType);
+    const T = placeT();
     if (!cs.length) return;
     before();
     const uses = scheme().uses, use = uses.some(u => u.key === 'residential') ? 'residential' : uses[0].key;
@@ -1383,6 +1414,7 @@ export function createSketch(ctx) {
       if (c.rot != null) sk.homeRot = c.rot;              // a home with its own turn (along a road)
       const at = c.c || c;
       o = { id: uid(), use, ftf: metric() ? 3 : 10, home: T.id, prm: { pts: homeRing(at, T), floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } };
+      if (sk.shared) { delete o.home; o.shared = T.id; if (uses.some(u => u.key === 'civic')) o.use = 'civic'; if (T.ftf) o.ftf = T.ftf * outPerFt(); if (T.roof === 'flat') o.prm.roof = null; }
       if (c.drv > 0) o.drv = Math.round(c.drv * 10) / 10;   // placed along a road: curb to front wall (ft)
       regen(o);
       sk.model.masses.push(o);
@@ -1514,14 +1546,14 @@ export function createSketch(ctx) {
   const placeHome = c => placeHomes([c]);
   function drawHomeGhost(g) {
     if (sk.tool !== 'home' || sk.drag || sk.op) return;
-    const T = homeTypeOf(sk.homeType), d = sk.draw?.homeDraw ? sk.draw : null;
+    const T = placeT(), d = sk.draw?.homeDraw ? sk.draw : null;
     const cs = d?.row ? homeRow(d.a, d.b, T) : sk.homeAt && !d ? [sk.homeAt] : d ? [d.a] : [];
     const zf = sk.v3 ? (p => zGround(p) + 0.3) : null;
     for (const c of cs) {
       const P = homeRing(c, T);
       if (sPath(g, P, zf, true)) { g.fillStyle = colorOf(scheme(), 'residential'); g.globalAlpha = 0.5; g.fill(); g.globalAlpha = 1; g.setLineDash([5, 3]); g.strokeStyle = ORANGE; g.lineWidth = 2; g.stroke(); g.setLineDash([]); }
     }
-    if (d?.row) { const q = scr(d.b); if (q) tag(g, q, `${cs.length} × ${T.id} @ ${fmtLen(homeOC(T) * perFt())}`); }
+    if (d?.row) { const q = scr(d.b); if (q) tag(g, q, `${cs.length} × ${T.code || T.id} @ ${fmtLen(homeOC(T) * perFt())}`); }
   }
   function buildBar() {
     const T = tools();
@@ -1559,7 +1591,8 @@ export function createSketch(ctx) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.tool) setTool(b.dataset.tool);
     if (b.dataset.shape) setShape(b.dataset.shape);
-    if (b.dataset.ht) { sk.homeType = b.dataset.ht; homeFlyRefresh(); draw(); }
+    if (b.dataset.ht) { sk.homeType = b.dataset.ht; sk.shared = null; homeFlyRefresh(); draw(); }
+    if (b.dataset.act === 'homeAdd') { const L2 = homeTypes(), id = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find(c => !L2.some(t => t.id === c)); if (id) { const T = homeTypeOf(sk.homeType); L2.push({ ...T, id, name: `Type ${id}` }); sk.homeType = id; sk.shared = null; homeFlyRefresh(); changed(true); } }
     if (b.dataset.utl) { sk.utilType = b.dataset.utl; sk.utilPt = null; }
     if (b.dataset.ls) { sk.lsType = b.dataset.ls; bar.querySelectorAll('[data-ls]').forEach(x => x.classList.toggle('on', x.dataset.ls === sk.lsType)); }
     if (b.dataset.upt) { sk.utilPt = sk.utilPt === b.dataset.upt ? null : b.dataset.upt; sk.draw = null; draw(); }
@@ -1572,6 +1605,7 @@ export function createSketch(ctx) {
   bar.addEventListener('change', e => {
     const t = e.target, v = Number(t.value);
     if (t.dataset.fly === 'dimShow') { sk.model.dimHide = !t.checked; changed(true); }
+    if (t.dataset.fly === 'shared') { sk.shared = t.value || null; t.blur(); homeFlyRefresh(); draw(); }
     if (t.dataset.fly === 'gridOn') setGrid(t.checked);
     if (t.dataset.fly === 'gridS') { sk.gridS = v > 0 ? v : 10; setGrid(true); }
     if (t.dataset.fly === 'walkW') sk.walkW = Math.max(2, Number.isFinite(v) ? v : 5);
@@ -1581,7 +1615,7 @@ export function createSketch(ctx) {
     if (t.dataset.fly === 'homeSep') { if (t.value === '' || !(v > 0)) delete sk.model.homeSep; else sk.model.homeSep = v; changed(true); }
     if (t.dataset.fly === 'homeOC') { sk.homeOC = Number.isFinite(v) && v > 0 ? v : null; draw(); }
     if (t.dataset.fly === 'homeRot') { sk.homeRot = Number.isFinite(v) ? ((v % 360) + 360) % 360 : 0; draw(); }
-    if (t.dataset.fly === 'homeW' || t.dataset.fly === 'homeD') { const T = homeTypeOf(sk.homeType); if (Number.isFinite(v) && v >= 4) { T[t.dataset.fly === 'homeW' ? 'w' : 'd'] = v; changed(true); } homeFlyRefresh(); }
+    if (t.dataset.fly === 'homeW' || t.dataset.fly === 'homeD') { const T = placeT(); if (Number.isFinite(v) && v >= 4) { T[t.dataset.fly === 'homeW' ? 'w' : 'd'] = v; changed(true); } homeFlyRefresh(); }
     if (t.dataset.fly === 'treeD') sk.treeD = Math.max(3, Number.isFinite(v) ? v : 25);
     if (t.dataset.fly === 'radius') sk.radius = Math.max(0, Number.isFinite(v) ? v : 10);
     if (t.dataset.fly === 'pitch') { sk.pitch = Math.max(0, Math.min(48, Number.isFinite(v) ? v : 6)); redoLast('slope'); }
@@ -1651,6 +1685,7 @@ export function createSketch(ctx) {
   const num = (k, v, min, max, step, w = 46) => `<input type="number" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${v}" style="width:${w}px">`;
   function cardHtml(kind, o) {
     if (kind === 'dim') return dimCard(o);
+    if (kind === 'mass' && o.shared && !sk.sel2) return sharedRow(o) + cardHtml0(kind, o);
     if (kind === 'mass' && o.home && !sk.sel2) return homeCardRow(o) + cardHtml0(kind, o);
     return cardHtml0(kind, o);
   }
@@ -1664,6 +1699,7 @@ export function createSketch(ctx) {
   const courtRows = (o, st) => `<div class="skc-row"><span title="Open courtyard: building depth around it (0 = solid)">Courtyard ring</span>${num('court', o.prm.court || 0, 0, 500, 5)}<span>${uLen()} deep</span></div>
         <div class="skc-row"><span title="Upper floors step back from the outline">Step back above floor</span>${num('stepAt', st.at || 0, 0, 120, 1, 40)}<span>by</span>${num('stepIn', st.inset, 1, 200, 1, 40)}<span>${uLen()}</span></div>`;
   /** A home's type: swap this one, or every home of its type. */
+  function sharedRow(o) { return `<div class="skc-row"><b>${escapeHtml(sharedOf(o.shared)?.name || '')}</b></div>`; }
   function homeCardRow(o) {
     const n = sk.model.masses.filter(m => m.home === o.home).length;
     return `<div class="skc-row skc-home"><span>Home</span>${homeTypes().map(t => `<button type="button" class="hm-t${t.id === o.home ? ' on' : ''}" data-k="htype" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}
@@ -1766,7 +1802,9 @@ export function createSketch(ctx) {
         <div class="skc-row"><span>Use</span><select data-k="use">${scheme().uses.map(u => `<option value="${u.key}"${u.key === o.use ? ' selected' : ''}>${escapeHtml(u.label)}</option>`).join('')}</select>
           <span>floor area</span>${num('gfa', o.gfa || 0, 0, 1e7, 100, 80)}<span>sf</span></div>
         <div class="skc-row skc-note">${o.gfa ? `${o.floors || '?'} floor levels with ${Math.round(o.gfa).toLocaleString()} sf of floors in Revit.` : 'No floors in what was sent — type the floor area for parking.'} Placed where Revit puts it, relative to the site's placement in that model.</div>${rvWhere(o)}`;
-    if (kind === 'util') return `<div class="skc-row"><select data-k="ut">${UTILS.map(u => `<option value="${u.id}"${utilOf(o.ut).id === u.id ? ' selected' : ''}>${u.label}</option>`).join('')}</select>${num('size', o.size ?? '', 0, 96, 1, 42)}<span>in</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div><div class="skc-row skc-read" data-o="read"></div>`;
+    if (kind === 'util') return `<div class="skc-row"><select data-k="ut">${UTILS.map(u => `<option value="${u.id}"${utilOf(o.ut).id === u.id ? ' selected' : ''}>${u.label}</option>`).join('')}</select>${num('size', o.size ?? '', 0, 96, 1, 42)}<span>in</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>${['sewer', 'storm'].includes(utilOf(o.ut).id) ? (() => { const G = gravity(o), i = (k, v, ph, w, t) => num(k, v ?? '', -2000, 30000, 0.01, w).replace('>', ` placeholder="${ph}" title="${t}">`);
+        return `<div class="skc-row skc-nw"><span title="Invert elevations at the start (S) and end (E)">Inv.</span>${i('inv0', o.inv0, 'S', 60, 'Invert at the start')}${i('sl', o.sl, G ? G.slope.toFixed(2) : '%', 48, 'Slope, falling from the start')}<span>%</span>${i('inv1', Number.isFinite(o.sl) ? null : o.inv1, G ? G.i1.toFixed(2) : 'E', 60, 'Invert at the end')}</div>
+        <div class="skc-row skc-nw"><span title="Your minimum slope and cover, for every gravity line; a line below either shows red">Min.</span>${i('minSlope', sk.model.minSlope, '—', 48, 'Minimum slope, your figure')}<span>%</span>${i('minCover', sk.model.minCover, '—', 48, 'Minimum cover over the pipe, your figure')}<span>${uLen()} cover</span></div>`; })() : ''}<div class="skc-row skc-read" data-o="read"></div>`;
     if (kind === 'walk') {
       const gr = o.grade;
       return `<div class="skc-row"><span>Sidewalk</span>${num('w', o.w || 5, 2, 40, 0.5, 42)}<span>${uLen()} wide</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
@@ -1790,7 +1828,7 @@ export function createSketch(ctx) {
   function measure(kind, o) {
     if (kind === 'dim') return null;
     const sf2 = sfPerNative2(), ft = 1 / perFt();
-    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; return { cat: o.home ? 'home' : 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0, pad: o.pad ? area(padPoly(o)) * sf2 : 0 } }; }
+    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; return { cat: o.home ? 'home' : o.shared || 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0, pad: o.pad ? area(padPoly(o)) * sf2 : 0 } }; }
     if (kind === 'lot') { const L = lotLayout(o), P = shapeOf(o); return { cat: 'lot', m: { sf: area(P) * sf2, lf: ringLen(P) * ft, stalls: L.total, acc: L.acc } }; }
     if (kind === 'drive') {
       const L = lenOf(o.pts) * ft, w = o.w || 24, side = t => ['curbL', 'curbR'].filter(k => (o[k] || 'cg') === t).length * L;
@@ -1880,7 +1918,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + copyHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -1892,7 +1930,7 @@ export function createSketch(ctx) {
       read.textContent = `${Lr.total} spaces (${Lr.acc} accessible${Lr.van ? `, ${Lr.van} van` : ''}) · ${Math.round(area(o.pts) * sfPerNative2() / Math.max(1, Lr.total))} sf per space${o.gr && ctx.autoOut?.(o.id) ? ` · ${(ctx.autoOut(o.id).slope * 100).toFixed(1)}%` : ''}`;
     } else if (kind === 'tree' || kind === 'upt' || kind === 'revit' || kind === 'dim') { /* nothing to read out */
     } else if (kind === 'util') {
-      read.textContent = `${fmtLen(lenOf(o.pts))} long`;
+      const G = gravity(o); read.textContent = `${fmtLen(lenOf(o.pts))} long${G ? ` · ${G.i0.toFixed(2)} → ${G.i1.toFixed(2)} at ${G.slope.toFixed(2)}% · cover ${G.cov[0].toFixed(1)} to ${G.cov[1].toFixed(1)} ${uLen()}` : ''}`; read.style.color = G && (G.low || G.shallow) ? '#ff8a8a' : '';
     } else if (kind === 'drive' || kind === 'walk') {
       let Ln = 0; for (let i = 1; i < o.pts.length; i++) Ln += Math.hypot(o.pts[i][0] - o.pts[i - 1][0], o.pts[i][1] - o.pts[i - 1][1]);
       read.textContent = kind === 'walk' ? `${fmtLen(Ln)} long · ${fmtArea(Ln * (o.w || 5) * perFt() * sfPerNative2())}` : `${fmtLen(Ln)} long · steepest ${steepest(o.pts).toFixed(1)}%${o.pk ? ` · ${roadStalls(o).stalls.length} spaces` : ''}`;
@@ -1924,7 +1962,7 @@ export function createSketch(ctx) {
       return;
     }
     if (k === 'rowT') {
-      sk.homeType = b.dataset.ht; homeFlyRefresh(); cardEl.dataset.sig = '';
+      sk.homeType = b.dataset.ht; sk.shared = null; homeFlyRefresh(); cardEl.dataset.sig = '';
       if (o.rows) { before(); for (const r of Object.values(o.rows)) { r.t = b.dataset.ht; for (const id of r.ids) { const m = massById(id); if (m) m.home = r.t; } } changed(); } else card();
       return;
     }
@@ -2008,6 +2046,8 @@ export function createSketch(ctx) {
       const q = { ...(o.pk || {}) }, n = k.slice(2); if (t.value === '' || (n === 'W' || n === 'D' ? !(v > 0) : false)) delete q[n]; else q[n] = v;
       if (q.L == null && q.R == null) delete o.pk; else o.pk = q;
     }
+    if (['inv0', 'inv1', 'sl'].includes(k) && sk.sel.kind === 'util') { if (t.value === '' || !Number.isFinite(v)) delete o[k]; else { o[k] = v; if (k === 'inv1') delete o.sl; if (k === 'sl') delete o.inv1; } }
+    if (k === 'minSlope' || k === 'minCover') { if (t.value === '' || !(v > 0)) delete sk.model[k]; else sk.model[k] = v; }
     if (k === 'grMax') { if (t.value === '' || !(v > 0)) delete o.gr; else o.gr = { ...(o.gr || {}), max: Math.min(30, v) }; }
     if (k === 'sideR' && (sk.sel.kind === 'drive' || sk.sel.kind === 'lot') && o.gr) { if (t.value === '' || !(v > 0)) delete o.gr.ratio; else o.gr = { ...o.gr, ratio: Math.max(0.5, v) }; }
     if (k === 'use') o.use = t.value;
@@ -3193,7 +3233,7 @@ export function createSketch(ctx) {
     if (d?.dimDraw) { dimUp(ev); return; }
     if (d?.homeDraw) {
       sk.draw = null;
-      placeHomes(d.row ? homeRow(d.a, d.b, homeTypeOf(sk.homeType)) : [d.a]);
+      placeHomes(d.row ? homeRow(d.a, d.b, placeT()) : [d.a]);
       homeFlyRefresh();
       return;
     }
@@ -3374,7 +3414,7 @@ export function createSketch(ctx) {
     if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'y') { e.preventDefault(); doRedo(); return true; }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (sk.tool === 'home' && (k === '[' || k === ']')) { e.preventDefault(); sk.homeRot = (sk.homeRot + (k === ']' ? 15 : 345)) % 360; homeFlyRefresh(); draw(); return true; }
-    if (sk.tool === 'home' && /^[1-9]$/.test(k) && homeTypes()[Number(k) - 1]) { e.preventDefault(); sk.homeType = homeTypes()[Number(k) - 1].id; homeFlyRefresh(); draw(); return true; }
+    if (sk.tool === 'home' && /^[1-9]$/.test(k) && homeTypes()[Number(k) - 1]) { e.preventDefault(); sk.homeType = homeTypes()[Number(k) - 1].id; sk.shared = null; homeFlyRefresh(); draw(); return true; }
     if (k === 'Tab' && sk.set === 'sketch' && !sk.draw && !e.shiftKey) { const L = selDims(); if (L.length) { e.preventDefault(); openDim(L[0]); return true; } }
     if (k.toLowerCase() === 'z' && sk.set === 'sketch') { e.preventDefault(); setGrid(!sk.grid); return true; }
     const roofKey = sk.set === 'sketch' && e.shiftKey && k.toLowerCase() === 'r' && sk.sel?.kind === 'mass';
@@ -3433,7 +3473,7 @@ export function createSketch(ctx) {
     const el = $('sk-list'); if (!el) return;
     const rows = [
       ...Object.entries(sk.model.masses.reduce((a, m) => { if (m.home) (a[m.home] ||= []).push(m); return a; }, {})).map(([id, ms]) => ({ kind: 'mass', o: ms[0], t: `Homes · ${homeTypeOf(id)?.name || id} × ${ms.length} · ${fmtArea(ms.reduce((a, m) => a + massGfa(m), 0))}`, c: colorOf(scheme(), ms[0].use) })),
-      ...sk.model.masses.filter(m => !m.home).map(m => ({ kind: 'mass', o: m, t: `${useLabel(m)} · ${info(m).sheet ? 'flat shape' : `${info(m).floors} fl · ${fmtArea(massGfa(m))}`}`, c: colorOf(scheme(), m.use) })),
+      ...sk.model.masses.filter(m => !m.home).map(m => ({ kind: 'mass', o: m, t: `${m.shared ? sharedOf(m.shared)?.name : useLabel(m)} · ${info(m).sheet ? 'flat shape' : `${m.shared && !sharedOf(m.shared)?.gfa ? fmtArea(area(info(m).foot) * sfPerNative2()) : `${info(m).floors} fl · ${fmtArea(massGfa(m))}`}`}`, c: colorOf(scheme(), m.use) })),
       ...sk.model.lots.map(l => ({ kind: 'lot', o: l, t: `Parking · ${lotLayout(l).total} spaces · ${l.stall}°`, c: colorOf(scheme(), 'lot') })),
       ...sk.model.drives.map(d => ({ kind: 'drive', o: d, t: `Road · ${d.w || 24} ${uLen()}`, c: colorOf(scheme(), 'lot') })),
       ...sk.model.islands.map(i => ({ kind: 'island', o: i, t: `Island · ${fmtArea(area(i.pts) * sfPerNative2())}`, c: colorOf(scheme(), 'green') })),
@@ -3672,7 +3712,7 @@ export function createSketch(ctx) {
     const blocks = sk.model.masses.filter(m => !info(m).sheet).map(m => {
       const I = info(m), v = [];
       for (const p of m.v) v.push(p[0], p[1], I.base + p[2] / kz());
-      return { id: m.id, name: m.home ? `Home type ${m.home} · ${I.floors} fl` : `${useLabel(m)} block · ${I.floors} fl`, use: m.use, color: colorOf(scheme(), m.use), v, f: I.tris.map(t => [t.a, t.b, t.c]), gfa: Math.round(massGfa(m)) };
+      return { id: m.id, name: m.shared ? sharedOf(m.shared)?.name || m.shared : m.home ? `Home type ${m.home} · ${I.floors} fl` : `${useLabel(m)} block · ${I.floors} fl`, use: m.use, color: colorOf(scheme(), m.use), v, f: I.tris.map(t => [t.a, t.b, t.c]), gfa: Math.round(massGfa(m)) };
     });
     const P = parking3d();
     const surfaces = { paving: [...P.drives], island: [...P.islands], walk: [], planting: [] };
@@ -3701,7 +3741,7 @@ export function createSketch(ctx) {
       add('A-BLDG-PROP', 30, foot, true);
       const c = centroid(foot);
       if (m.pad) { const e = ctx.autoOut?.(m.id)?.el; add('C-PAD', 4, padPoly(m), true); if (Number.isFinite(e)) add('C-PAD-TEXT', 4, [[c[0], c[1] - 5 * perFt()]], false, `PAD EL ${e.toFixed(2)}`); }
-      add('A-BLDG-PROP-TEXT', 30, [c], false, m.home ? `HOME TYPE ${m.home}` : `${String(useLabel(m)).toUpperCase()} ${info(m).floors} FL`);
+      add('A-BLDG-PROP-TEXT', 30, [c], false, m.home ? `HOME TYPE ${m.home}` : m.shared ? String(sharedOf(m.shared)?.name || m.shared).toUpperCase() : `${String(useLabel(m)).toUpperCase()} ${info(m).floors} FL`);
     }
     for (const d of sk.model.drives) {
       const w = (d.w || 24) * perFt();
@@ -3717,7 +3757,7 @@ export function createSketch(ctx) {
     for (const pl of sk.model.plants) { const LS = lsOf(pl); add({ bed: 'L-PLNT-BED', lawn: 'L-PLNT-TURF', pavers: 'L-SITE-PAVR', play: 'L-SITE-PLAY', dog: 'L-SITE-DOGP', garden: 'L-SITE-GRDN' }[LS.id], 3, shapeOf(pl), true); }
     for (const t of sk.model.trees) { const c = t.pts[0], r = t.d / 2 * perFt(); add('L-PLNT-TREE', 3, Array.from({ length: 24 }, (_, k) => [c[0] + r * Math.cos(k * Math.PI / 12), c[1] + r * Math.sin(k * Math.PI / 12)]), true); }
     const UL = { water: 'C-UTIL-WATR', sewer: 'C-UTIL-SSWR', storm: 'C-UTIL-STRM', power: 'C-UTIL-POWR', gas: 'C-UTIL-NGAS', telecom: 'C-UTIL-COMM' }, UC = { water: 5, sewer: 3, storm: 94, power: 1, gas: 2, telecom: 30 };
-    for (const u of sk.model.utils || []) { const U = utilOf(u.ut); add(UL[U.id], UC[U.id], u.pts); const i = Math.floor((u.pts.length - 1) / 2), a = u.pts[i], b = u.pts[i + 1]; if (a && b) add(UL[U.id] + '-TEXT', UC[U.id], [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]], false, `${U.code}${u.size ? ` ${u.size}"` : ''}`); }
+    for (const u of sk.model.utils || []) { const U = utilOf(u.ut); add(UL[U.id], UC[U.id], u.pts); const i = Math.floor((u.pts.length - 1) / 2), a = u.pts[i], b = u.pts[i + 1]; if (a && b) add(UL[U.id] + '-TEXT', UC[U.id], [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]], false, `${U.code}${u.size ? ` ${u.size}"` : ''}${gravity(u) ? ` ${gravity(u).slope.toFixed(2)}%  INV ${gravity(u).i0.toFixed(2)} TO ${gravity(u).i1.toFixed(2)}` : ''}`); }
     for (const st of sk.model.upts || []) {
       const S = structOf(st.st), c = st.pts[0], r = 1.5 * perFt(), L = UL[S.ut];
       add(L, UC[S.ut], Array.from({ length: 12 }, (_, k) => [c[0] + r * Math.cos(k * Math.PI / 6), c[1] + r * Math.sin(k * Math.PI / 6)]), true);

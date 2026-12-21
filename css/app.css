@@ -1243,3 +1243,5 @@ body.presenting .img-menu { display: none !important; }
 .skc-row.skc-nw { flex-wrap: nowrap; white-space: nowrap; }
 .skc-home button[data-k="along"].on { background: var(--mode, #9c9cf2); color: #10131a; }
 .fly-more { display: inline-flex; align-items: center; gap: 5px; }
+.sk-card input[type="number"], .sk-fly input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+.sk-card input[type="number"]::-webkit-inner-spin-button, .sk-fly input[type="number"]::-webkit-inner-spin-button { display: none; }
