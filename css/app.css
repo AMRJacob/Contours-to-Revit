@@ -1233,3 +1233,10 @@ body.presenting .img-menu { display: none !important; }
 .sk-card { max-height: calc(100% - 96px); overflow-y: auto; }
 .skc-more { border: 0; background: transparent; color: #9aa3ad; font: 11px system-ui, sans-serif; cursor: pointer; padding: 3px 0; }
 .skc-more:hover { color: #fff; }
+
+/* Dimension box, folded card sections */
+.sk-dpop { padding: 3px; }
+.sk-dpop input { width: 92px; text-align: center; font-weight: 600; background: #0e121c; color: #fff; border: 1px solid #e8913f; border-radius: 4px; }
+.skc-more { margin-top: 5px; }
+.skc-more summary { cursor: pointer; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: #aab3c2; }
+.sk-card input[type="text"][data-cp], .sk-card input[data-k="dimL"] { background: #2b3338; color: #e7e4dd; border: 1px solid #3c464c; border-radius: 4px; font: inherit; padding: 2px 4px; }

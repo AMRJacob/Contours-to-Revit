@@ -4095,7 +4095,7 @@ document.querySelectorAll('.tool').forEach(b => b.addEventListener('click', () =
 // mode + tool in one click. The four brushes share one Brush button (B cycles; the kind is picked in its options).
 const DZ_KEYS = { select: 'V', brush: 'B', slope: 'G', wall: 'W', pad: 'P', pond: 'O', swale: 'S', trees: 'X', bldgs: 'C' };
 const MAP_TOOLS = [
-  { g: '', t: [['*', 'select']] },
+  { g: '', t: [['*', 'select'], ['sketch', 'dim']] },
   { g: 'Grade', t: [['design', 'brush'], ['design', 'slope'], ['design', 'wall'], ['design', 'pad']] },
   { g: 'Roads', t: [['sketch', 'drive'], ['sketch', 'radius'], ['sketch', 'walk']] },
   { g: 'Parking', t: [['sketch', 'lot'], ['sketch', 'island']] },
@@ -4969,7 +4969,11 @@ function makeNewDxf(site, v) {
   // The Sketch (homes, blocks, roads, walks, lots, beds, trees, utilities) on its own layers, draped on the proposed grade.
   for (const it of sketch.dxfItems()) {
     d.layer(it.layer, it.color);
-    if (it.text) { const [x, y] = it.pts[0]; d.text(it.layer, ...P(x, y, zAt(x, y)), h * 0.6, it.text); continue; }
+    if (it.text) {
+      let [x, y] = it.pts[0], ang = 0;
+      if (it.dir) { x -= it.dir[1] * h * 0.5 / site.toOut; y += it.dir[0] * h * 0.5 / site.toOut; const p = outXY(site, x, y), q = outXY(site, x + it.dir[0], y + it.dir[1]); ang = Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI; if (ang > 90 || ang <= -90) ang += 180; }
+      d.text(it.layer, ...P(x, y, zAt(x, y)), h * 0.6, it.text, ang); continue;
+    }
     if (it.pts.length >= 2) d.polyline3d(it.layer, it.pts.map(([x, y]) => P(x, y, zAt(x, y))), it.closed);
   }
   return d.toString();
@@ -5438,7 +5442,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Escape' && document.body.classList.contains('presenting')) setPresenting(false);
 });
 // Test harness hook (tools/harness): only with ?harness in the address.
-if (new URLSearchParams(location.search).has('harness')) window.__c2r = { sketch, OPTS, dz, state, map, planMetrics };
+if (new URLSearchParams(location.search).has('harness')) window.__c2r = { sketch, OPTS, dz, state, map, planMetrics, toScreen: p => toScreen(dzAffine(state.result), p[0], p[1]) };
 $('proj-file-save').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileSave(); });
 $('proj-file-open').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileOpen(); });
 // ----- Project file (download / open). Storage goes through one interface (fileStore) so a shared drive can be added. -----

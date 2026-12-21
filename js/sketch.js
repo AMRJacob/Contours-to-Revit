@@ -33,6 +33,7 @@ const TOOLS = [
   { id: 'walk', key: 'E', group: 'Site', label: 'Sidewalk', icon: '<path d="M4 20C9 16 10 9 20 4" stroke-width="4" opacity=".35"/><path d="M4 20C9 16 10 9 20 4"/>' },
   { id: 'plant', key: 'J', label: 'Planting', icon: '<path d="M4 15c2-6 6-9 9-8s6 4 7 8c-2 4-5 5-8 5s-7-1-8-5z" fill="currentColor" fill-opacity=".25"/><path d="M8 15c1-2 2-3 3-3M13 15c1-2 2-3 3-3" opacity=".7"/>' },
   { id: 'tree', key: 'T', label: 'Tree', icon: '<circle cx="12" cy="10" r="7"/><path d="M12 17v4M9 10a3 3 0 0 1 3-3" opacity=".7"/>' },
+  { id: 'dim', key: 'R', group: 'Annotate', label: 'Dimension', icon: '<path d="M3 8v8M21 8v8M3 12h18"/><path d="M5 14l-4-4M23 14l-4-4" opacity=".7"/>' },
   { id: 'util', key: 'N', label: 'Utility', icon: '<path d="M3 17h6l3-8 3 8h6" stroke-dasharray="3 2"/><circle cx="12" cy="9" r="1.6" fill="currentColor"/>' },
 ];
 // Utility lines (schematic). Colours: APWA Uniform Color Code for marking underground utilities.
@@ -111,7 +112,8 @@ const HINTS = {
   select: 'Click to select · drag to move · drag a corner or an edge of the selection to reshape it (Shift = free direction) · ⟳ rotate, ⤡ scale · Ctrl+drag any point, edge or face (add Shift for up / down) · Alt+drag duplicates · Alt+click a corner removes it.',
   point: 'Click an edge to add a corner there — then drag it with Select.',
   radius: 'Click a corner of a lot, island or planting bed — or a curb return where an aisle meets the lot or the street — to round it; a box opens there to type the radius (0 = sharp).',
-  mass: 'Drag a quick block (1–5: box, round, L, U, courtyard), or click corners and double-click. ↑ ↓ floors · R roof.',
+  mass: 'Drag a quick block (1–5: box, round, L, U, courtyard), or click corners and double-click. ↑ ↓ floors · Shift+R roof.',
+  dim: 'Click two points, then where the dimension goes.',
   pen: 'On the ground: drag a rectangle or click an outline — it becomes a flat shape to pull up. On a face: drag or click from edge to edge to split it (lines stop at the edges; the new faces pull separately), or drag a rectangle inside it.',
   push: 'Drag a face in or out. Tops snap to whole floors (Shift = free). Ctrl = always make new sides. Type an exact distance in the box.',
   slope: 'Drag across a face toward its high side to tilt it at the pitch in the box (walls lean out). The back edge stays put.',
@@ -127,7 +129,7 @@ const DEFAULT_RATIOS = {   // examples only — every jurisdiction sets its own
   civic: { mode: 'ksf', r: 2.5 }, hospitality: { mode: 'unit', r: 1, unitSf: 450 }, mixed: { mode: 'ksf', r: 3 },
   industrial: { mode: 'ksf', r: 1 }, parking: { mode: 'ksf', r: 0 },
 };
-const LISTS = { upt: 'upts', util: 'utils', mass: 'masses', lot: 'lots', island: 'islands', drive: 'drives', note: 'notes', walk: 'walks', plant: 'plants', tree: 'trees', revit: 'rvbs' };
+const LISTS = { dim: 'dims', upt: 'upts', util: 'utils', mass: 'masses', lot: 'lots', island: 'islands', drive: 'drives', note: 'notes', walk: 'walks', plant: 'plants', tree: 'trees', revit: 'rvbs' };
 const svg = i => `<svg viewBox="0 0 24 24">${i}</svg>`;
 const ORANGE = '#e8913f';
 
@@ -136,12 +138,12 @@ export function createSketch(ctx) {
   const sk = {
     model: blank(), tool: 'select', shape: 'box', sel: null, drag: null, draw: null, op: null, hov: null, undo: [], redo: [], ver: 0,
     site: null, key: null, layouts: new Map(), infos: new Map(), ngeo: new Map(), active: false, v3: null, pitch: 6,
-    radius: 10, walkW: 5, treeD: 25, homeType: 'A', homeRot: 0, homeAt: null, set: 'sketch', style: { color: 'arrow', size: 1, stand: false, curve: true }, showLabels: false,
+    radius: 10, walkW: 5, treeD: 25, homeType: 'A', homeRot: 0, homeAt: null, set: 'sketch', style: { color: 'arrow', size: 1, stand: false, curve: true }, showLabels: false, grid: false, gridS: 10,
   };
   const homeTypes = () => (sk.model.homeTypes ||= JSON.parse(JSON.stringify(HOME_TYPES0)));
   const homeTypeOf = id => homeTypes().find(t => t.id === id) || homeTypes()[0];
   function blank() {
-    return { v: 3, masses: [], lots: [], islands: [], drives: [], notes: [], walks: [], plants: [], trees: [], rvbs: [], utils: [], upts: [], dg: { ...DG0 }, paint: {}, scheme: JSON.parse(JSON.stringify(BUILTIN_SCHEMES[0])), ratios: JSON.parse(JSON.stringify(DEFAULT_RATIOS)) };
+    return { v: 3, masses: [], lots: [], islands: [], drives: [], notes: [], walks: [], plants: [], trees: [], rvbs: [], utils: [], upts: [], dims: [], dg: { ...DG0 }, paint: {}, scheme: JSON.parse(JSON.stringify(BUILTIN_SCHEMES[0])), ratios: JSON.parse(JSON.stringify(DEFAULT_RATIOS)) };
   }
   const scheme = () => sk.model.scheme;
   const uid = () => Math.random().toString(36).slice(2, 9);
@@ -411,13 +413,14 @@ export function createSketch(ctx) {
   }
 
   // ---------------------------------------------------------------- undo / change
-  const SAVED = ['masses', 'lots', 'islands', 'drives', 'notes', 'walks', 'plants', 'trees', 'rvbs', 'utils', 'upts'];
+  const SAVED = ['masses', 'lots', 'islands', 'drives', 'notes', 'walks', 'plants', 'trees', 'rvbs', 'utils', 'upts', 'dims'];
   const SAVEDO = ['dg', 'paint'];                    // diagram colours: undoable too
   function snapshot() { return JSON.stringify(Object.fromEntries([...SAVED, ...SAVEDO].map(k => [k, sk.model[k]]))); }
   function before() { ctx.onBefore?.(); sk.undo.push(snapshot()); if (sk.undo.length > 80) sk.undo.shift(); sk.redo.length = 0; }
   function restore(s) { const o = JSON.parse(s); for (const k of SAVED) sk.model[k] = o[k] || []; sk.model.dg = o.dg || { ...DG0 }; sk.model.paint = o.paint || {}; if (sk.sel && !findSel()) sk.sel = null; changed(); }
   function changed(soft = false) {
     sk.ver++;
+    for (const d of sk.model.dims || []) if (d.refs?.some(Boolean)) d.pts = dimPts(d).map(p => [...p]);
     draw(); panel(); card(); live();
     ctx.onNumbers?.();                             // the numbers strip: right away, not after the soft delay
     clearTimeout(sk.saveT);
@@ -521,14 +524,17 @@ export function createSketch(ctx) {
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
     if (!sk.site || !visible()) return;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (sk.v3) drawLabels3d(g); else drawPlan(g);
+    if (sk.v3) drawLabels3d(g); else { drawGrid(g); drawPlan(g); }
+    drawDims(g);
     if (diagramOn()) { drawNotes(g); drawNoteSel(g); drawNoteDraft(g); drawSnap(g); return; }
     drawSelection(g);
+    drawEdgeDims(g);
     drawEdgeHover(g);
     drawRadiusHover(g);
     drawHover(g);
     drawInProgress(g);
     drawHomeGhost(g);
+    drawDimDraft(g);
     drawOp(g);
     drawSnap(g);
   }
@@ -813,7 +819,7 @@ export function createSketch(ctx) {
   // ---------------------------------------------------------------- selection handles
   /** Handles of the selection: corners (v), edge midpoints (m), rotate (r), scale (s). Free solids: rotate and scale. */
   function handles(kind, o) {
-    if (kind === 'tree' || kind === 'upt' || kind === 'revit') return [];
+    if (kind === 'tree' || kind === 'upt' || kind === 'revit' || kind === 'dim') return [];
     const zf = handleZ(kind, o), out = [];
     const editable = kind !== 'mass' || o.prm;
     const P = outline(o), n = P.length, cl = closed(kind);
@@ -836,7 +842,7 @@ export function createSketch(ctx) {
       g.restore();
     }
     const kind = sk.sel.kind;
-    if (kind === 'revit') return;                       // its dashed box is drawn with it
+    if (kind === 'revit' || kind === 'dim') return;     // drawn with the item itself
     const zf = handleZ(kind, o);
     if (sk.v3) {
       if (kind === 'mass') { g.lineWidth = 2; g.strokeStyle = ORANGE; for (const [a, b] of info(o).edges) { const p = P3(o, o.v[a]), q = P3(o, o.v[b]); if (!p || !q) continue; g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.stroke(); } }
@@ -881,10 +887,14 @@ export function createSketch(ctx) {
       if (q) {
         const seg = h ? Math.hypot(h[0] - last[0], h[1] - last[1]) : 0, ang = h ? ((Math.atan2(h[1] - last[1], h[0] - last[0]) * 180 / Math.PI) + 360) % 360 : 0;
         if (sk.typed) tag(g, [q[0] + 16, q[1] + 22], `⌨ ${sk.typed}`);
-        else if (seg > 0) tag(g, [q[0] + 16, q[1] + 22], `${fmtLen(seg)} · ${ang.toFixed(1)}°`);
+        else if (seg > 0) tag(g, [q[0] + 16, q[1] + 22], `${fmtDim(seg)} · ${ang.toFixed(1)}°`);
       }
     }
     const P = drawPts();
+    if (d.rect && !isLine(d.kind)) {
+      const F = rectFrame(d.a, d.b, d.frame || 0, d.square && d.shape !== 'circle'), q = scr(d.b);
+      if (q) tag(g, [q[0] + 16, q[1] + 22], sk.typed ? `⌨ ${sk.typed}` : d.shape === 'circle' && d.kind === 'mass' ? `⌀ ${fmtDim(2 * Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]))}` : `${fmtDim(Math.abs(F.du))} × ${fmtDim(Math.abs(F.dv))}`);
+    }
     if (P.length > 1) {
       const cl = !isLine(d.kind) && (d.rect || P.length > 2);
       const zf = sk.v3 ? (p => zGround(p) + 0.3) : null;
@@ -917,6 +927,256 @@ export function createSketch(ctx) {
       return F.pts;
     }
     return [...(d.pts || []), ...(d.hover ? [d.hover] : [])];
+  }
+
+  // ---------------------------------------------------------------- dimensions and the grid
+  /** A length as drawn on a dimension: feet and inches to the nearest 1/8", metres to the centimetre on a metric site. */
+  function fmtDim(n) {
+    if (metric()) return `${(n / kz()).toFixed(2)} m`;
+    let e = Math.round(Math.abs(n) / perFt() * 96); const ft = Math.floor(e / 96); e -= ft * 96;
+    const inch = Math.floor(e / 8); let f = e % 8, den = 8; while (f && f % 2 === 0) { f /= 2; den /= 2; }
+    return `${ft}'-${inch}${f ? ` ${f}/${den}` : ''}"`;
+  }
+  /** The points an item's edges are dimensioned between: a rounded road by its corner points, else its outline. */
+  const dimBase = (kind, o) => (kind === 'drive' && rounded(o) ? o.ctl : kind === 'mass' && !o.prm ? null : outline(o));
+  /** Edges of the selected item to dimension: [{ kind, id, i, a, b, L }] — a rectangle shows its two sides once. */
+  function selDims() {
+    const o = findSel(); if (!o || sk.set !== 'sketch') return [];
+    const kind = sk.sel.kind; if (['tree', 'upt', 'revit', 'note', 'dim'].includes(kind)) return [];
+    const P = dimBase(kind, o), cl = closed(kind); if (!P || P.length < 2 || P.length > 40) return [];
+    const n = isRect(P) && cl ? 2 : cl ? P.length : P.length - 1;
+    return Array.from({ length: n }, (_, i) => { const a = P[i], b = P[(i + 1) % P.length]; return { kind, id: o.id, i, a, b, L: Math.hypot(b[0] - a[0], b[1] - a[1]) }; });
+  }
+  /** Editable dimensions beside the edges of the selection (click one to type a new length; Tab from the keyboard). */
+  function drawEdgeDims(g) {
+    sk.edgeDims = [];
+    if (sk.drag?.accLot || sk.op || sk.draw || document.body.classList.contains('presenting')) return;
+    const o = findSel(), L = selDims(); if (!L.length) return;
+    const zf = handleZ(sk.sel.kind, o), P = dimBase(sk.sel.kind, o), c = scr(centroid(P), zf(centroid(P))), cl = closed(sk.sel.kind);
+    for (const d of L) {
+      const p = scr(d.a, zf(d.a)), q = scr(d.b, zf(d.b)); if (!p || !q) continue;
+      const len = Math.hypot(q[0] - p[0], q[1] - p[1]); if (len < (L.length <= 2 ? 6 : 30)) continue;
+      const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; let nx = -(q[1] - p[1]) / len, ny = (q[0] - p[0]) / len;
+      if (cl && c ? (m[0] - c[0]) * nx + (m[1] - c[1]) * ny < 0 : ny > 0) { nx = -nx; ny = -ny; }
+      g.font = '600 11.5px system-ui, sans-serif';
+      const t = fmtDim(d.L), w = g.measureText(t).width + 12, h = 18, off = 12 + Math.abs(nx) * w / 2 + Math.abs(ny) * h / 2 + (cl ? 0 : ((o.w || 0) * perFt() / 2) * (len / d.L));
+      const x = m[0] + nx * off, y = m[1] + ny * off, hot = sk.hovD === d.i;
+      g.beginPath(); g.roundRect(x - w / 2, y - h / 2, w, h, 5); g.fillStyle = hot ? ORANGE : 'rgba(14,18,28,.9)'; g.fill(); g.lineWidth = 1; g.strokeStyle = ORANGE; g.stroke();
+      g.fillStyle = hot ? '#111827' : '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y + 0.5);
+      sk.edgeDims.push({ ...d, x, y, w, h });
+    }
+  }
+  const edgeDimAt = ev => (sk.edgeDims || []).find(d => Math.abs(ev.sx - d.x) <= d.w / 2 + 2 && Math.abs(ev.sy - d.y) <= d.h / 2 + 2) || null;
+  /**
+   * Set the length (native) of edge i of an item, its first point fixed. A line: everything past the edge moves with
+   * its end (the other lengths and angles stay). An outline: a side that meets a parallel one slides whole, so a
+   * rectangle or an L stays square. ang (radians): also turn the edge (lines only).
+   */
+  function setEdgeLen(kind, o, i, L, ang = null) {
+    const P = dimBase(kind, o), n = P.length, j = (i + 1) % n, cl = closed(kind), a = P[i], b = P[j];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = ang != null && !cl ? [Math.cos(ang), Math.sin(ang)] : [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    const dx = a[0] + u[0] * L - b[0], dy = a[1] + u[1] * L - b[1], mv = k => { P[k] = [P[k][0] + dx, P[k][1] + dy]; };
+    if (!cl) for (let k = j; k < n; k++) mv(k);
+    else {
+      const k = (j + 1) % n, m = (k + 1) % n, vx = P[m][0] - P[k][0], vy = P[m][1] - P[k][1], vl = Math.hypot(vx, vy) || 1;
+      mv(j); if (n > 3 && Math.abs(vx / vl * u[1] - vy / vl * u[0]) < 1e-3) mv(k);
+    }
+    if (P === o.ctl) regenBends(o);
+    else if (o.prm) regen(o);
+  }
+  const dpop = document.createElement('div');
+  dpop.className = 'sk-rpop sk-dpop'; dpop.hidden = true;
+  dpop.innerHTML = '<input type="text" inputmode="text" spellcheck="false">';
+  L.DomEvent.disableClickPropagation(dpop); L.DomEvent.disableScrollPropagation(dpop);
+  /** Type a new length on an edge dimension. */
+  function openDim(d) {
+    const s0 = (sk.edgeDims || []).find(x => x.i === d.i) || { ...d, x: null };
+    (sk.v3 ? sk.v3.el.parentElement : map.getContainer()).appendChild(dpop);
+    const q = s0.x != null ? [s0.x, s0.y] : scr([(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2]); if (!q) return;
+    dpop.style.left = `${Math.round(q[0] - 46)}px`; dpop.style.top = `${Math.round(q[1] - 15)}px`;
+    const inp = dpop.firstElementChild; inp.value = fmtDim(d.L).replace(/ m$/, ''); dpop.D = { ...d, was: inp.value };
+    dpop.hidden = false; setTimeout(() => { inp.focus(); inp.select(); }, 0);
+  }
+  /** Apply what was typed; next: go on to the next edge (Tab). */
+  function commitDim(next) {
+    const D = dpop.D, raw = dpop.firstElementChild.value.trim(); dpop.hidden = true; dpop.D = null;
+    if (!D) return;
+    const o = list(D.kind)?.find(x => x.id === D.id);
+    if (o && raw && raw !== D.was) {
+      const [ls, as] = raw.split(/[<,]/), len = ls.trim() ? parseLen(ls) : D.L, ang = as != null && as.trim() !== '' && Number.isFinite(Number(as)) ? Number(as) * Math.PI / 180 : null;
+      if (len > 0) { before(); setEdgeLen(D.kind, o, D.i, len, ang); cardEl.dataset.sig = ''; changed(); }
+      else flash('Type a length, e.g. 24\'6" or 24.5');
+    }
+    if (next) { const L = selDims(); if (L.length > 1) openDim(L[(D.i + 1) % L.length]); }
+  }
+  dpop.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); commitDim(); }
+    if (e.key === 'Tab') { e.preventDefault(); commitDim(true); }
+    if (e.key === 'Escape') { dpop.hidden = true; dpop.D = null; }
+  });
+  dpop.addEventListener('focusout', () => { if (!dpop.hidden) commitDim(); });
+  map.on('movestart zoomstart', () => { dpop.hidden = true; dpop.D = null; });
+
+  // Placed dimensions: { id, pts: [a, b], refs: [{ k, id, i, t } | null × 2], off } — an end on a sketch item's edge
+  // or corner stays with it. off: the dimension line's distance from a–b (native, + = left looking a → b).
+  function refAt(p) {
+    let best = null; const tol = 0.02 * perFt();
+    for (const kind of ['mass', 'lot', 'drive', 'walk', 'island', 'plant', 'util']) for (const o of list(kind) || []) {
+      const P = dimBase(kind, o); if (!P) continue;
+      for (let i = 0; i < (closed(kind) ? P.length : P.length - 1); i++) {
+        const a = P[i], b = P[(i + 1) % P.length], t = segT(p, a, b), d = Math.hypot(a[0] + (b[0] - a[0]) * t - p[0], a[1] + (b[1] - a[1]) * t - p[1]);
+        if (d < tol && (!best || d < best.d - 1e-9)) best = { d, r: { k: kind, id: o.id, i, t: t < 1e-6 ? 0 : t > 1 - 1e-6 ? 1 : t } };
+      }
+    }
+    for (const u of sk.model.upts || []) if (Math.hypot(u.pts[0][0] - p[0], u.pts[0][1] - p[1]) < tol) return { k: 'upt', id: u.id, i: 0, t: 0 };
+    return best?.r || null;
+  }
+  function dimPts(o) {
+    return o.pts.map((p, n) => {
+      const r = o.refs?.[n], q = r && list(r.k)?.find(x => x.id === r.id); if (!q) return p;
+      if (r.k === 'upt') return q.pts[0];
+      const P = dimBase(r.k, q), a = P?.[r.i], b = P && (P[r.i + 1] || (closed(r.k) ? P[0] : null)); if (!a || !b) return p;
+      return [a[0] + (b[0] - a[0]) * r.t, a[1] + (b[1] - a[1]) * r.t];
+    });
+  }
+  const dimOffOf = (a, b, c) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return ((c[0] - a[0]) * -(b[1] - a[1]) + (c[1] - a[1]) * (b[0] - a[0])) / L; };
+  /** Lines of a dimension (native): extension lines, dimension line, ticks. */
+  function dimGeom(o) {
+    const [a, b] = dimPts(o), L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(L > 1e-6)) return null;
+    const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-u[1], u[0]], f = perFt(), s = Math.sign(o.off) || 1, A = (p, x, y) => [p[0] + u[0] * x + n[0] * y, p[1] + u[1] * x + n[1] * y];
+    const gap = Math.min(Math.abs(o.off), 1 * f) * s, over = 1.5 * f * s, a1 = A(a, 0, o.off), b1 = A(b, 0, o.off), k = 1.2 * f;
+    return { L, dir: u, a1, b1, mid: A(a, L / 2, o.off), line: [a1, b1], e1: [A(a, 0, gap), A(a, 0, o.off + over)], e2: [A(b, 0, gap), A(b, 0, o.off + over)], ticks: [a1, b1].map(p => [A(p, -k, -k), A(p, k, k)]) };
+  }
+  function drawDim(g, o, sel, ghost) {
+    const G = dimGeom(o); if (!G) return;
+    const S = p => scr(p, sk.v3 ? zGround(p) + 0.5 : undefined), seg = l => { const p = S(l[0]), q = S(l[1]); if (p && q) { g.moveTo(...p); g.lineTo(...q); } };
+    const a = S(G.a1), b = S(G.b1); if (!a || !b) return;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 8) return;
+    const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+    g.save(); g.globalAlpha = ghost ? 0.75 : 1;
+    for (const [w, c] of [[3.5, 'rgba(255,255,255,.75)'], [1.4, sel ? ORANGE : '#111827']]) {
+      g.beginPath(); for (const l of [G.e1, G.e2, G.line]) seg(l);
+      for (const p of [a, b]) { g.moveTo(p[0] - ux * 5 + uy * 5, p[1] - uy * 5 - ux * 5); g.lineTo(p[0] + ux * 5 - uy * 5, p[1] + uy * 5 + ux * 5); }
+      g.lineWidth = w; g.strokeStyle = c; g.stroke();
+    }
+    let ang = Math.atan2(uy, ux); if (ang > Math.PI / 2 + 1e-6 || ang <= -Math.PI / 2 - 1e-6) ang += Math.PI;
+    g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); g.rotate(ang);
+    g.font = '700 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+    const t = fmtDim(G.L); g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(t, 0, -3); g.fillStyle = sel ? '#b45309' : '#111827'; g.fillText(t, 0, -3);
+    g.restore();
+  }
+  const dimsOn = () => !sk.model.dimHide && (sk.model.dims || []).length > 0;
+  function drawDims(g) { if (dimsOn()) for (const o of sk.model.dims) drawDim(g, o, sk.sel?.id === o.id); }
+  function hitDim(ev) {
+    if (!dimsOn()) return null;
+    for (const o of sk.model.dims) { const G = dimGeom(o), S = p => scr(p, sk.v3 ? zGround(p) + 0.5 : undefined), a = G && S(G.a1), b = G && S(G.b1); if (a && b && distSeg([ev.sx, ev.sy], a, b) < 8) return o; }
+    return null;
+  }
+  // Dimension tool: click (or drag between) two points, then click where the line goes.
+  function dimDown(ev) {
+    const d = sk.draw;
+    if (d?.dimDraw && d.b) {                               // third click: where it goes
+      before(); const o = { id: uid(), pts: [d.a, d.b], refs: [refAt(d.a), refAt(d.b)], off: d.off };
+      (sk.model.dims ||= []).push(o); if (sk.model.dimHide) { sk.model.dimHide = false; const c = bar.querySelector('[data-fly="dimShow"]'); if (c) c.checked = true; }
+      sk.draw = null; sk.sel = null; changed(true); return;
+    }
+    const xy = groundSnap(ev, d?.a || null); if (!xy) return;
+    if (d?.dimDraw) { if (Math.hypot(xy[0] - d.a[0], xy[1] - d.a[1]) > 0.01 * perFt()) { d.b = xy; d.off = 0; } }
+    else sk.draw = { dimDraw: true, a: xy, h: xy, cp: [ev.sx, ev.sy] };
+    draw();
+  }
+  function dimMove(ev) {
+    const d = sk.draw;
+    if (d?.dimDraw && d.b) { sk.snap = null; if (ev.xy) d.off = dimOffOf(d.a, d.b, ev.xy); }
+    else { const xy = groundSnap(ev, d?.a || null); if (d?.dimDraw && xy) d.h = xy; }
+    draw();
+  }
+  function dimUp(ev) {                                     // a drag from point to point sets both ends
+    const d = sk.draw; if (d.b || !d.cp || ev?.sx == null || Math.hypot(ev.sx - d.cp[0], ev.sy - d.cp[1]) < 8) { if (d) d.cp = null; return; }
+    d.b = d.h; d.off = 0; d.cp = null; draw();
+  }
+  function drawDimDraft(g) {
+    const d = sk.draw; if (!d?.dimDraw) return;
+    drawDim(g, { pts: [d.a, d.b || d.h], off: d.b ? d.off : 0 }, true, true);
+  }
+  function dimCard(o) {
+    const [a, b] = dimPts(o), L = Math.hypot(b[0] - a[0], b[1] - a[1]), tied = o.refs?.some(Boolean);
+    return `<div class="skc-row"><span>Dimension</span><input type="text" data-k="dimL" value="${fmtDim(L).replace(/"/g, '&quot;')}" style="width:92px"${tied ? '' : ' disabled'} title="Type a new distance: the item at its second end moves (an edge measured end to end changes length)"><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>`;
+  }
+  /** Make a placed dimension read L: an edge measured end to end is resized; otherwise the item at an end moves. */
+  function setDimLen(o, L) {
+    const [a, b] = dimPts(o), l = Math.hypot(b[0] - a[0], b[1] - a[1]), [r0, r1] = o.refs || [], get = r => r && list(r.k)?.find(x => x.id === r.id);
+    const o0 = get(r0), o1 = get(r1); if (!(l > 1e-9) || (!o0 && !o1)) return;
+    if (o0 && o0 === o1) {
+      const P = dimBase(r0.k, o0), n = P.length, v = r => (r.t === 0 ? r.i : r.t === 1 ? (r.i + 1) % n : -1), i0 = v(r0), i1 = v(r1);
+      if (i0 < 0 || i1 < 0) { flash('That measures inside one item'); return; }
+      const i = (i0 + 1) % n === i1 ? i0 : (i1 + 1) % n === i0 ? i1 : -1;
+      if (i < 0) { flash('That measures inside one item'); return; }
+      before(); setEdgeLen(r0.k, o0, i, L); changed(); return;
+    }
+    before();
+    const m = o1 || o0, s = o1 ? 1 : -1, dx = (b[0] - a[0]) / l * (L - l) * s, dy = (b[1] - a[1]) / l * (L - l) * s;
+    mapObj(m, p => [p[0] + dx, p[1] + dy, ...p.slice(2)]);
+    changed();
+  }
+
+  // Grid: drawn on plan, and points that aren't on something else land on it.
+  const gridStep = () => Math.max(0.5, sk.gridS || 10) * kz();
+  const gridOrg = () => { const b = ctx.siteBox?.(); return b ? [b.xmin, b.ymin] : [0, 0]; };
+  function gridPt(p) { const s = gridStep(), o = gridOrg(), q = [o[0] + Math.round((p[0] - o[0]) / s) * s, o[1] + Math.round((p[1] - o[1]) / s) * s]; return q; }
+  function setGrid(on) { sk.grid = on; for (const [k, v] of [['gridOn', on]]) { const c = bar.querySelector(`[data-fly="${k}"]`); if (c) c.checked = v; } flash(on ? `Grid ${sk.gridS} ${uLen()}` : 'Grid off'); draw(); }
+  function drawGrid(g) {
+    if (!sk.grid || !sk.active || sk.set !== 'sketch') return;
+    const b = ctx.siteBox?.(); if (!b) return;
+    const px = ctx.affine(sk.site).scale; let s = gridStep(); if (s * px < 5) return;
+    for (let maj = 0; maj < 2; maj++) {
+      g.beginPath();
+      for (let i = 0, x = b.xmin; x <= b.xmax + 1e-6; x += s, i++) if ((i % 5 === 0) === !!maj) { g.moveTo(...scr([x, b.ymin])); g.lineTo(...scr([x, b.ymax])); }
+      for (let i = 0, y = b.ymin; y <= b.ymax + 1e-6; y += s, i++) if ((i % 5 === 0) === !!maj) { g.moveTo(...scr([b.xmin, y])); g.lineTo(...scr([b.xmax, y])); }
+      g.lineWidth = maj ? 1 : 0.6; g.strokeStyle = maj ? 'rgba(255,255,255,.38)' : 'rgba(255,255,255,.2)'; g.stroke();
+    }
+  }
+
+  // Copies: a typed count and distance along a direction; lines also offset sideways, as the same or another line.
+  function copyHtml(kind, o) {
+    if (sk.set !== 'sketch' || ['note', 'dim', 'revit'].includes(kind) || sk.sel2) return '';
+    const c = sk.copy ||= {}, line = isLine(kind), P = dimBase(kind, o), e = kind === 'mass' && o.prm && P.length === 4 ? Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]) * 180 / Math.PI : 0;
+    return more('copy', `<div class="skc-row"><span title="Copies spaced this far apart, on centre">Copy</span><input type="number" data-cp="n" min="1" max="200" value="${c.n || 1}" style="width:40px"><span>@</span><input type="text" data-cp="d" value="${escapeHtml(c.d || '')}" placeholder="30'" style="width:52px"><input type="number" data-cp="a" value="${c.a ?? ''}" placeholder="${((Math.round(e * 10) / 10) % 360)}" step="15" style="width:52px" title="Direction, degrees counter-clockwise from east (blank = along a building's first side)"><span>°</span><button type="button" data-k="cpGo" title="Make the copies">+</button></div>`
+      + (line ? `<div class="skc-row"><span title="A parallel line this far from this one's centre, on its left (L) or right (R) looking from the start">Offset</span><input type="text" data-cp="o" value="${escapeHtml(c.o || '')}" placeholder="10'" style="width:52px"><select data-cp="as">${[['', 'same'], ['walk', 'Sidewalk'], ['drive', 'Drive aisle'], ...UTILS.map(u => [`u:${u.id}`, u.label])].map(([v, l]) => `<option value="${v}"${(c.as || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><button type="button" data-k="offL">L</button><button type="button" data-k="offR">R</button></div>` : ''))
+      .replace('<summary>More</summary>', `<summary>Copy${line ? ' · offset' : ''}</summary>`);
+  }
+  const cpVal = k => cardEl.querySelector(`[data-cp="${k}"]`)?.value ?? '';
+  function arrayCopy() {
+    const o = findSel(), kind = sk.sel?.kind; if (!o) return;
+    const n = Math.max(1, Math.min(200, Math.round(Number(cpVal('n'))) || 1)), dist = parseLen(cpVal('d')), P = dimBase(kind, o);
+    if (!(dist > 0)) { flash('Type the copy distance, e.g. 30\''); return; }
+    const a = cpVal('a') !== '' ? Number(cpVal('a')) * Math.PI / 180 : kind === 'mass' && o.prm && P.length === 4 ? Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]) : 0;
+    before();
+    for (let i = 1; i <= n; i++) {
+      const q = JSON.parse(JSON.stringify(o)), dx = Math.cos(a) * dist * i, dy = Math.sin(a) * dist * i; q.id = uid();
+      mapObj(q, p => [p[0] + dx, p[1] + dy, ...p.slice(2)]); list(kind).push(q);
+    }
+    cardEl.dataset.sig = ''; flash(`${n} cop${n > 1 ? 'ies' : 'y'}`); changed();
+  }
+  function offsetCopy(side) {
+    const o = findSel(), kind = sk.sel?.kind, d = parseLen(cpVal('o')), as = cpVal('as'); if (!o || !isLine(kind)) return;
+    if (!(d > 0)) { flash('Type the offset, e.g. 10\''); return; }
+    const k = as === '' ? kind : as.startsWith('u:') ? 'util' : as;
+    const src = offsetLine(o.pts, d * side);
+    before();
+    const q = as === '' ? { ...JSON.parse(JSON.stringify(o)), id: uid(), pts: src } : { id: uid(), pts: src };
+    for (const x of ['ctl', 'ctlSig', 'bendR', 'bendRs', 'bendEff', 'rj']) delete q[x];
+    if (kind === 'drive' && k === 'drive' && rounded(o)) {        // road from road: the bends stay curves, concentric with the first
+      q.ctl = offsetLine(o.ctl, d * side); q.bendRs = {};
+      for (let i = 1; i < o.ctl.length - 1; i++) {
+        const [A, B, C] = [o.ctl[i - 1], o.ctl[i], o.ctl[i + 1]], turn = Math.sign((B[0] - A[0]) * (C[1] - B[1]) - (B[1] - A[1]) * (C[0] - B[0]));
+        if (o.bendEff?.[i] > 0) q.bendRs[i] = Math.max(0, Math.round((o.bendEff[i] - side * turn * d / perFt()) * 100) / 100);
+      }
+      regenBends(q);
+    }
+    if (k === 'util' && as) { q.ut = as.slice(2); if (sk.utilSize) q.size = sk.utilSize; } else if (as === 'walk') q.w = sk.walkW; else if (as === 'drive') q.w = 24;
+    (list(k)).push(q); sk.sel = { kind: k, id: q.id }; changed();
   }
 
   // ---------------------------------------------------------------- toolbar
@@ -968,8 +1228,7 @@ export function createSketch(ctx) {
       sk.model.masses.push(o);
     }
     sk.homeRot = keep;
-    if (opts?.keepSel) { changed(); return; }
-    sk.sel = { kind: 'mass', id: o.id };
+    if (!opts?.keepSel) sk.sel = null;            // carry on placing: no card in the way when the tool goes back to Select
     changed();
   }
   /**
@@ -992,13 +1251,32 @@ export function createSketch(ctx) {
         if (clash(ring)) return;
         taken.push(ring); out.push({ c, rot, drv });
       };
-      if (bendOf(d)) {
-        // A rounded road: homes at even spacing along the whole centerline, each square to it where it stands.
+      if (d.ctl && rounded(d)) {
+        // A rounded road: each home square to the road where it stands, spaced so the closer of its front and back
+        // walls keeps the on-centre distance from its neighbour (the back wall inside a bend, the front outside it).
         const seg = []; let Lt = 0;
         for (let i = 0; i < d.pts.length - 1; i++) { const a = d.pts[i], b = d.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > 1e-9) { seg.push({ a, L, s: Lt, ux: (b[0] - a[0]) / L, uy: (b[1] - a[1]) / L }); Lt += L; } }
-        if (Lt >= oc) {
-          const n = Math.floor((Lt - T.w * perFt()) / oc) + 1, start = (Lt - (n - 1) * oc) / 2;
-          for (let k = 0; k < n; k++) { const t = start + k * oc, S = seg.find(q => t <= q.s + q.L) || seg.at(-1); put(S.a, S.ux, S.uy, t - S.s); }
+        const hd = T.d * perFt() / 2, hw = T.w * perFt() / 2;
+        const at = t => {                                 // position and direction at station t (chords blended, so a curve reads as one)
+          const k = Math.max(0, seg.findIndex(q => t <= q.s + q.L + 1e-9)), S = t > seg.at(-1).s + seg.at(-1).L ? seg.at(-1) : seg[k], f = (t - S.s) / S.L, N = f < 0.5 ? seg[k - 1] : seg[k + 1];
+          let ux = S.ux, uy = S.uy;
+          if (N && S.ux * N.ux + S.uy * N.uy > 0.97) { const w = Math.abs(f - 0.5); ux = S.ux * (1 - w) + N.ux * w; uy = S.uy * (1 - w) + N.uy * w; const l = Math.hypot(ux, uy); ux /= l; uy /= l; }
+          const p = [S.a[0] + S.ux * (t - S.s), S.a[1] + S.uy * (t - S.s)], nx = -uy * sgn, ny = ux * sgn;
+          return { p, ux, uy, F: [p[0] + nx * (off - hd), p[1] + ny * (off - hd)], B: [p[0] + nx * (off + hd), p[1] + ny * (off + hd)] };
+        };
+        const gap = (A, B) => ((B.F[0] - A.F[0]) * A.ux + (B.F[1] - A.F[1]) * A.uy < 0 || (B.B[0] - A.B[0]) * A.ux + (B.B[1] - A.B[1]) * A.uy < 0 ? 0 : Math.min(Math.hypot(A.F[0] - B.F[0], A.F[1] - B.F[1]), Math.hypot(A.B[0] - B.B[0], A.B[1] - B.B[1])));
+        const run = t0 => {
+          const ts = [t0]; let A = at(t0); const st = perFt();
+          for (let t = t0 + st; t <= Lt - hw + 1e-6; t += st) {
+            if (gap(A, at(t)) < oc) continue;
+            let lo = t - st, hi = t; for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; if (gap(A, at(m)) < oc) lo = m; else hi = m; }
+            ts.push(hi); t = hi; A = at(hi);
+          }
+          return ts;
+        };
+        if (Lt >= 2 * hw) {
+          const r0 = run(hw), r1 = run(hw + Math.max(0, Lt - hw - r0.at(-1)) / 2);       // centred on the road where that fits as many
+          for (const t of r1.length >= r0.length ? r1 : r0) { const q = at(t); put(q.p, q.ux, q.uy, 0); }
         }
         continue;
       }
@@ -1047,6 +1325,7 @@ export function createSketch(ctx) {
           + `<div class="sk-fly sk-num sk-home" data-for="home" hidden>${homeFly()}</div>`
           + `<div class="sk-fly sk-num sk-home" data-for="util" hidden><span class="hm-types">${UTILS.map(u => `<button type="button" class="hm-t${(sk.utilType || 'water') === u.id ? ' on' : ''}" data-utl="${u.id}" title="${u.label}" style="color:${u.color}">${u.code}</button>`).join('')}</span><input type="number" min="0" max="96" step="1" value="${sk.utilSize || ''}" placeholder="size" data-fly="utilSize" title="Pipe or conduit size (in)"><span>in</span><span class="hm-types sk-upts">${STRUCTS.map(x => `<button type="button" class="hm-t${sk.utilPt === x.id ? ' on' : ''}" data-upt="${x.id}" title="${x.label} — click to place" style="color:${utilOf(x.ut).color}">${x.code}</button>`).join('')}</span><span title="Hydrant reach: homes whose centre is farther than this (straight line) from every hydrant show red. Blank = no check">FH reach</span><input type="number" min="0" max="2000" step="5" value="${sk.model.fhReach || ''}" placeholder="reach" data-fly="fhReach"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num sk-home" data-for="plant" hidden><span class="hm-types">${LSCAPE.map(x => `<button type="button" class="hm-t${(sk.lsType || 'bed') === x.id ? ' on' : ''}" data-ls="${x.id}" title="${x.label}">${x.code}</button>`).join('')}</span></div>`
+          + `<div class="sk-fly sk-num" data-for="dim" hidden><label class="skc-chk" title="Show the placed dimensions on the plan, in 3D, in images and in the proposed DXF"><input type="checkbox" data-fly="dimShow"${sk.model.dimHide ? '' : ' checked'}> Shown</label><label class="skc-chk" title="Snap to a grid (Z)"><input type="checkbox" data-fly="gridOn"${sk.grid ? ' checked' : ''}> Grid</label><input type="number" step="1" min="0.5" max="500" value="${sk.gridS}" data-fly="gridS" title="Grid spacing"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num" data-for="tree" hidden><span>Crown ⌀</span><input type="number" step="1" min="3" max="120" value="${sk.treeD}" data-fly="treeD" title="Crown diameter for a click (drag to size it instead)"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num" data-for="radius" hidden><span>Radius</span><input type="number" step="1" min="0" max="500" value="${sk.radius}" data-fly="radius" title="Radius for the next corner you click"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num" data-for="slope" hidden><span>Pitch</span><input type="number" step="0.5" min="0" max="48" value="${sk.pitch}" data-fly="pitch" title="Rise per 12 of run"><span>: 12</span></div>`);
@@ -1069,6 +1348,9 @@ export function createSketch(ctx) {
   });
   bar.addEventListener('change', e => {
     const t = e.target, v = Number(t.value);
+    if (t.dataset.fly === 'dimShow') { sk.model.dimHide = !t.checked; changed(true); }
+    if (t.dataset.fly === 'gridOn') setGrid(t.checked);
+    if (t.dataset.fly === 'gridS') { sk.gridS = v > 0 ? v : 10; setGrid(true); }
     if (t.dataset.fly === 'walkW') sk.walkW = Math.max(2, Number.isFinite(v) ? v : 5);
     if (t.dataset.fly === 'utilSize') sk.utilSize = Number.isFinite(v) && v > 0 ? v : null;
     if (t.dataset.fly === 'homePark') { const T = homeTypeOf(sk.homeType); if (t.value === '') delete T.park; else if (Number.isFinite(v) && v >= 0) T.park = v; changed(true); }
@@ -1145,9 +1427,14 @@ export function createSketch(ctx) {
   L.DomEvent.disableClickPropagation(cardEl); L.DomEvent.disableScrollPropagation(cardEl);
   const num = (k, v, min, max, step, w = 46) => `<input type="number" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${v}" style="width:${w}px">`;
   function cardHtml(kind, o) {
+    if (kind === 'dim') return dimCard(o);
     if (kind === 'mass' && o.home && !sk.sel2) return homeCardRow(o) + cardHtml0(kind, o);
     return cardHtml0(kind, o);
   }
+  /** Less-used settings of a card, folded under More (stays open or closed per kind). */
+  const more = (id, html) => `<details class="skc-more" data-more="${id}"${sk.moreOpen?.[id] ? ' open' : ''}><summary>More</summary>${html}</details>`;
+  const courtRows = (o, st) => `<div class="skc-row"><span title="Open courtyard: building depth around it (0 = solid)">Courtyard ring</span>${num('court', o.prm.court || 0, 0, 500, 5)}<span>${uLen()} deep</span></div>
+        <div class="skc-row"><span title="Upper floors step back from the outline">Step back above floor</span>${num('stepAt', st.at || 0, 0, 120, 1, 40)}<span>by</span>${num('stepIn', st.inset, 1, 200, 1, 40)}<span>${uLen()}</span></div>`;
   /** A home's type: swap this one, or every home of its type. */
   function homeCardRow(o) {
     const n = sk.model.masses.filter(m => m.home === o.home).length;
@@ -1196,11 +1483,17 @@ export function createSketch(ctx) {
       if (info(o).sheet) return `${head}<div class="skc-row skc-note skc-how">Flat shape — pull it up with Push/Pull (U).</div><div class="skc-row skc-read" data-o="read"></div>`;
       if (!o.prm) return `${head}${floors}<div class="skc-row skc-note skc-how">Edited by hand — shape it with Draw, Push/Pull, Slope and Ctrl+drag.</div><div class="skc-row skc-read" data-o="read"></div>`;
       const r = o.prm.roof || { type: 'flat', pitch: 6 }, st = o.prm.step || { at: 0, inset: 10 };
-      return `${head}${floors}
-        <div class="skc-row seg seg-dark" title="Roof form (R)">${ROOFS.map(([k, l]) => `<label><input type="radio" name="skc-roof" value="${k}"${r.type === k ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+      if (o.home) return `<div class="skc-row" title="Finished floor against the average grade under it"><span>First floor</span>${num('ffn', o.ff || 0, -20, 20, 0.5, 46)}<span>ft ±</span><span class="skc-read" data-o="ffel">FF ${ffEl.toFixed(1)}</span><span style="flex:1"></span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
+        <div class="skc-row skc-read" data-o="read"></div>
+        ${more('home', `<div class="skc-row"><span>Use</span><select data-k="use">${scheme().uses.map(u2 => `<option value="${u2.key}"${u2.key === o.use ? ' selected' : ''}>${escapeHtml(u2.label)}</option>`).join('')}</select></div>
+        <div class="skc-row"><span>Floors</span><button type="button" data-k="fl-" title="↓">−</button><output data-o="floors"></output><button type="button" data-k="fl+" title="↑">+</button><span>@</span>${num('ftf', o.ftf, 2, 40, 0.5)}<span>${u}</span></div>
+        <div class="skc-row seg seg-dark" title="Roof form (Shift+R)">${ROOFS.map(([k, l]) => `<label><input type="radio" name="skc-roof" value="${k}"${r.type === k ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
         ${r.type !== 'flat' ? `<div class="skc-row"><span>Pitch</span>${num('pitch', r.pitch, 0.5, 24, 0.5, 42)}<span>: 12</span>${r.type === 'shed' ? '<button type="button" data-k="flip" title="Turn the slope around">⇄</button>' : ''}</div>` : ''}
-        <div class="skc-row"><span title="Open courtyard: building depth around it (0 = solid)">Courtyard ring</span>${num('court', o.prm.court || 0, 0, 500, 5)}<span>${uLen()} deep</span></div>
-        <div class="skc-row"><span title="Upper floors step back from the outline">Step back above floor</span>${num('stepAt', st.at || 0, 0, 120, 1, 40)}<span>by</span>${num('stepIn', st.inset, 1, 200, 1, 40)}<span>${uLen()}</span></div>
+        ${courtRows(o, st)}`)}`;
+      return `${head}${floors}
+        <div class="skc-row seg seg-dark" title="Roof form (Shift+R)">${ROOFS.map(([k, l]) => `<label><input type="radio" name="skc-roof" value="${k}"${r.type === k ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+        ${r.type !== 'flat' ? `<div class="skc-row"><span>Pitch</span>${num('pitch', r.pitch, 0.5, 24, 0.5, 42)}<span>: 12</span>${r.type === 'shed' ? '<button type="button" data-k="flip" title="Turn the slope around">⇄</button>' : ''}</div>` : ''}
+        ${more('mass', courtRows(o, st))}
         <div class="skc-row skc-read" data-o="read"></div>`;
     }
     if (kind === 'lot') {
@@ -1259,6 +1552,7 @@ export function createSketch(ctx) {
   const ringLen = P => lenOf([...P, P[0]]);
   /** Catalogue category and measures (sf, lf, stalls…) of one item. */
   function measure(kind, o) {
+    if (kind === 'dim') return null;
     const sf2 = sfPerNative2(), ft = 1 / perFt();
     if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; return { cat: o.home ? 'home' : 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0 } }; }
     if (kind === 'lot') { const L = lotLayout(o), P = shapeOf(o); return { cat: 'lot', m: { sf: area(P) * sf2, lf: ringLen(P) * ft, stalls: L.total, acc: L.acc } }; }
@@ -1308,6 +1602,17 @@ export function createSketch(ctx) {
       return `<div class="skc-chk skc-c${!a && !c.typed ? ' skc-zero' : ''}${c.typed ? ' skc-typed' : ''}"><label><input type="checkbox" data-comp="${c.id}"${c.checked ? ' checked' : ''}><span>${c.label}</span></label><input type="text" inputmode="decimal" data-cq="${c.id}" value="${c.typed ? c.qty(r.m) : ''}" placeholder="${q(a)}" title="Measured: ${fmtQ(a, c.unit)}. Type a quantity to use yours instead; blank goes back to the measured one."><em>${c.unit}</em></div>`;
     }).join('')}${zero ? `<button type="button" class="skc-more" data-k="compAll">${sk.compAll ? 'fewer' : `+ ${zero} more`}</button>` : ''}</details>`;
   }
+  cardEl.addEventListener('change', e => {              // a placed dimension's distance
+    if (e.target.dataset?.k !== 'dimL') return;
+    e.stopImmediatePropagation();
+    const o = findSel(), L = parseLen(e.target.value); cardEl.dataset.sig = '';
+    if (o && L > 0) setDimLen(o, L); else card();
+  });
+  cardEl.addEventListener('toggle', e => { const id = e.target.dataset?.more; if (id) (sk.moreOpen ||= {})[id] = e.target.open; }, true);
+  cardEl.addEventListener('change', e => {
+    const t = e.target; if (!t.dataset?.cp) return;
+    (sk.copy ||= {})[t.dataset.cp] = t.value;
+  });
   cardEl.addEventListener('change', e => {
     const t = e.target; if (!t.dataset?.cq) return;
     const o = findSel(); if (!o) return;
@@ -1333,12 +1638,12 @@ export function createSketch(ctx) {
     if (!o || !sk.active || !sk.site || sk.drag || sk.draw || sk.op || (sk.set === 'sketch' && sk.tool !== 'select') || (sk.set === 'diagram' && sk.tool !== 'select' && !(sk.tool === 'label' && o.type === 'label')) || (sk.v3 && !sk.v3.visible)) { cardEl.hidden = true; return; }
     const kind = sk.sel.kind;
     let x1 = -Infinity, y0 = Infinity;
-    const pts = kind === 'mass' ? o.v.map(p => P3(o, p)) : kind === 'note' ? (noteScreen(o) || []) : kind === 'revit' ? [scr(rvInfo(o).bb.slice(0, 2))] : o.pts.map(p => scr(p, handleZ(kind, o)(p)));
+    const pts = kind === 'mass' ? o.v.map(p => P3(o, p)) : kind === 'note' ? (noteScreen(o) || []) : kind === 'revit' ? [scr(rvInfo(o).bb.slice(0, 2))] : (kind === 'dim' ? dimPts(o) : o.pts).map(p => scr(p, handleZ(kind, o)(p)));
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.qtyOv, o.bendRs, !!sk.compAll])}`;
-    if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, sk.copy, o.qtyOv, o.bendRs, !!sk.compAll])}`;
+    if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + copyHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
       const I = info(o), fl = cardEl.querySelector('[data-o="floors"]');
@@ -1347,7 +1652,7 @@ export function createSketch(ctx) {
     } else if (kind === 'lot') {
       const Lr = lotLayout(o);
       read.textContent = `${Lr.total} spaces (${Lr.acc} accessible${Lr.van ? `, ${Lr.van} van` : ''}) · ${Math.round(area(o.pts) * sfPerNative2() / Math.max(1, Lr.total))} sf per space`;
-    } else if (kind === 'tree' || kind === 'upt' || kind === 'revit') { /* nothing to read out */
+    } else if (kind === 'tree' || kind === 'upt' || kind === 'revit' || kind === 'dim') { /* nothing to read out */
     } else if (kind === 'util') {
       read.textContent = `${fmtLen(lenOf(o.pts))} long`;
     } else if (kind === 'drive' || kind === 'walk') {
@@ -1381,6 +1686,8 @@ export function createSketch(ctx) {
       for (const m of list) retypeHome(m, b.dataset.ht);
       cardEl.dataset.sig = ''; changed(); return;
     }
+    if (k === 'cpGo') { arrayCopy(); return; }
+    if (k === 'offL' || k === 'offR') { offsetCopy(k === 'offL' ? 1 : -1); return; }
     if (k === 'compAll') { sk.compAll = !sk.compAll; cardEl.dataset.sig = ''; card(); return; }
     if (k === 'del') { removeSel(); return; }
     if (k.startsWith('bool-')) { combine(k.slice(5)); return; }
@@ -1423,7 +1730,7 @@ export function createSketch(ctx) {
   });
   cardEl.addEventListener('change', e => {
     if (e.target.dataset.k === 'ff') { sk.ffPushed = false; changed(true); return; }
-    if (e.target.dataset.comp) return;                // components: their own handler
+    if (e.target.dataset.comp || e.target.dataset.cq || e.target.dataset.cp) return;   // components, copies: their own handlers
     if (e.target.dataset.k === 'hall') { sk.homeAll = e.target.checked; return; }
     const o = findSel(); if (!o) return;
     const t = e.target, k = t.dataset.k, v = Number(t.value), p = o.prm;
@@ -1439,6 +1746,7 @@ export function createSketch(ctx) {
       cardEl.dataset.sig = ''; changed(true); return;
     }
     if (k === 'use') o.use = t.value;
+    if (k === 'ffn') { const l = o.home && sk.homeAll ? sk.model.masses.filter(m => m.home === o.home) : [o]; for (const m of l) m.ff = Math.max(-20, Math.min(20, Number.isFinite(v) ? v : 0)); }
     if (k === 'ftf') { o.ftf = Math.max(2, v || o.ftf); regen(o); }
     if (p) {
       if (t.name === 'skc-roof') p.roof = { pitch: p.roof?.pitch || 6, ...p.roof, type: t.value };
@@ -1584,7 +1892,7 @@ export function createSketch(ctx) {
     }
     return best;
   }
-  const editable = (kind, o) => kind !== 'tree' && kind !== 'upt' && kind !== 'revit' && (kind !== 'mass' || !!o.prm);
+  const editable = (kind, o) => kind !== 'tree' && kind !== 'dim' && kind !== 'upt' && kind !== 'revit' && (kind !== 'mass' || !!o.prm);
   /** The edge the Add point tool would split: any outline object or block edge. → { kind, id, i | a,b, t } */
   function pointTarget(ev) {
     let best = null;
@@ -1709,6 +2017,7 @@ export function createSketch(ctx) {
     const o = findSel();
     if (o) for (const h of handles(sk.sel.kind, o)) { const q = scr(h.p, h.z); if (q && Math.hypot(q[0] - ev.sx, q[1] - ev.sy) < (h.t === 'r' || h.t === 's' ? 10 : 7)) return { kind: sk.sel.kind, id: o.id, h, z: h.z }; }
     // An edge of the selection: drag it to reshape.
+    const dh = hitDim(ev); if (dh) return { kind: 'dim', id: dh.id, z: 0 };
     if (o && sk.sel.kind !== 'note' && editable(sk.sel.kind, o)) { const e = edgeHit(sk.sel.kind, o, ev); if (e) { const P = outline(o); return { kind: sk.sel.kind, id: o.id, h: { t: 'e', i: e.i }, z: handleZ(sk.sel.kind, o)(P[e.i]) }; } }
     if (sk.v3) { const p = sk.v3.pickSketch(ev.sx, ev.sy); if (p && p.id) return { kind: 'mass', id: p.id, z: p.at[2] }; }
     const xy = ev.xy; if (!xy) return null;
@@ -1721,7 +2030,7 @@ export function createSketch(ctx) {
     const rb = rvHit(xy); if (rb) return { kind: 'revit', id: rb.id, z: zg };
     for (const t of sk.model.trees) if (Math.hypot(xy[0] - t.pts[0][0], xy[1] - t.pts[0][1]) < Math.max(t.d / 2 * perFt(), tol * 2)) return { kind: 'tree', id: t.id, z: zg };
     for (const st of sk.model.upts || []) if (Math.hypot(xy[0] - st.pts[0][0], xy[1] - st.pts[0][1]) < tol * 1.5) return { kind: 'upt', id: st.id, z: zg };
-    for (const u of sk.model.utils || []) for (let i = 0; i < u.pts.length - 1; i++) if (distSeg(xy, u.pts[i], u.pts[i + 1]) < tol * 1.5) return { kind: 'util', id: u.id, z: zg };
+    for (const u of sk.model.utils || []) for (let i = 0; i < u.pts.length - 1; i++) if (distSeg(xy, u.pts[i], u.pts[i + 1]) < tol) return { kind: 'util', id: u.id, z: zg };
     for (const w of sk.model.walks) for (let i = 0; i < w.pts.length - 1; i++) if (distSeg(xy, w.pts[i], w.pts[i + 1]) < (w.w || 5) * perFt() / 2 + tol) return { kind: 'walk', id: w.id, z: zg };
     for (const d of sk.model.drives) for (let i = 0; i < d.pts.length - 1; i++) if (distSeg(xy, d.pts[i], d.pts[i + 1]) < (d.w || 24) * perFt() / 2 + tol) return { kind: 'drive', id: d.id, z: zg };
     for (const i of sk.model.islands) if (inPoly(i.pts, ...xy)) return { kind: 'island', id: i.id, z: zg };
@@ -1771,6 +2080,9 @@ export function createSketch(ctx) {
       for (const [a, b] of walkEdges(w)) segs.push({ a, b, t: 'sidewalk edge' });
     }
     for (const pl of sk.model.plants) if (pl.id !== exclude) ring(pl.pts, 'planting');
+    for (const u of sk.model.utils || []) if (u.id !== exclude) ring(u.pts, 'utility', false, false);
+    for (const u of sk.model.upts || []) if (u.id !== exclude) pts.push({ p: u.pts[0].slice(0, 2), t: 'structure' });
+    if (kind === 'dim') for (const d of sk.model.drives) for (const s of [1, -1]) { const E = offsetLine(d.pts, s * (d.w || 24) * perFt() / 2); for (let i = 0; i < E.length - 1; i++) segs.push({ a: E[i], b: E[i + 1], t: 'road edge' }); }
     for (const c of ctx.contextSegs?.() || []) ring(c.pts, c.t, c.closed, c.frame !== false);
     sk.sc = { key, C: { pts, segs }, frames: frameAngles(fsegs) };
     return sk.sc;
@@ -1788,6 +2100,7 @@ export function createSketch(ctx) {
     let frames = S.frames;
     if (opt.own?.length >= 2) { const a = opt.own[0], b = opt.own[1]; let f = Math.atan2(b[1] - a[1], b[0] - a[0]) % (Math.PI / 2); if (f < 0) f += Math.PI / 2; frames = [f, ...frames]; }
     const res = snapTo(c, { pts, segs }, { scr: p => scr(p), prev, shift: ev.shift, frames });
+    if (sk.grid && !['corner', 'mid', 'edge', 'lock'].includes(res.t)) { sk.snap = null; return gridPt(c); }
     sk.snap = res.t ? res : null;
     return res.p;
   }
@@ -2340,6 +2653,9 @@ export function createSketch(ctx) {
     if (!sk.active || !sk.site) return false;
     if (sk.set === 'diagram') return noteDown(ev);
     const t = sk.tool;
+    if (!dpop.hidden) commitDim();
+    if (t === 'select' && !ev.ctrl && !ev.alt) { const ed = edgeDimAt(ev); if (ed) { openDim(ed); return true; } }
+    if (t === 'dim') { dimDown(ev); return true; }
     // Face tools.
     if (t === 'push' || t === 'slope' || (t === 'select' && ev.ctrl)) {
       const el = t === 'select' ? pickElement(ev) : (() => { const f = pickFace(ev); return f && { ...f, t: 'f' }; })();
@@ -2420,6 +2736,7 @@ export function createSketch(ctx) {
       if (P.length > (closed(h.kind) ? 3 : 2)) { before(); P.splice(h.h.i, 1); if (src.rad) src.rad = Object.fromEntries(Object.entries(src.rad).filter(([k]) => +k !== h.h.i).map(([k, r]) => [+k > h.h.i ? +k - 1 : +k, r])); if (src.prm) regen(src); changed(); }
       return true;
     }
+    if (h.kind === 'dim') { sk.sel = { kind: 'dim', id: h.id }; sk.drag = { kind: 'dim', id: h.id, dimOff: true, sx: ev.sx, sy: ev.sy }; draw(); panel(); card(); return true; }
     if (h.kind === 'revit') { sk.sel = { kind: 'revit', id: h.id }; draw(); panel(); card(); return true; }   // placed by Revit: select only
     let target = h, obj = src;
     const pushed = ev.alt && !h.h;
@@ -2442,7 +2759,9 @@ export function createSketch(ctx) {
   }
   /** Apply fn to every XY of an object (outline, solid vertices, preset outline). */
   function mapObj(o, fn) {
+    const wasRound = o.ctl && rounded(o);
     if (o.pts) o.pts = o.pts.map(fn);
+    if (wasRound) { o.ctl = o.ctl.map(fn); o.ctlSig = ptsSig(o.pts); }     // a rounded road keeps its bends when moved
     if (o.v) SO.mapXY(o, fn);
     if (o.prm) o.prm.pts = o.prm.pts.map(fn);
   }
@@ -2451,6 +2770,7 @@ export function createSketch(ctx) {
     if (sk.set === 'diagram') { noteMove(ev); return; }
     if (sk.op) { sk.op.moved = sk.op.moved || Math.hypot(ev.sx - sk.op.sx, ev.sy - sk.op.sy) > 3; if (sk.op.moved) moveOp(ev); return; }
     const d = sk.draw;
+    if (sk.tool === 'dim' && !sk.drag) { dimMove(ev); return; }
     if (d?.homeDraw) {
       if (!d.row && Math.hypot(ev.sx - d.cp[0], ev.sy - d.cp[1]) > 8) d.row = true;
       if (d.row) {
@@ -2487,7 +2807,10 @@ export function createSketch(ctx) {
       if (k !== (sk.hovRKey || '')) { sk.hovR = T; sk.hovRKey = k; draw(); }
       return;
     }
-    if (!sk.drag) {                                   // hover feedback for the face tools / Ctrl-move / the selection's edges
+    if (!sk.drag) {                                   // hover feedback
+      const hd = sk.tool === 'select' ? edgeDimAt(ev)?.i ?? null : null;
+      if (hd !== (sk.hovD ?? null)) { sk.hovD = hd; host().style.cursor = hd == null ? '' : 'text'; draw(); }
+      // hover feedback for the face tools / Ctrl-move / the selection's edges
       const so = sk.tool === 'select' && !ev.ctrl ? findSel() : null;
       if (sk.tool === 'point' || (so && sk.sel.kind !== 'note' && editable(sk.sel.kind, so))) {
         const e = sk.tool === 'point' ? pointTarget(ev) : (() => { const x = edgeHit(sk.sel.kind, so, ev); return x && { kind: sk.sel.kind, id: so.id, i: x.i, t: x.t }; })();
@@ -2511,11 +2834,16 @@ export function createSketch(ctx) {
     const g = sk.drag, o = list(g.kind).find(q => q.id === g.id);
     if (!o) return;
     if (g.accLot) { if (ev.xy && Math.hypot(ev.sx - g.sx, ev.sy - g.sy) > 3) { o.accAt = ev.xy.slice(); g.moved = true; sk.layouts.delete?.(o.id); dragged(); } return; }
+    if (g.dimOff) {                                       // a placed dimension: slide its line in or out
+      if (!ev.xy || Math.hypot(ev.sx - g.sx, ev.sy - g.sy) < 3) return;
+      if (!g.pushed) { before(); g.pushed = true; }
+      const [a, b] = dimPts(o); o.off = dimOffOf(a, b, ev.xy); g.moved = true; draw(); return;
+    }
     const cur = ev.at(g.z); if (!cur) return;
     if (!g.pushed) { before(); g.pushed = true; }
     const dx = cur[0] - g.start[0], dy = cur[1] - g.start[1];
     const orig = JSON.parse(g.orig);
-    for (const k of ['pts', 'v', 'f', 'prm', 'angle']) if (k in orig) o[k] = orig[k];
+    for (const k of ['pts', 'v', 'f', 'prm', 'angle', 'ctl', 'ctlSig']) if (k in orig) o[k] = orig[k];
     const P = outline(o), n = P.length, t = g.h?.t;
     if (t === 'e') {
       // Edge: slides square to itself (Shift = any direction); the far corner snaps.
@@ -2555,14 +2883,14 @@ export function createSketch(ctx) {
       } else {
         const f = Math.max(0.05, Math.hypot(cur[0] - c[0], cur[1] - c[1]) / Math.max(1e-9, Math.hypot(g.start[0] - c[0], g.start[1] - c[1])));
         const sc = ([x, y]) => [c[0] + (x - c[0]) * f, c[1] + (y - c[1]) * f];
-        mapObj(o, sc); carryAll(g, sc);
+        mapObj(o, sc); delete o.ctlSig; carryAll(g, sc);     // (a scaled road: its typed bend radii no longer hold)
       }
     } else {
       // Moving: the moved outline's nearest corner snaps to a corner of something else.
       let mx = dx, my = dy;
       if (!sk.v3 || g.kind !== 'mass') {
         const S = snapCands(g.kind, o.id), sn = ev.alt ? null : snapMove(P.map(([x, y]) => [x + dx, y + dy]), S.C, q => scr(q));
-        if (sn) { mx += sn.dx; my += sn.dy; sk.snap = { p: sn.p, t: 'corner', label: sn.label, guides: [] }; } else sk.snap = null;
+        if (sn) { mx += sn.dx; my += sn.dy; sk.snap = { p: sn.p, t: 'corner', label: sn.label, guides: [] }; } else { sk.snap = null; if (sk.grid && !ev.alt && P[0]) { const q = gridPt([P[0][0] + dx, P[0][1] + dy]); mx = q[0] - P[0][0]; my = q[1] - P[0][1]; } }
       }
       mapObj(o, ([x, y]) => [x + mx, y + my]);
       carryAll(g, ([x, y]) => [x + mx, y + my]);
@@ -2589,6 +2917,7 @@ export function createSketch(ctx) {
       if (ev && Math.hypot(ev.sx - x, ev.sy - y) < 5) { sk.sel = null; draw(); panel(); card(); }
     }
     const d = sk.draw;
+    if (d?.dimDraw) { dimUp(ev); return; }
     if (d?.homeDraw) {
       sk.draw = null;
       placeHomes(d.row ? homeRow(d.a, d.b, homeTypeOf(sk.homeType)) : [d.a]);
@@ -2699,17 +3028,29 @@ export function createSketch(ctx) {
     draw(); card();
   }
 
-  /** A typed length in the site's units → native, or null. 24'6" · 24'6 · 24-6 (feet-inches) · 24.5 · 6" · 7.5 (m on a metric site). */
+  /** A typed length in the site's units → native, or null. 24'6" · 24'-6 1/2" · 24-6 (feet-inches) · 24.5 · 6" · 7.5 (m on a metric site). */
   function parseLen(t) {
     t = String(t).trim(); if (!t) return null;
-    const ftIn = t.match(/^(-?\d+(?:\.\d+)?)\s*(?:'|ft)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|in)?)?$/) || t.match(/^(\d+)-(\d+(?:\.\d+)?)"?$/);
-    const inOnly = t.match(/^(\d+(?:\.\d+)?)\s*(?:"|in)$/);
+    const frac = q => { const m = String(q).trim().match(/^(\d+(?:\.\d+)?)?(?:\s*(\d+)\/(\d+))?$/); return m && (m[1] != null || m[2]) ? Number(m[1] || 0) + (m[2] ? Number(m[2]) / Number(m[3]) : 0) : NaN; };
+    const IN = '(\\d+(?:\\.\\d+)?(?:\\s+\\d+\\/\\d+)?|\\d+\\/\\d+)';
+    const ftIn = t.match(new RegExp(`^(-?\\d+(?:\\.\\d+)?)\\s*(?:'|ft)\\s*(?:-?\\s*${IN}\\s*(?:"|in)?)?$`)) || t.match(new RegExp(`^(\\d+)-${IN}"?$`));
+    const inOnly = t.match(new RegExp(`^${IN}\\s*(?:"|in)$`));
     let ft = null;
-    if (ftIn) ft = Number(ftIn[1]) + (ftIn[2] ? Number(ftIn[2]) / 12 : 0);
-    else if (inOnly) ft = Number(inOnly[1]) / 12;
+    if (ftIn) ft = Number(ftIn[1]) + (ftIn[2] ? frac(ftIn[2]) / 12 : 0);
+    else if (inOnly) ft = frac(inOnly[1]) / 12;
     if (ft != null) return Number.isFinite(ft) ? ft * perFt() : null;
     const v = Number(t);
     return Number.isFinite(v) ? v * kz() : null;             // plain number: the site's own units
+  }
+  /** Finish the rectangle being dragged at a typed size: "120,60" or "120x60" (one number: a square). */
+  function typedRect() {
+    const d = sk.draw, raw = (sk.typed || '').trim(); sk.typed = '';
+    const [a, b] = raw.split(/[,x]/), W = parseLen(a), D = b == null || b.trim() === '' ? W : parseLen(b);
+    if (!(W > 0) || !(D > 0)) { flash('Type a size, e.g. 120,60'); return; }
+    if (d.shape === 'circle' && d.kind === 'mass') { d.b = [d.a[0] + W / 2, d.a[1]]; finishDraw(drawPts()); return; }
+    const F = rectFrame(d.a, d.b, d.frame || 0, false); d.square = false;
+    d.b = F.P(Math.sign(F.du || 1) * W, Math.sign(F.dv || 1) * D);
+    finishDraw(drawPts());
   }
   /** Place the next point from the typed length / angle (angle in degrees, counter-clockwise from east). */
   function typedPoint() {
@@ -2733,16 +3074,18 @@ export function createSketch(ctx) {
   document.addEventListener('keyup', e => { if (sk.active && (e.key === 'Control' || e.key === 'Meta') && sk.tool === 'select' && sk.hov) { sk.hov = null; sk.hovKey = ''; draw(); } });
   function onKey(e) {
     if (e.key === 'Escape' && sk.rpopClose && !rpop.hidden) { sk.rpopClose(); return true; }
+    if (dpop.contains(e.target)) return false;            // the dimension box has its own keys
     if (typing(e)) { if (e.key === 'Escape' || e.key === 'Enter') e.target.blur(); return false; }
     const k = e.key;
     // Precision: while an outline or line is being drawn, typing a length (and ,angle or <angle) then Enter
     // places the next point exactly — no dialog. The typed text shows beside the cursor.
-    const ground = sk.draw?.pts && !sk.draw.face && sk.set === 'sketch';
-    if (ground && !e.ctrlKey && !e.metaKey && !e.altKey && (/^[0-9.'"<,-]$/.test(k) || (sk.typed && (k === 'Backspace' || k === 'Enter' || k === 'Escape')))) {
+    const rct = sk.draw?.rect && !isLine(sk.draw.kind) && !sk.draw.pts && sk.set === 'sketch';   // dragging a rectangle: type width,depth
+    const ground = rct || (sk.draw?.pts && !sk.draw.face && sk.set === 'sketch');
+    if (ground && !e.ctrlKey && !e.metaKey && !e.altKey && ((rct ? /^[0-9.'"<, x/-]$/ : /^[0-9.'"<, /-]$/).test(k) || (sk.typed && (k === 'Backspace' || k === 'Enter' || k === 'Escape')))) {
       e.preventDefault();
       if (k === 'Escape') sk.typed = '';
       else if (k === 'Backspace') sk.typed = sk.typed.slice(0, -1);
-      else if (k === 'Enter') typedPoint();
+      else if (k === 'Enter') { if (rct) typedRect(); else typedPoint(); }
       else sk.typed = (sk.typed || '') + k;
       draw(); return true;
     }
@@ -2759,7 +3102,10 @@ export function createSketch(ctx) {
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (sk.tool === 'home' && (k === '[' || k === ']')) { e.preventDefault(); sk.homeRot = (sk.homeRot + (k === ']' ? 15 : 345)) % 360; homeFlyRefresh(); draw(); return true; }
     if (sk.tool === 'home' && /^[1-9]$/.test(k) && homeTypes()[Number(k) - 1]) { e.preventDefault(); sk.homeType = homeTypes()[Number(k) - 1].id; homeFlyRefresh(); draw(); return true; }
-    const t = tools().find(x => x.key.toLowerCase() === k.toLowerCase());
+    if (k === 'Tab' && sk.set === 'sketch' && !sk.draw && !e.shiftKey) { const L = selDims(); if (L.length) { e.preventDefault(); openDim(L[0]); return true; } }
+    if (k.toLowerCase() === 'z' && sk.set === 'sketch') { e.preventDefault(); setGrid(!sk.grid); return true; }
+    const roofKey = sk.set === 'sketch' && e.shiftKey && k.toLowerCase() === 'r' && sk.sel?.kind === 'mass';
+    const t = roofKey ? null : tools().find(x => x.key.toLowerCase() === k.toLowerCase());
     if (t) { e.preventDefault(); setTool(t.id); return true; }
     const s = sk.set === 'sketch' && SHAPES.find(x => x.key === k);
     if (s) { e.preventDefault(); setShape(s.id); return true; }
@@ -3073,6 +3419,11 @@ export function createSketch(ctx) {
       const S = structOf(st.st), c = st.pts[0], r = 1.5 * perFt(), L = UL[S.ut];
       add(L, UC[S.ut], Array.from({ length: 12 }, (_, k) => [c[0] + r * Math.cos(k * Math.PI / 6), c[1] + r * Math.sin(k * Math.PI / 6)]), true);
       add(L + '-TEXT', UC[S.ut], [[c[0] + r * 1.5, c[1]]], false, S.code);
+    }
+    if (!sk.model.dimHide) for (const o of sk.model.dims || []) {
+      const G = dimGeom(o); if (!G) continue;
+      for (const l of [G.e1, G.e2, G.line, ...G.ticks]) add('C-ANNO-DIMS', 7, l);
+      out.push({ layer: 'C-ANNO-DIMS', color: 7, pts: [G.mid], closed: false, text: fmtDim(G.L), dir: G.dir });
     }
     return out;
   }
