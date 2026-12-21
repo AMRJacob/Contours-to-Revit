@@ -669,8 +669,8 @@ export function createSketch(ctx) {
   }
   const host = () => (sk.v3 ? sk.v3.el : map.getContainer());
   const visible = () => (sk.v3 ? sk.active : showOnMap());
-  /** Blocks and lots show on the map in the Sketch tab and on the Existing site tab (not while sculpting grades). */
-  function showOnMap() { return sk.active || ctx.mode() === 'existing'; }
+  /** Blocks and lots show on the map in the Sketch tab and on the Existing site tab, and under the grading tools in Site design. */
+  function showOnMap() { return sk.active || ctx.mode() === 'existing' || ctx.mode() === 'design'; }
   /** Elevation at which a selection's handles sit. */
   function handleZ(kind, o) {
     if (!sk.v3) return () => 0;
@@ -693,6 +693,8 @@ export function createSketch(ctx) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (sk.v3) drawLabels3d(g); else { drawGrid(g); drawPlan(g); }
     drawDims(g);
+    canvas.classList.toggle('under', !sk.v3 && !sk.active && ctx.mode() === 'design');
+    if (!sk.active) return;                       // the plan only: nothing to pick or edit from here
     if (diagramOn()) { drawNotes(g); drawNoteSel(g); drawNoteDraft(g); drawSnap(g); return; }
     drawSelection(g);
     drawEdgeDims(g);
@@ -1006,7 +1008,7 @@ export function createSketch(ctx) {
     if (kind === 'tree' || kind === 'upt' || kind === 'revit' || kind === 'dim') return [];
     const zf = handleZ(kind, o), out = [];
     const editable = kind !== 'mass' || o.prm;
-    const P = outline(o), n = P.length, cl = closed(kind);
+    const P = edgePts(kind, o), n = P.length, cl = closed(kind);
     if (editable) {
       P.forEach((p, i) => out.push({ t: 'v', i, p, z: zf(p) }));
     }
@@ -1123,6 +1125,8 @@ export function createSketch(ctx) {
   }
   /** The points an item's edges are dimensioned between: a rounded road by its corner points, else its outline. */
   const dimBase = (kind, o) => (kind === 'drive' && rounded(o) ? o.ctl : kind === 'mass' && !o.prm ? null : outline(o));
+  /** Corner points an item is reshaped by: a rounded road's own corners (its curves are laid out from them), else its outline. */
+  const edgePts = (kind, o) => dimBase(kind, o) || outline(o);
   /** Edges of the selected item to dimension: [{ kind, id, i, a, b, L }] — a rectangle shows its two sides once. */
   function selDims() {
     const o = findSel(); if (!o || sk.set !== 'sketch') return [];
@@ -1945,7 +1949,7 @@ export function createSketch(ctx) {
       const cw = cardEl.offsetWidth, ch = cardEl.offsetHeight, hits = x => pts.some(q => q && q[0] > x - 20 && q[0] < x + cw + 20 && q[1] > H - 70 - ch - 20 && q[1] < H - 50);
       sk.cardR = hits(L0) && !hits(W - 12 - cw);
     }
-    cardEl.style.left = sk.cardR ? 'auto' : `${L0}px`; cardEl.style.right = sk.cardR ? '12px' : 'auto'; cardEl.style.top = 'auto'; cardEl.style.bottom = '70px';
+    cardEl.style.left = sk.cardR ? 'auto' : `${L0}px`; cardEl.style.right = sk.cardR ? '12px' : 'auto'; cardEl.style.top = 'auto'; cardEl.style.bottom = `${(document.getElementById('mstrip')?.offsetHeight || 46) + 24}px`;
   }
   function floorsBy(o, dir) {
     if (o.prm) { o.prm.floors = Math.max(1, Math.min(120, o.prm.floors + dir)); if (o.prm.step && o.prm.step.at >= o.prm.floors) o.prm.step = null; regen(o); return true; }
@@ -2193,7 +2197,7 @@ export function createSketch(ctx) {
   }
   /** Edge of an outline object under the cursor (screen px): { i, d, t (0..1 along it) }. */
   function edgeHit(kind, o, ev, tol = 6) {
-    const P = outline(o), n = P.length, zf = handleZ(kind, o); let best = null;
+    const P = edgePts(kind, o), n = P.length, zf = handleZ(kind, o); let best = null;
     for (let i = 0; i < (closed(kind) ? n : n - 1); i++) {
       const pa = P[i], pb = P[(i + 1) % n], a = scr(pa, zf(pa)), b = scr(pb, zf(pb)); if (!a || !b) continue;
       const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((ev.sx - a[0]) * dx + (ev.sy - a[1]) * dy) / L2));
@@ -2233,9 +2237,10 @@ export function createSketch(ctx) {
       startOp('move', o, { el: { t: 'v', i: vi, id: o.id }, p0: p.slice(), d: 0 }, ev);
       sk.op.keepUndo = true; return;
     }
-    const P = outline(o), n = P.length, a = P[T.i], b = P[(T.i + 1) % n], q = [a[0] + (b[0] - a[0]) * T.t, a[1] + (b[1] - a[1]) * T.t];
+    const P = edgePts(T.kind, o), n = P.length, a = P[T.i], b = P[(T.i + 1) % n], q = [a[0] + (b[0] - a[0]) * T.t, a[1] + (b[1] - a[1]) * T.t];
     P.splice(T.i + 1, 0, q);
     if (o.rad) o.rad = Object.fromEntries(Object.entries(o.rad).map(([k, r]) => [+k > T.i ? +k + 1 : +k, r]));      // rounded corners keep their place
+    if (P === o.ctl) { if (o.bendRs) o.bendRs = Object.fromEntries(Object.entries(o.bendRs).map(([k, r]) => [+k > T.i ? +k + 1 : +k, r])); regenBends(o); }
     if (o.prm) regen(o);
     sk.sel = { kind: T.kind, id: o.id };
     // Keep the button held to drag the new corner straight away.
@@ -2317,7 +2322,7 @@ export function createSketch(ctx) {
     const o = list(e.kind)?.find(q => q.id === e.id); if (!o) return;
     let a, b;
     if (e.a != null) { a = P3(o, o.v[e.a]); b = P3(o, o.v[e.b]); }
-    else { const P = outline(o), zf = handleZ(e.kind, o), pa = P[e.i], pb = P[(e.i + 1) % P.length]; a = scr(pa, zf(pa)); b = scr(pb, zf(pb)); }
+    else { const P = edgePts(e.kind, o), zf = handleZ(e.kind, o), pa = P[e.i], pb = P[(e.i + 1) % P.length]; a = scr(pa, zf(pa)); b = scr(pb, zf(pb)); }
     if (!a || !b) return;
     g.save(); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.strokeStyle = ORANGE; g.lineWidth = 4; g.globalAlpha = 0.85; g.stroke();
     if (sk.tool === 'point') { const x = a[0] + (b[0] - a[0]) * e.t, y = a[1] + (b[1] - a[1]) * e.t; g.globalAlpha = 1; g.beginPath(); g.rect(x - 5, y - 5, 10, 10); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = ORANGE; g.lineWidth = 2; g.stroke(); }
@@ -2328,7 +2333,7 @@ export function createSketch(ctx) {
     if (o) for (const h of handles(sk.sel.kind, o)) { const q = scr(h.p, h.z); if (q && Math.hypot(q[0] - ev.sx, q[1] - ev.sy) < (h.t === 'r' || h.t === 's' ? 10 : 7)) return { kind: sk.sel.kind, id: o.id, h, z: h.z }; }
     // An edge of the selection: drag it to reshape.
     const dh = hitDim(ev); if (dh) return { kind: 'dim', id: dh.id, z: 0 };
-    if (o && sk.sel.kind !== 'note' && editable(sk.sel.kind, o)) { const e = edgeHit(sk.sel.kind, o, ev); if (e) { const P = outline(o); return { kind: sk.sel.kind, id: o.id, h: { t: 'e', i: e.i }, z: handleZ(sk.sel.kind, o)(P[e.i]) }; } }
+    if (o && sk.sel.kind !== 'note' && editable(sk.sel.kind, o)) { const e = edgeHit(sk.sel.kind, o, ev); if (e) { const P = edgePts(sk.sel.kind, o); return { kind: sk.sel.kind, id: o.id, h: { t: 'e', i: e.i }, z: handleZ(sk.sel.kind, o)(P[e.i]) }; } }
     if (sk.v3) { const p = sk.v3.pickSketch(ev.sx, ev.sy); if (p && p.id) return { kind: 'mass', id: p.id, z: p.at[2] }; }
     const xy = ev.xy; if (!xy) return null;
     const zg = zGround(xy);
@@ -2340,7 +2345,10 @@ export function createSketch(ctx) {
     const rb = rvHit(xy); if (rb) return { kind: 'revit', id: rb.id, z: zg };
     for (const t of sk.model.trees) if (Math.hypot(xy[0] - t.pts[0][0], xy[1] - t.pts[0][1]) < Math.max(t.d / 2 * perFt(), tol * 2)) return { kind: 'tree', id: t.id, z: zg };
     for (const st of sk.model.upts || []) if (Math.hypot(xy[0] - st.pts[0][0], xy[1] - st.pts[0][1]) < tol * 1.5) return { kind: 'upt', id: st.id, z: zg };
-    for (const u of sk.model.utils || []) for (let i = 0; i < u.pts.length - 1; i++) if (distSeg(xy, u.pts[i], u.pts[i + 1]) < tol) return { kind: 'util', id: u.id, z: zg };
+    // A main beside a road's centreline: whichever line is nearer the cursor.
+    const dl = P => { let m = Infinity; for (let i = 1; i < P.length; i++) m = Math.min(m, distSeg(xy, P[i - 1], P[i])); return m; };
+    const un = (sk.model.utils || []).map(u => ({ u, d: dl(u.pts) })).filter(q => q.d < tol).sort((a, b) => a.d - b.d)[0];
+    if (un && ![...sk.model.drives, ...sk.model.walks].some(o => dl(o.pts) < un.d)) return { kind: 'util', id: un.u.id, z: zg };
     for (const w of sk.model.walks) for (let i = 0; i < w.pts.length - 1; i++) if (distSeg(xy, w.pts[i], w.pts[i + 1]) < (w.w || 5) * perFt() / 2 + tol) return { kind: 'walk', id: w.id, z: zg };
     for (const d of sk.model.drives) for (let i = 0; i < d.pts.length - 1; i++) if (distSeg(xy, d.pts[i], d.pts[i + 1]) < (d.w || 24) * perFt() / 2 + tol) return { kind: 'drive', id: d.id, z: zg };
     for (const i of sk.model.islands) if (inPoly(i.pts, ...xy)) return { kind: 'island', id: i.id, z: zg };
@@ -3042,8 +3050,8 @@ export function createSketch(ctx) {
     if (!ev.shift) sk.sel2 = null;
     const src = list(h.kind).find(o => o.id === h.id);
     if (ev.alt && h.h?.t === 'v') {                         // Alt+click a corner: remove it
-      const P = outline(src);
-      if (P.length > (closed(h.kind) ? 3 : 2)) { before(); P.splice(h.h.i, 1); if (src.rad) src.rad = Object.fromEntries(Object.entries(src.rad).filter(([k]) => +k !== h.h.i).map(([k, r]) => [+k > h.h.i ? +k - 1 : +k, r])); if (src.prm) regen(src); changed(); }
+      const P = edgePts(h.kind, src);
+      if (P.length > (closed(h.kind) ? 3 : 2)) { before(); P.splice(h.h.i, 1); if (src.rad) src.rad = Object.fromEntries(Object.entries(src.rad).filter(([k]) => +k !== h.h.i).map(([k, r]) => [+k > h.h.i ? +k - 1 : +k, r])); if (P === src.ctl) { if (src.bendRs) src.bendRs = Object.fromEntries(Object.entries(src.bendRs).filter(([k]) => +k !== h.h.i).map(([k, r]) => [+k > h.h.i ? +k - 1 : +k, r])); regenBends(src); } if (src.prm) regen(src); changed(); }
       return true;
     }
     if (h.kind === 'dim') { sk.sel = { kind: 'dim', id: h.id }; sk.drag = { kind: 'dim', id: h.id, dimOff: true, sx: ev.sx, sy: ev.sy }; draw(); panel(); card(); return true; }
@@ -3154,8 +3162,8 @@ export function createSketch(ctx) {
     if (!g.pushed) { before(); g.pushed = true; }
     const dx = cur[0] - g.start[0], dy = cur[1] - g.start[1];
     const orig = JSON.parse(g.orig);
-    for (const k of ['pts', 'v', 'f', 'prm', 'angle', 'ctl', 'ctlSig']) if (k in orig) o[k] = orig[k];
-    const P = outline(o), n = P.length, t = g.h?.t;
+    for (const k of ['pts', 'v', 'f', 'prm', 'angle', 'ctl', 'ctlSig', 'bendEff']) if (k in orig) o[k] = orig[k];
+    const P = edgePts(g.kind, o), n = P.length, t = g.h?.t;
     if (t === 'e') {
       // Edge: slides square to itself (Shift = any direction); the far corner snaps.
       const i = g.h.i, j = (i + 1) % n, a = P[i], b = P[j];
@@ -3167,6 +3175,7 @@ export function createSketch(ctx) {
         if (sn) { if (ev.shift) { mx += sn.dx; my += sn.dy; } else { const k = sn.dx * nx + sn.dy * ny; mx += nx * k; my += ny * k; } sk.snap = { p: sn.p, t: 'corner', label: sn.label, guides: [] }; } else sk.snap = null;
       }
       P[i] = [a[0] + mx, a[1] + my]; P[j] = [b[0] + mx, b[1] + my];
+      if (P === o.ctl) regenBends(o);
       if (o.prm) regen(o);
     } else if (t === 'v') {
       const i = g.h.i;
@@ -3181,6 +3190,7 @@ export function createSketch(ctx) {
         const ka = SO.dot(w, ua), kc = SO.dot(w, uc);
         P[i] = [opp[0] + ua[0] * ka + uc[0] * kc, opp[1] + ua[1] * ka + uc[1] * kc]; P[a] = [opp[0] + ua[0] * ka, opp[1] + ua[1] * ka]; P[c] = [opp[0] + uc[0] * kc, opp[1] + uc[1] * kc];
       } else P[i] = p;
+      if (P === o.ctl) regenBends(o);
       if (o.prm) regen(o);
     } else if (t === 'r' || t === 's') {
       const c = g.h.c;

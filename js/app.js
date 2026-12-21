@@ -3390,7 +3390,7 @@ function drainToPonds() {
       if (z[q] !== z[q]) continue;
       const to = F.to[q]; hit[q] = (to >= 0 && hit[to]) || Q.some(P => inP(P, g0.x0 + (q % nx) * g0.s * st, g0.y0 + Math.floor(q / nx) * g0.s * st)) ? 1 : 0; n += hit[q];
     }
-    drainC.key = key; drainC.area = n * (g0.s * st * (site.toOut || 1)) ** 2; optRenderNums();
+    drainC.key = key; drainC.area = n * (g0.s * st * (site.toOut || 1)) ** 2; optRenderNums(); pondNote();
   }, 350);
   return drainC.area;                                      // the last figure until the new one is ready
 }
@@ -3403,8 +3403,8 @@ function dzPondDepth(f) {
 function pondNote() {
   const el = $('pond-vol'), f = dz.sel && dz.design?.feature(dz.sel), q = pondOf(f);
   if (!el) return;
-  const u = dz.site.units;
-  el.textContent = q ? `Storage ${u === 'm' ? `${fmt(q.V, 0)} m³` : `${fmt(q.V, 0)} cf · ${fmt(q.V / 27, 0)} cy`} · ${fmt(q.h, 2)} ${u} deep${q.typed ? '' : ' (to existing ground)'}` : '';
+  const u = dz.site.units, only = dz.design.features.filter(x => x.type === 'pad' && x.p.pond).length === 1, A = only && drainC.key === `${v3SiteId(dz.site)}|${dz.design.version}` ? drainC.area : 0;     // (one pond: the ground draining to it is all its own)
+  el.textContent = q ? `Storage ${u === 'm' ? `${fmt(q.V, 0)} m³` : `${fmt(q.V, 0)} cf · ${fmt(q.V / 27, 0)} cy`} · ${fmt(q.h, 2)} ${u} deep${q.typed ? '' : ' (to existing ground)'}${A > 0 ? u === 'm' ? ` · holds ${fmt(q.V / A * 1000, 0)} mm over the ${fmt(A / 10000, 2)} ha draining to it` : ` · holds ${fmt(q.V / A * 12, 1)} in over the ${fmt(A / SQFT_PER_ACRE, 1)} ac draining to it` : ''}` : '';
 }
 function dzPopClose() { dz.sel = null; dzApplyTool(); dzFeatureList(); dzPopBuild(); dzDraw(); }
 
@@ -3439,7 +3439,7 @@ function dzPopBuild() {
       ${f.p.mode && f.p.mode !== 'exact' && f.out ? `<p class="pop-note">${f.p.mode === 'max' ? `Steepest ${(f.out.steep * 100).toFixed(2)}%` : `Flattest fall ${(f.out.flat * 100).toFixed(2)}%`} · end B follows the ground</p>` : ''}
       ${f.geom.pts?.length > 2 ? '<label class="pop-check"><input type="checkbox" data-k="smooth"> Curved through the points</label>' : ''}`;
   }
-  dzPop.innerHTML = `<div class="pop-head" title="Drag to move · double-click to keep it beside the feature"><span><i class="pop-grip" aria-hidden="true">⠿</i>${FEATURE_NAMES[f.type]}</span><button type="button" class="pop-x" title="Close (Esc)">×</button></div>${body}
+  dzPop.innerHTML = `<div class="pop-head" title="Drag to move · double-click to keep it beside the feature"><span><i class="pop-grip" aria-hidden="true">⠿</i>${f.p.pond ? "Pond" : FEATURE_NAMES[f.type]}</span><button type="button" class="pop-x" title="Close (Esc)">×</button></div>${body}
     <div class="pop-foot"><button type="button" class="pop-btn pop-del" data-act="del">Delete</button></div>`;
   dzPop.querySelector('.pop-x').addEventListener('click', dzPopClose);
   const head = dzPop.querySelector('.pop-head');
@@ -3941,7 +3941,7 @@ function dzFeatureList() {
   ul.innerHTML = des.features.map(f => {
     counts[f.type] = (counts[f.type] || 0) + 1;
     return `<li class="feat${f.id === dz.sel ? ' sel' : ''}" data-id="${f.id}">
-      <button type="button" class="feat-main"><span class="feat-dot ${f.type}"></span><b>${FEATURE_NAMES[f.type]} ${counts[f.type]}</b><span>${escapeHtml(featSummary(f))}</span></button>
+      <button type="button" class="feat-main"><span class="feat-dot ${f.type}"></span><b>${f.p.pond ? "Pond" : FEATURE_NAMES[f.type]} ${counts[f.type]}</b><span>${escapeHtml(featSummary(f))}</span></button>
       <button type="button" class="feat-del" title="Remove" aria-label="Remove">×</button></li>`;
   }).join('') || '<li class="feat-empty">None yet</li>';
   $('sum-feat').textContent = des.features.length ? `${des.features.length} feature${des.features.length === 1 ? '' : 's'}` : 'none';
@@ -5337,11 +5337,11 @@ function metricCells(m) {
   if (m.prov || m.req) cells.push(['park', 'Parking', pk, m.prov == null || (!m.prov && !m.req) ? '' : m.prov >= m.req ? 'ok' : m.prov >= m.req * 0.9 ? 'warn' : 'bad']);
   if (m.prov) cells.push(['ada', 'ADA', `${fmt(m.acc || 0, 0)} / ${fmt(m.accReq || 0, 0)}`, (m.acc || 0) >= (m.accReq || 0) ? 'ok' : 'bad']);
   if (m.graded) { cells.push(['cut', 'Cut', optVol(m.cut, u), '']); cells.push(['fill', 'Fill', optVol(m.fill, u), '']); }
+  if (m.graded) { const n = m.fill - m.cut; cells.push(['net', 'Net', `${n > 0 ? '+' : n < 0 ? '−' : ''}${optVol(Math.abs(n), u)}`, '']); }
   if (m.impPct != null) cells.push(['imp', 'Impervious', `${fmt(m.impPct, 0)}%`, '']);
   if (m.qPeak != null) cells.push(['q', 'Peak Q', `${fmt(m.qPeak, 1)} cfs`, '']);
   if (m.storage != null) cells.push(['store', 'Detention', u === 'm' ? `${fmt(m.storage, 0)} m³` : `${fmt(m.storage, 0)} cf`, '']);
   if (m.storage != null && m.drain != null) cells.push(['drain', 'To pond', u === 'm' ? `${fmt(m.drain / 10000, 2)} ha` : `${fmt(m.drain / SQFT_PER_ACRE, 1)} ac`, '']);
-  if (m.graded) { const n = m.fill - m.cut; cells.push(['net', 'Net', `${n > 0 ? '+' : n < 0 ? '−' : ''}${optVol(Math.abs(n), u)}`, '']); }
   if (m.cost != null) cells.push(['cost', 'Cost', `$${fmt(m.cost, 0)}`, m.unpriced ? 'warn' : '']);
   if (!cells.length) cells.push(['none', 'Plan', '—', '']);
   if (m.cost != null && m.units) cells.push(['cpu', '$ / home', `$${fmt(m.cost / m.units, 0)}`, m.unpriced ? 'warn' : '']);

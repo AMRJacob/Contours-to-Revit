@@ -39,5 +39,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await page.waitForTimeout(900);
   const dr = (await page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' '))).match(/TO POND ([\d.]+) ac/i); log('drains to the pond: ' + (dr && dr[0]));
   if (!dr || !(Number(dr[1]) > 0.4) || Number(dr[1]) > 54) fail('no drainage area for the pond');
+  const nt = await page.$eval('#pond-vol', e => e.textContent); log(nt); const V1 = Number(nt.replace(/,/g, '').match(/Storage (\d+)/)[1]), inch = Number(nt.match(/holds ([\d.]+) in/)?.[1]), ac1 = Number(nt.match(/the ([\d.]+) ac/)?.[1]);
+  if (!(Math.abs(V1 / (ac1 * 43560) * 12 - inch) < inch * 0.06)) fail('inches held do not match the storage and area');
   await shot('50-pond');
 };

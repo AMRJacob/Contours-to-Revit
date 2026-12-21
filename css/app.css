@@ -1116,9 +1116,9 @@ body.theme-legend .dz-opts-h b { font-family: var(--display); color: var(--brass
 }
 
 /* ---------- Options + live numbers strip (bottom of the map) ---------- */
-.mstrip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 820; display: flex; align-items: stretch; gap: 6px;
+.mstrip { position: absolute; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: calc(100% - 40px); bottom: 14px; z-index: 820; display: flex; align-items: stretch; gap: 6px;
   padding: 5px; border-radius: 12px; background: rgba(14, 18, 28, .88); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 6px 24px rgba(0,0,0,.35);
-  color: #e8ecf4; font: 12px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; backdrop-filter: blur(6px); max-width: calc(100% - 140px); }
+  color: #e8ecf4; font: 12px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; backdrop-filter: blur(6px); }
 .mstrip[hidden] { display: none; }
 .mstrip button { font: inherit; color: inherit; cursor: pointer; }
 .opt-chips { display: flex; gap: 3px; }
@@ -1245,3 +1245,4 @@ body.presenting .img-menu { display: none !important; }
 .fly-more { display: inline-flex; align-items: center; gap: 5px; }
 .sk-card input[type="number"], .sk-fly input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
 .sk-card input[type="number"]::-webkit-inner-spin-button, .sk-fly input[type="number"]::-webkit-inner-spin-button { display: none; }
+.sketch-canvas.under { z-index: 449; opacity: .88; }
