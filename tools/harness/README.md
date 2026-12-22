@@ -34,6 +34,9 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: â
 | shared | extra home type, shared buildings |
 | sheet | summary sheet download, Fly |
 | meeting | the owner meeting by mouse and keys only, with action counts and times |
+| services | services from mains to homes (lengths, nearest main, undo, DXF), hydrants / light poles every n ft along a line, rain garden |
+| phases | phase from a road's card carries its rows; one home on its own; strip and phase view; cost table and CSV by phase; typed site area |
+| padwall | pads with 0 : 1 sides: retaining wall length / face area, less earthwork, 3D, back to slopes |
 
 The terrain is synthetic, the lidar point cloud is absent (that error is expected and filtered), and imagery
 is a stand-in, so screenshots show layout and behaviour, not real site data.

@@ -46,20 +46,21 @@ Read this whole file at the start of every nightly session, then `docs/NIGHTLY-L
 The Hot Springs site he has been working on: ~1,550 ft box between the US-270 bypass interchange and the Albert Pike Walmart. Plan a micro-home village on it (or the nearest workable open ground in that box): ~40–80 small homes in 2–4 house types, community building, parking, entry road with curbs, internal lanes, sidewalks/trails, landscape beds, stormwater detention, utilities. Keep this one design in the harness as the running "owner meeting" scenario and grow it each night.
 
 ## Target feature set (build toward, roughly in this order)
-Status after night 3 (v0.91.0): done — options/iterations + compare, live numbers strip, project file save/open,
-right-click components with typed quantities, cost table (his costs only, CSV in/out), Present mode, **Fly** (3D turn-around),
-**summary sheet** (11 × 17 PNG: plan, 3D, numbers, options, budget); home types (any number) + **shared buildings**
-(community, laundry, mail kiosk, dumpster, shed, pavilion), **rows of homes that belong to their road** and re-lay when it
-changes; road curbs in plan and 3D, walks that carry around a cul-de-sac and break at crossings (ramps counted), rounded bends
-reshaped by their corners, **parking along a road** (90° / parallel), **roads and lots held to a typed maximum grade**, **building
-pads**; stall / aisle / island sizes per lot; pond storage, ground draining to ponds, impervious %, Rational Method peak Q (his C and
-i); schematic utilities + structures in plan and 3D, offset mains that follow their road, inverts / slope / cover on gravity lines;
-landscape area types; **precision**: typed lengths and rectangle sizes while drawing, live edge dimensions (click / Tab), placed
-dimensions that follow and drive items, copy at a spacing, offset by a distance, snap grid; one grouped toolbar, one key map, one
-undo history; Sketch in the proposed DXF; harness in tools/harness/. Open — swale ↔ pond sizing beyond the drainage area, 45° / 60°
-parking along a road and accessible spaces on it, typed dimensions / grid inside the Site design tools, retaining walls between
-stepped pads, services from mains to homes, light / hydrant spacing helpers, budget by phase, plugin round-trip of curbs / pads,
-project file size.
+Status after night 4 (v0.92.0): done — options/iterations + compare (with a picture of each option), live numbers strip
+(right-click to choose which show; typed site area), project file save/open (brush layer packed: 2.8 MB → 8 KB on the test
+project), right-click components with typed quantities, cost table (his costs only, CSV in/out, grouped by kind with subtotals,
+**by phase**), **phases** on every item (roads carry their rows, parking and offset mains; phase view on the plan), Present
+mode, Fly, summary sheet (with phase totals); home types + shared buildings, rows of homes that belong to their road; road curbs,
+walks, cul-de-sacs, rounded bends, **parking along a road at 90° / 60° / 45° / parallel**, roads and lots held to a maximum grade,
+building pads with **retaining walls at the pad edge (0 : 1)** in plan, 3D, DXF and take-off; stall sizes per lot; ponds, drainage
+area to ponds, impervious %, Rational Method Q; **earthwork, ponds, Site design walls and swales in the take-off**; rain gardens /
+bioretention; schematic utilities + structures in plan and 3D, offset mains, inverts / slope / cover, **services from mains to every
+home and shared building** (lengths in the take-off, plan, 3D, DXF), **structures every n ft along any line** (hydrants on a main,
+light poles beside a road) that follow the line; landscape area types; **precision**: typed lengths / rectangle sizes, live edge
+dimensions, placed dimensions, copy at a spacing, offset by a distance, snap grid — **now also for the Site design tools**; one
+grouped toolbar (four columns on short screens), one key map, **one Select for Sketch and Site design**, one undo history.
+Open — accessible spaces along a road, swale ↔ pond sizing beyond the drainage area, editable road profile / vertical curves,
+plugin round-trip of curbs / pads, setbacks from a parcel line.
 
 1. **Interface overhaul (first, and revisited every night).**
    - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.

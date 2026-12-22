@@ -358,3 +358,92 @@ tools don't take the grid; a graded road's profile can't be edited point by poin
 - Unit costs, runoff C and i, hydrant reach, minimum pipe slope and cover, and grade limits are his to enter; none ship.
 - New cost keys: home.pad, mass.pad, drive.ramp, drive.stalls, and community / laundry / mail / dumpster / shed / pavilion (.each .slab .pad .water .sewer .power).
 - His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).
+
+## 2026-12-21/22 — night 4 (v0.91.0 → v0.92.0)
+Run started 22:41 CST Dec 21 (04:41 UTC). Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated.
+
+### What changed
+- **Services from mains.** A water, sewer, electric, gas or telecom line has a **Services** tick on its card: every home and shared building
+  for which it is the nearest main of its kind (with Services on) gets a straight service from the main to its nearest wall. Lengths go into
+  each building's components (water / sewer / electric / gas / telecom service line, LF) and the cost table; drawn on the plan, in 3D and in
+  the proposed DXF (`C-UTIL-…-SVC`). The card reads "46 services, 1,380 ft". They follow every change (derived, nothing to redraw).
+- **Structures along a line.** Copy · Offset on a road, walk or utility line now offers FH / WV / WM / MH / CO / CI / SMH / HW / TX / LP
+  "every @": one every typed spacing along the line (first at half a spacing), on it or beside it at the typed offset. They keep their place
+  along the line when it moves (hydrants on a main that follows a road follow both) until moved by hand. Spacing is his figure; none ship.
+- **Phases.** Every item has a phase (chips beside Components on its card; a new number appears once the last is used). Rows of homes,
+  parking along a road and offset mains take their road's or line's phase until given their own. The strip shows **Homes by phase** in phase
+  colours; clicking it colours the plan by phase; with it on, new items go into the last phase picked. The cost table splits each line and the
+  subtotal / contingency / total by phase; the CSV gets `phase.n` total rows (only when there is more than one phase, so single-phase CSVs
+  are unchanged); the summary sheet lists phase totals under the total.
+- **Earthwork, ponds, walls and swales in the cost table.** Cut and fill (cy, as the strip computes them — grid-based, no shrink / swell),
+  haul-off / import (unticked), each pond (each, outlet structure, bottom seeding SF, perimeter fence LF unticked), Site design retaining walls
+  (face SF, LF) and swales (LF). Tick them in or out in the cost table itself (kept with the project).
+- **Cost table** grouped by kind with a subtotal per kind (and per phase).
+- **Retaining walls at pad edges.** A pad's side slope typed as **0** (: 1) makes a wall all round the pad instead of a slope: card shows WALL,
+  grading uses a near-vertical edge, wall length and face area (pad to the ground 2 ft outside — another pad counts at its own level) go into the
+  components; drawn on the plan, as wall faces in 3D and in the DXF (`C-WALL-RETN`).
+- **Parking along a road at 60° and 45°** (beside 90° and parallel): depth D·sin a + W·cos a from the curb, W / sin a along it, stalls lean with the
+  traffic on their side; homes, walks and curbs move back as before. Geometry only — no code source for angles; stall W × D are the lot's.
+- **Rain garden / bioretention** landscape area (media depth → media CY, mulch, plants, overflow structure; fabric and underdrain to tick / type)
+  and a **headwall** structure.
+- **One Select for both modes.** In the Sketch, Select on a pond, pad, wall or swale picks it in Site design (its editor opens); in Site design,
+  Select on a sketched item picks it in the Sketch. Resizing the pond no longer needs the tab.
+- **Grid in Site design.** `Z` (from either mode) turns on the Sketch's grid, and the points of pads, ponds, walls, slopes and swales land on it
+  (`Alt` skips it; brushes stay free).
+- **Compare** shows a small picture of each option's plan (click it to switch). Pictures are not saved in the project file.
+- **Numbers strip**: right-click it to choose which numbers show (this browser only; Compare and the sheet keep them all). Click Homes / ac (or FAR)
+  to type the **site area** (the parcel's acres) behind density, FAR, impervious % and Peak Q; blank = the surveyed area.
+- **Project files are small**: the Site design's brush layer is written packed when mostly untouched (the test project: 2,776,905 → 7,981
+  bytes); older files still open.
+- **Smaller things**: the Site design pond / pad editor can no longer run off the right edge; while a feature's editor is open the tool's own
+  options panel hides (it showed the same fields); typing straight after drawing a pad sets its elevation in the editor; the To-pond area no
+  longer sticks at an old value after quick changes (it waited for one change, missed the next); small lots on screen show only their count;
+  the toolbar goes to four columns on short screens (at 1366 × 768 Demolish was under the numbers strip and couldn't be clicked).
+- **Less text in the UI**: the Layers panel's "Shown layers go into the preview, PNG & DXF" and the pad readout's "Shift to turn" moved into hover tips.
+
+### Controls moved / added (all existing functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| "Shown layers go into…" note | Layers panel foot | Layers title tip |
+| "Shift to turn" | status line while drawing a pad | Grading tip |
+| Pad / pond tool options | always beside the toolbar | hidden while a feature's editor is open (Esc brings them back) |
+| Pad elevation focus after drawing | tool options field | the new pad's editor |
+| Grid `Z` | Sketch only | Sketch and Site design |
+| Selecting a pond from the Sketch | Site design tab → click | Select → click |
+
+### Ease-of-use run (scenario `meeting`, mouse and keys only, software GL; actions / scripted time)
+Road with bend, cul-de-sac, walk, 8 % limit 9 / 0.74 s · homes both sides (64) 2 / 0.42 s · parking along 1 / 0.32 s · water main 5 / 0.51 s ·
+**services to all 64 homes + hydrants every 300 ft 7 / 0.62 s (new)** · community building + lot 6 / 0.98 s · pond 3 / 2.15 s · Option B, swing
+the road 4 / 1.57 s (hydrants stayed on the main, 0.00 ft off) · Option C, swap the homes 2 / 0.50 s · **Option D, bigger pond from the Sketch
+4 / 1.34 s (new; before tonight it needed the Site design tab)** · compare 1 / 0.36 s · back to A 1 / 0.57 s (numbers identical, To pond included).
+Friction found and fixed: pond editor cut off at the right edge; Select in the Sketch ignored the pond; Demolish unreachable at 1366 × 768;
+To pond stuck at Option D's figure after going back to A; lot tags covering small lots; two panels with the same pond fields.
+Still open: after a road swing the strip's cut / fill take ~0.2 s to settle (the graded road rebuilds on a short delay); Compare pictures show
+the current selection's handles; services are straight runs (no routing round other buildings).
+
+### Checks
+- All 24 harness scenarios pass with no console errors (new: services, phases, padwall; added to: meeting, onstreet, pond, precision-design).
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to v0.91.0 on the synthetic site with an empty Sketch
+  (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c / 9098e3c68bbf).
+- Project file: saved, reopened in a fresh browser, every option's numbers the same (options scenario), at 7,981 bytes.
+- Numbers checked in the scenarios: service lengths 19.5 / 40.5 ft (front walls 27.5 / 32.5 ft from the centreline, main 8 ft right), hydrants at
+  ± 150 ft for 300 ft spacing on 600 ft, poles 16.0 ft off, 60° / 45° depth and homes behind, phase totals = (homes × price + paving) × 1.1,
+  earthwork lines = strip cut / fill, rain-garden media = SF × 1.5 / 27, pad side snapped to 250 × 170 on a 10 ft grid.
+- In-page medians, v0.92.0 vs v0.91.0 run side by side tonight (ms): metrics 2.6–6.4 vs 6.0–6.1, take-off 0.6–0.9 vs 0.6–0.7, option switch
+  54–60 vs 47–64, undo + redo 24–34 vs 27–29, frame 19.5–19.9 vs 17–19 (one 47.7 during the full suite run); dragging a road with its rows 45 vs 53
+  median. This machine ran slower than on night 3 for both builds.
+- Screenshots looked at: services in plan, phase view, cost table by phase and by kind, pond costs, padwall plan / 3D / card, angled parking in 3D,
+  pond pick from the Sketch, Site design grid pad, number picker, Compare pictures, 1366 × 768 toolbar.
+- Not verified: the live site with real USGS / imagery, a real GPU, mobile, Revit plugin round-trip, the new DXF layers in AutoCAD / Revit
+  (read back only by the harness), the summary sheet's phase rows on paper.
+
+### Next
+- Accessible spaces along a road (needs a source; PROWAG / local rules), swale ↔ pond sizing, editable road profile, setbacks from a parcel line.
+- Services that bend round buildings; meters / cleanouts placed with services.
+
+### Needs Jacob
+- Home types and shared-building footprints, spacing and parking per home are still placeholders.
+- Unit costs, runoff C and i, hydrant reach and spacing, light spacing, minimum pipe slope and cover, and grade limits are his to enter; none ship.
+- New cost keys: home.wsvc / ssvc / esvc / gsvc / tsvc, home.rwall / rwlf (and the same on shared buildings), earth.cut / fill / export / import,
+  pond.each / outlet / seed / fence, dwall.face / lf, swale.lf, rain.media / mediasf / fabric / mulch / plants / overflow / underdrain, headwall.each.
+- His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).
