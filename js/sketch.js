@@ -367,7 +367,7 @@ export function createSketch(ctx) {
     const out = [], f = perFt(), r4 = P => P.map(p => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4]);
     for (const l of sk.model.lots) if (l.gr?.max > 0) out.push({ id: l.id, type: 'lot', poly: r4(shapeOf(l)), max: l.gr.max / 100, ratio: sideR(l.gr.ratio) });
     for (const d of sk.model.drives) if (d.gr?.max > 0) { const w = Math.max(...['L', 'R'].map(q => (d['walk' + q] || 0) + (pkOf(d, q)?.dep || 0))); out.push({ id: d.id, type: 'road', pts: r4(d.pts), half: ((d.w || 24) / 2 + 0.5 + w) * f, bulb: d.culR > 0 ? (d.culR + 0.5 + w) * f : 0, max: d.gr.max / 100, ease: 20 * f, ratio: sideR(d.gr.ratio) }); }
-    for (const m of sk.model.masses) if (m.pad && (m.prm || info(m).foot.length >= 3)) out.push({ id: m.id, type: 'pad', poly: r4(padPoly(m)), el: Number.isFinite(m.pad.el) ? m.pad.el : null, ratio: sideR(m.pad.ratio) });
+    for (const m of sk.model.masses) if (m.pad && (m.prm || info(m).foot.length >= 3)) out.push({ id: m.id, type: 'pad', poly: r4(padPoly(m)), el: Number.isFinite(m.pad.el) ? m.pad.el : null, ratio: m.pad.ratio === 0 ? 0.02 : sideR(m.pad.ratio) });     // 0 : 1 = a retaining wall at the pad's edge
     return out;
   }
   /** Steepest ground along a line, sampled every 10 ft (%). */
@@ -947,6 +947,7 @@ export function createSketch(ctx) {
         else if (sel) for (const [a, b] of I.edges) if (m.v[a][2] < 1e-6 && m.v[b][2] < 1e-6) { g.beginPath(); g.moveTo(...scr(m.v[a])); g.lineTo(...scr(m.v[b])); g.lineWidth = 2.5; g.strokeStyle = ORANGE; g.stroke(); }
       }
     }
+    for (const m of sk.model.masses) if (m.pad?.ratio === 0 && path(padPoly(m))) { g.lineWidth = 3; g.strokeStyle = 'rgba(63,63,70,0.95)'; g.stroke(); g.lineWidth = 1; g.strokeStyle = '#d4d4d8'; g.stroke(); }
     // Phase view: every item washed in its phase's colour (strip › Homes by phase).
     if (sk.phView && phases().length > 1) {
       g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
@@ -1720,8 +1721,8 @@ export function createSketch(ctx) {
     return cardHtml0(kind, o);
   }
   /** Building pad: graded level under the building, a typed distance beyond its walls, at a typed level or the average grade. */
-  const padRow = o => `<div class="skc-row skc-nw"><label class="skc-chk" title="Grade a level pad under it; the ground ties back in at the side slope. Cut and fill count it"><input type="checkbox" data-k="padOn"${o.pad ? ' checked' : ''}> Pad</label>${o.pad ? `${num('padOut', o.pad.out ?? '', 0, 100, 1, 34).replace('>', ' placeholder="0">')}<span title="Distance the pad runs past the walls">ft +</span><span>EL</span>${num('padEl', o.pad.el ?? '', -2000, 30000, 0.1, 62).replace('>', ` placeholder="${ctx.autoOut?.(o.id)?.el?.toFixed(1) ?? 'avg'}" title="Pad elevation (blank = average grade)">`)}${sideRow(o.pad.ratio)}` : ''}</div>`;
-  const sideRow = r => `${num('sideR', r ?? '', 0.5, 20, 0.5, 34).replace('>', ` placeholder="${sideR(0)}" title="Side slope, horizontal to 1 vertical (blank = the Pad tool's)">`)}<span>: 1</span>`;
+  const padRow = o => `<div class="skc-row skc-nw"><label class="skc-chk" title="Grade a level pad under it; the ground ties back in at the side slope. Cut and fill count it"><input type="checkbox" data-k="padOn"${o.pad ? ' checked' : ''}> Pad</label>${o.pad ? `${num('padOut', o.pad.out ?? '', 0, 100, 1, 34).replace('>', ' placeholder="0">')}<span title="Distance the pad runs past the walls">ft +</span><span>EL</span>${num('padEl', o.pad.el ?? '', -2000, 30000, 0.1, 62).replace('>', ` placeholder="${ctx.autoOut?.(o.id)?.el?.toFixed(1) ?? 'avg'}" title="Pad elevation (blank = average grade)">`)}${sideRow(o.pad.ratio, true)}` : ''}</div>`;
+  const sideRow = (r, wall) => `${num('sideR', r ?? '', wall ? 0 : 0.5, 20, 0.5, 34).replace('>', ` placeholder="${sideR(0)}" title="Side slope, horizontal to 1 vertical (blank = the Pad tool's)${wall ? '; 0 = a retaining wall at the pad\'s edge' : ''}">`)}${wall && r === 0 ? '<span class="skc-wall" data-tip="padwall">wall</span>' : '<span>: 1</span>'}`;
   /** Slope limit of a road or lot: a number grades it, blank leaves it on the ground. */
   const gradeRow = o => `<div class="skc-row"><span title="Grade it no steeper than this: a road takes a profile that balances cut and fill, a lot a plane fitted to the ground. Blank = lies on the ground as it is">Grade ≤</span>${num('grMax', o.gr?.max ?? '', 0, 30, 0.5, 46)}<span>%</span>${o.gr ? sideRow(o.gr.ratio) : ''}</div>`;
   /** Less-used settings of a card, folded under More (stays open or closed per kind). */
@@ -1858,7 +1859,7 @@ export function createSketch(ctx) {
   function measure(kind, o) {
     if (kind === 'dim') return null;
     const sf2 = sfPerNative2(), ft = 1 / perFt();
-    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; const sv = services().by.get(o.id) || {}; return { cat: o.home ? 'home' : o.shared || 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0, pad: o.pad ? area(padPoly(o)) * sf2 : 0, svcW: sv.water || 0, svcS: sv.sewer || 0, svcE: sv.power || 0, svcG: sv.gas || 0, svcT: sv.telecom || 0 } }; }
+    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; const sv = services().by.get(o.id) || {}, rw = padWall(o); return { cat: o.home ? 'home' : o.shared || 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0, pad: o.pad ? area(padPoly(o)) * sf2 : 0, svcW: sv.water || 0, svcS: sv.sewer || 0, svcE: sv.power || 0, svcG: sv.gas || 0, svcT: sv.telecom || 0, rwLf: rw.lf, rwSf: rw.sf } }; }
     if (kind === 'lot') { const L = lotLayout(o), P = shapeOf(o); return { cat: 'lot', m: { sf: area(P) * sf2, lf: ringLen(P) * ft, stalls: L.total, acc: L.acc } }; }
     if (kind === 'drive') {
       const L = lenOf(o.pts) * ft, w = o.w || 24, side = t => ['curbL', 'curbR'].filter(k => (o[k] || 'cg') === t).length * L;
@@ -1873,6 +1874,25 @@ export function createSketch(ctx) {
     if (kind === 'tree') return { cat: 'tree', m: { ea: 1 } };
     if (kind === 'upt') return { cat: structOf(o.st).id, m: { ea: 1 } };
     return null;
+  }
+  /** A pad with 0 : 1 sides has a retaining wall all round: { lf, sf, hmax } — exposed height from the pad to the ground 2 ft outside
+   *  (another pad there counts at its own level), sampled every 2 ft; lengths where it is under 0.05 ft are left out. */
+  function padWall(m) {
+    if (m.pad?.ratio !== 0) return { lf: 0, sf: 0, hmax: 0 };
+    const key = `${sk.ver}|${ctx.groundVer?.() || 0}`, c0 = (sk.pwC ||= new Map()).get(m.id);
+    if (c0?.key === key) return c0.r;
+    const el = ctx.autoOut?.(m.id)?.el, P = padPoly(m), ft = perFt(), r = { lf: 0, sf: 0, hmax: 0 };
+    if (Number.isFinite(el) && P.length > 2) {
+      const c = [P.reduce((t, p) => t + p[0], 0) / P.length, P.reduce((t, p) => t + p[1], 0) / P.length], toFt = 1 / outPerFt();
+      for (let i = 0; i < P.length; i++) {
+        const a = P[i], b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(L > 0)) continue;
+        let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L; const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if ((mid[0] - c[0]) * nx + (mid[1] - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+        const n = Math.max(1, Math.round(L / (2 * ft))), seg = L / n / ft;
+        for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = a[0] + (b[0] - a[0]) * t + nx * 2 * ft, y = a[1] + (b[1] - a[1]) * t + ny * 2 * ft, z = ctx.zAt(x, y), h = Number.isFinite(z) ? Math.abs(el - z) * toFt : 0; if (h < 0.05) continue; r.lf += seg; r.sf += seg * h; r.hmax = Math.max(r.hmax, h); }
+      }
+    }
+    sk.pwC.set(m.id, { key, r });
+    return r;
   }
   // Services: a main with "Services" on feeds every home and shared building for which it is the nearest main of its kind
   // with services on — a straight run from the point on the main nearest the building's centre to the nearest point of its wall.
@@ -2106,7 +2126,7 @@ export function createSketch(ctx) {
       const V = t.value === '' || !Number.isFinite(v) ? null : v;
       for (const m of o.home && sk.homeAll ? sk.model.masses.filter(q => q.home === o.home) : [o]) {
         if (k === 'padOn') { if (t.checked) m.pad = m.pad || { out: sk.lastPad?.out ?? null, ratio: sk.lastPad?.ratio ?? null }; else delete m.pad; continue; }
-        const p2 = { ...(m.pad || {}) }, f2 = { padOut: 'out', padEl: 'el', sideR: 'ratio' }[k]; if (V == null) delete p2[f2]; else p2[f2] = f2 === 'el' ? V : Math.max(f2 === 'ratio' ? 0.5 : 0, V);
+        const p2 = { ...(m.pad || {}) }, f2 = { padOut: 'out', padEl: 'el', sideR: 'ratio' }[k]; if (V == null) delete p2[f2]; else p2[f2] = f2 === 'el' ? V : f2 === 'ratio' && V === 0 ? 0 : Math.max(f2 === 'ratio' ? 0.5 : 0, V);
         m.pad = p2; if (f2 !== 'el') sk.lastPad = { ...sk.lastPad, [f2]: p2[f2] ?? null };
       }
     }
