@@ -1448,6 +1448,7 @@ export function createSketch(ctx) {
       o = { id: uid(), use, ftf: metric() ? 3 : 10, home: T.id, prm: { pts: homeRing(at, T), floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } };
       if (sk.shared) { delete o.home; o.shared = T.id; if (uses.some(u => u.key === 'civic')) o.use = 'civic'; if (T.ftf) o.ftf = T.ftf * outPerFt(); if (T.roof === 'flat') o.prm.roof = null; }
       if (c.drv > 0) o.drv = Math.round(c.drv * 10) / 10;   // placed along a road: curb to front wall (ft)
+      if (sk.phView && sk.lastPh > 1) o.ph = sk.lastPh;
       regen(o);
       sk.model.masses.push(o);
     }
@@ -2585,6 +2586,7 @@ export function createSketch(ctx) {
         if (d.shape === 'court' && d.rect) { const side = Math.min(Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]), Math.hypot(pts[2][0] - pts[1][0], pts[2][1] - pts[1][1])); o.prm.court = Math.max(10, Math.round(side * 0.3 / perFt() * outPerFt() / 5) * 5); }
         regen(o);
       }
+      if (sk.phView && sk.lastPh > 1) o.ph = sk.lastPh;
       sk.model.masses.push(o);
       sk.sel = { kind: 'mass', id: o.id };
     } else {
@@ -2594,6 +2596,7 @@ export function createSketch(ctx) {
       else if (kind === 'walk') o.w = sk.walkW;
       else if (kind === 'util') { o.ut = sk.utilType || 'water'; if (sk.utilSize) o.size = sk.utilSize; if (sk.utilSvc && SVC.includes(o.ut)) o.svc = true; }
       else if (kind === 'plant' && sk.lsType && sk.lsType !== 'bed') o.ls = sk.lsType;
+      if (sk.phView && sk.lastPh > 1) o.ph = sk.lastPh;             // drawing with the phase view on: in the last phase picked
       list(kind).push(o);
       sk.sel = { kind, id: o.id };
     }
