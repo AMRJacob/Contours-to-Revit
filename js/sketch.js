@@ -917,7 +917,8 @@ export function createSketch(ctx) {
     }
     for (const l of sk.model.lots) {
       if (!showTags()) break;
-      const L = lotLayout(l);
+      const L = lotLayout(l), b = bbox(l.pts), a = scr([b[0], b[1]]), c = scr([b[2], b[3]]), small = a && c && Math.min(Math.abs(c[0] - a[0]), Math.abs(c[1] - a[1])) < 70;
+      if (small && sk.sel?.id !== l.id) { const q = scr(centroid(l.pts)); if (q) { const t = String(L.total); g.font = 'bold 10px system-ui, sans-serif'; const w = g.measureText(t).width + 8; g.fillStyle = 'rgba(15,23,42,.85)'; g.beginPath(); g.roundRect(q[0] - w / 2, q[1] - 8, w, 16, 4); g.fill(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, q[0], q[1] + 0.5); } continue; }   // small on screen: just the count
       label(g, scr(centroid(l.pts)), `${L.total} spaces`, L.acc ? `${L.acc} accessible${L.van ? ` (${L.van} van)` : ''}${L.short ? ` · ${L.short} short` : ''}` : '');
     }
     drawRevit(g);
