@@ -1261,3 +1261,4 @@ body.presenting .img-menu { display: none !important; }
 .ms-pick[hidden] { display: none; }
 .dz-opts.sel-hidden { display: none; }
 .opt-cmp-pop .cmp-thumbs img { display: block; width: 150px; border-radius: 6px; border: 1px solid rgba(255,255,255,.12); cursor: pointer; }
+.cost-pop tr.cost-cat td { padding-top: 8px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: #9aa3b2; border-bottom: 1px solid rgba(255,255,255,.08); }
