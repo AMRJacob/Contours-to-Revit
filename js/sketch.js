@@ -3304,7 +3304,7 @@ export function createSketch(ctx) {
     if (sk.op) { endOp(); return; }
     if (sk.clickEmpty) {
       const [x, y] = sk.clickEmpty; sk.clickEmpty = null;
-      if (ev && Math.hypot(ev.sx - x, ev.sy - y) < 5) { sk.sel = null; draw(); panel(); card(); }
+      if (ev && Math.hypot(ev.sx - x, ev.sy - y) < 5) { if (!sk.v3 && sk.set === 'sketch' && ctx.pickOther?.(ev.sx, ev.sy)) return; sk.sel = null; draw(); panel(); card(); }
     }
     const d = sk.draw;
     if (d?.dimDraw) { dimUp(ev); return; }
@@ -3932,6 +3932,8 @@ export function createSketch(ctx) {
     overlay: () => { draw(); return canvas; },
     hasContent: () => sk.model.masses.length + sk.model.lots.length + sk.model.islands.length + sk.model.drives.length > 0,
     refreshVisibility() { canvas.hidden = !visible(); draw(); },
+    /** The item at a point of the plan ({ kind, id }) or null — for a click in Site design that lands on the sketch. */
+    pickAt(sx, sy, xy) { const s0 = sk.sel; sk.sel = null; try { const h = hit({ sx, sy, xy, at: () => xy }); return h && h.kind !== 'dim' ? { kind: h.kind, id: h.id } : null; } catch { return null; } finally { sk.sel = s0; } },
     _sk: sk, _perFt: () => perFt(), _measure: measure,
   };
 }

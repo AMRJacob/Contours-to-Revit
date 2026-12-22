@@ -28,10 +28,14 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
     const q = await page.evaluate(() => { const S = window.__c2r.sketch, d = S._sk.model.drives[0]; S.select(null); return [window.__c2r.toScreen(d.pts[0].map((v, i) => (v * 3 + d.pts[1][i]) / 4)), window.__c2r.toScreen(d.pts.at(-1))]; });
     await click(box.x + q[0][0], box.y + q[0][1]); await drag(box.x + q[1][0], box.y + q[1][1], box.x + q[1][0] - 20, box.y + q[1][1] - 70);
   });
+  await page.waitForTimeout(600); log('B settled: ' + await nums());
   const rd = await page.evaluate(() => { const d = window.__c2r.sketch._sk.model.drives[0]; return { R: d.bendR, eff: d.bendEff?.[1], ctl: d.ctl?.length, pts: d.pts.length }; }); log('road after the swing: ' + JSON.stringify(rd)); if (rd.R !== 150 || rd.eff !== 150 || rd.ctl !== 3) fail('the bend should stay a 150 ft curve when its end moves');
   await step('C-swap-type', async () => { await press('#opt-add'); await page.waitForSelector(card('[data-k="rowT"][data-ht="B"]')).catch(() => {}); if (!(await page.$(card('[data-k="rowT"][data-ht="B"]')))) { const q = await page.evaluate(() => { const S = window.__c2r.sketch, d = S._sk.model.drives[0]; return window.__c2r.toScreen(d.pts[0].map((v, i) => (v * 3 + d.pts[1][i]) / 4)); }); await click(box.x + q[0], box.y + q[1]); } await press(card('[data-k="rowT"][data-ht="B"]')); });
   await shot('A2-option-C');
+  // Option D: a bigger pond — from the Sketch, Select clicks the pond itself (no tab change), type a new width.
+  await step('D-bigger-pond', async () => { await press('#opt-add'); await key('v'); await click(cx + 135, cy + 127); await page.waitForSelector('.dz-pop [data-k="pw"]', { timeout: 3000 }); await set('.dz-pop [data-k="pw"]', '220'); await page.waitForTimeout(500); });
+  const D = await nums(); if (!/DETENTION/.test(D) || await page.evaluate(() => document.body.dataset.mode) !== 'design') fail('pond pick from the Sketch');
   await step('compare', async () => { await press('#opt-cmp'); }); log('compare: ' + await page.$eval('#opt-cmp-pop', e => e.innerText.replace(/\s+/g, ' '))); await page.click('#opt-cmp');
-  n = 0; await step('back-to-A', async () => { await press('.opt-chip'); }); await page.waitForTimeout(700); const A2 = await nums(); if (A2.replace(/TO POND.*?ac /, '') !== A.replace(/TO POND.*?ac /, '')) fail(`option A changed: ${A} → ${A2}`);
+  n = 0; await step('back-to-A', async () => { await press('.opt-chip'); }); await page.waitForTimeout(700); await page.waitForTimeout(500); const A2 = await nums(); if (A2 !== A) fail(`option A changed: ${A} → ${A2}`);
   await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1400); await page.evaluate(() => { const S = window.__c2r.sketch, b = S.extent(), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; window.__c2r.v3().aim([...c, window.__c2r.dz.design.proposedAt(...c)], (b[2] - b[0]) / 2.6, -20, 30); }); await page.waitForTimeout(500); await shot('A3-3d');
 };

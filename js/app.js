@@ -2732,6 +2732,13 @@ function designChanged() {
 var UNDO = { order: [], redo: [] };
 function undoHook(m) { UNDO.order.push(m); if (UNDO.order.length > 300) UNDO.order.shift(); UNDO.redo.length = 0; }
 const sketch = createSketch({
+  // Select in the Sketch that lands on nothing sketched but on a site design feature (a pond, pad, wall…) picks that in Site design.
+  pickOther(sx, sy) {
+    if (!dz.design || dz.site !== state.result || !dz.design.features.length) return false;
+    const h = dzHit({ x: sx, y: sy }); if (!h) return false;
+    setMode('design'); dz.tool = 'select'; dzSelect(h.f.id); dz.fromSelect = true; dzApplyTool(); dzFeatureList(); dzPopBuild(); dzDraw();
+    return true;
+  },
   onBefore: () => undoHook('sk'),
   onUnBefore: () => { if (UNDO.order.at(-1) === 'sk') UNDO.order.pop(); },
   // The incorporated city the site is in (US Census TIGERweb), for parking ratios from its code.
@@ -3380,7 +3387,8 @@ function drainToPonds() {
   const key = `${v3SiteId(site)}|${des.version}`; if (drainC.key === key) return drainC.area;
   clearTimeout(drainC.t);
   drainC.t = setTimeout(() => {
-    if (dz.design !== des || `${v3SiteId(site)}|${des.version}` !== key) return;
+    if (dz.design !== des) return;
+    if (`${v3SiteId(site)}|${des.version}` !== key) { drainToPonds(); return; }      // changed again meanwhile: wait for it to settle
     const g0 = des.g, st = Math.max(1, Math.ceil(Math.sqrt(g0.nx * g0.ny / 120000))), nx = Math.floor((g0.nx - 1) / st) + 1, ny = Math.floor((g0.ny - 1) / st) + 1, z = new Float32Array(nx * ny);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = des.z[j * st * g0.nx + i * st];
     const F = new Flow({ x0: g0.x0, y0: g0.y0, s: g0.s * st, nx, ny }, z, site.toOut || 1), hit = new Uint8Array(nx * ny), inP = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
@@ -4609,6 +4617,9 @@ function dzDown(ev) {
       return;
     }
     dz.sel = null; dz.tool = 'select'; dz.fromSelect = false; dzApplyTool(); dzFeatureList();
+    // Nothing of the site design here, but a sketched item: Select picks it in the Sketch (one Select for both).
+    const sh = !dzIn3d() && sketch.pickAt(ev.cp.x, ev.cp.y, xy);
+    if (sh) { setMode('sketch'); sketch.setTool('select'); sketch.select(sh); }
     return;
   }
   // Features: drag a handle of the selected one, or (with a shape tool) select / move one.
