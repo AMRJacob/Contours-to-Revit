@@ -5293,7 +5293,7 @@ function dzOffRows() {
 function planMetrics() {
   const site = state.result, m = { u: site?.units || 'ft' };   // m.units is the home count
   if (!site) return m;
-  m.acres = state.siteAcres || null;
+  const typedAc = sketch.runoff?.siteAc; m.acres = typedAc > 0 ? typedAc : state.siteAcres || null; m.acTyped = typedAc > 0;
   if (dz.design && dz.site === site) {
     const ew = dz.design.earthwork((site.grid.s * site.toOut) ** 2);
     m.cut = ew.cut; m.fill = ew.fill; m.graded = dz.design.changed;
@@ -5399,7 +5399,7 @@ function metricCells(m) {
   const u = m.u || state.result?.units || 'ft', cells = [];   // (m.units = homes)
   if (m.units) {
     cells.push(['units', 'Homes', fmt(m.units, 0), '']);
-    if (m.acres) cells.push(['dens', 'Homes / ac', fmt(m.units / m.acres, 1), '']);
+    if (m.acres) cells.push(['dens', m.acTyped ? `Homes / ac (${fmt(m.acres, m.acres < 10 ? 2 : 1)})` : 'Homes / ac', fmt(m.units / m.acres, 1), '']);
     if (m.tooClose != null) cells.push(['sep', 'Spacing', m.tooClose ? `${fmt(m.tooClose, 0)} close` : 'ok', m.tooClose ? 'bad' : 'ok']);
     if (m.fhOut != null) cells.push(['fh', 'Hydrants', m.fhOut ? `${fmt(m.fhOut, 0)} out` : 'ok', m.fhOut ? 'bad' : 'ok']);
   }
@@ -5495,6 +5495,12 @@ document.addEventListener('mousedown', e => { if (!e.target.closest('#mstrip')) 
 // Click Impervious / Peak Q on the strip: the Rational Method inputs (the user's own C and i; nothing built in).
 $('ms-nums').addEventListener('click', e => {
   if (e.target.closest('[data-k="ph"]')) { sketch.phaseView = !sketch.phaseView; optRenderNums(); return; }
+  if (e.target.closest('[data-k="dens"], [data-k="far"]')) {          // the site area behind density, FAR, impervious and Q: measured, or his own
+    const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true; if (p.hidden) return;
+    const r = sketch.runoff;
+    p.innerHTML = `<table><tbody><tr><td style="text-align:left" data-tip="site-area">Site area (ac)</td><td><input type="text" inputmode="decimal" data-q="siteAc" value="${Number.isFinite(r.siteAc) ? r.siteAc : ''}" placeholder="${state.siteAcres ? fmt(state.siteAcres, 2) : 'ac'}"></td></tr></tbody></table>`;
+    p.querySelector('input')?.focus(); return;
+  }
   const c = e.target.closest('[data-k="imp"], [data-k="q"]'); if (!c) return;
   const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true;
   if (p.hidden) return;

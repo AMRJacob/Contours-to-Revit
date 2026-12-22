@@ -57,6 +57,7 @@ export const TIPS = {
   'phase-view': { t: 'Homes by phase', b: 'Homes in each phase, in the phase\'s colour. Click to colour the plan by phase; click again to go back. Set an item\'s phase from the numbers beside Components on its card.' },
   padwall: { t: 'Wall', b: 'Side slope 0 : 1 — a retaining wall all round the pad instead of a slope. Its length and face area (pad to the ground 2 ft outside, another pad counting at its own level) go into the components.' },
   services: { t: 'Services', b: 'Runs a service from this main to every home and shared building it is the nearest main (of its kind, with Services on) for — straight from the main to the nearest wall. Lengths go into each building\'s components and the cost table.' },
+  'site-area': { t: 'Site area', b: 'The area behind homes / ac, FAR, impervious % and Peak Q. Blank = the surveyed site; type the parcel\'s acreage to use yours (shown beside Homes / ac).' },
   layers: { t: 'Layers', b: 'Shown layers go into the preview, the PNG and the DXF. Click a group to show or hide it; ▾ opens its layers.' },
   projects: { t: 'Projects', b: 'Saving is manual — Save overwrites the open project, Save as new makes another. A project keeps the site, options, origin and north, layers, the site design and the sketch, in this browser on this computer. For a file you can move or send, use Save project file.' },
   'proj-file-save': { t: 'Save project file', b: 'Downloads the whole project — site, settings, every option\'s design and sketch — as one .c2r.json file to keep, send or open on another computer.' },
