@@ -1202,6 +1202,7 @@ body.presenting .dz-opts, body.presenting .coach, body.presenting .v3-hint, body
 .sketch-bar.m-bar > .sk-tool.xt { opacity: .72; }
 .sketch-bar.m-bar > .sk-tool.xt:hover { opacity: 1; }
 .sketch-bar.m-bar.two { grid-template-columns: 50px 50px 50px; }
+.sketch-bar.m-bar.two.four { grid-template-columns: repeat(4, 50px); }
 .dz-bkind { display: flex; margin-bottom: 9px; }
 .dz-bkind[hidden] { display: none; }
 .dz-bkind button { flex: 1; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); padding: 5px 0; font: inherit; font-size: 12px; cursor: pointer; }

@@ -1671,9 +1671,11 @@ export function createSketch(ctx) {
   /** Two columns when the toolbar is taller than the view. */
   function fitBar() {
     if (bar.hidden) return;
-    bar.classList.remove('two');
-    const H = (bar.parentElement?.clientHeight || 0) - (bar.classList.contains('m-bar') ? 150 : 16);   // grouped bar: under the zoom, above the numbers strip
+    bar.classList.remove('two', 'four');
+    const strip = document.getElementById('mstrip'), sh = strip && !strip.hidden ? strip.offsetHeight + 24 : 46;
+    const H = (bar.parentElement?.clientHeight || 0) - (bar.classList.contains('m-bar') ? 78 + sh + 8 : 16);   // grouped bar: under the zoom, above the numbers strip
     if (H > 0 && bar.offsetHeight > H) bar.classList.add('two');
+    if (H > 0 && bar.offsetHeight > H && bar.classList.contains('m-bar')) bar.classList.add('four');     // a short screen: four columns, nothing hidden under the strip
   }
   window.addEventListener('resize', () => requestAnimationFrame(fitBar));
   function setTool(t) {
@@ -3954,6 +3956,7 @@ export function createSketch(ctx) {
     hasContent: () => sk.model.masses.length + sk.model.lots.length + sk.model.islands.length + sk.model.drives.length > 0,
     refreshVisibility() { canvas.hidden = !visible(); draw(); },
     /** The Sketch's grid, shared with the Site design tools. */
+    fitBar: () => fitBar(),
     get grid() { return !!sk.grid; }, gridPt: p => gridPt(p), toggleGrid() { setGrid(!sk.grid); },
     /** The item at a point of the plan ({ kind, id }) or null — for a click in Site design that lands on the sketch. */
     pickAt(sx, sy, xy) { const s0 = sk.sel; sk.sel = null; try { const h = hit({ sx, sy, xy, at: () => xy }); return h && h.kind !== 'dim' ? { kind: h.kind, id: h.id } : null; } catch { return null; } finally { sk.sel = s0; } },

@@ -5376,6 +5376,7 @@ function optRenderNums() {
   box.classList.remove('tight', 'wrap');
   if (box.scrollWidth > box.clientWidth + 1) box.classList.add('tight');
   if (box.scrollWidth > box.clientWidth + 1) box.classList.add('wrap');
+  const sh = $('mstrip')?.offsetHeight; if (sh !== optRenderNums.h) { optRenderNums.h = sh; sketch.fitBar(); }     // the toolbar keeps clear of a taller strip
   for (const [k, , t] of cells) {               // a brief flash on each number that changed
     if (optPrev.has(k) && optPrev.get(k) !== t) { const c = box.querySelector(`[data-k="${k}"]`); c?.classList.add('flash'); }
     optPrev.set(k, t);
