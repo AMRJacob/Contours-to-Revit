@@ -1387,8 +1387,7 @@ export function createSketch(ctx) {
       const P = d > 0 ? offsetLine(o.pts, d * side) : o.pts.map(p => [...p]), L = lenOf(P), step = sp;
       if (!(L > 0)) return;
       before();
-      const at = t => { for (let i = 1; i < P.length; i++) { const l = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (t <= l || i === P.length - 1) { const f = l ? Math.min(1, t / l) : 0; return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * f, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * f]; } t -= l; } return P.at(-1); };
-      let n = 0; for (let t = step / 2; t <= L + 1e-6; t += step) { (sk.model.upts ||= []).push({ id: uid(), st: as.slice(2), pts: [at(t)] }); n++; }
+      let n = 0; for (let t = step / 2; t <= L + 1e-6; t += step) { const q = [pointAlong(P, t)]; (sk.model.upts ||= []).push({ id: uid(), st: as.slice(2), pts: q, on: { id: o.id, t, d: d > 0 ? d * side : 0, src: lineSig(o.pts), mine: lineSig(q) } }); n++; }
       if (!n) { unBefore(); return; }
       sk.utilPt0 = as.slice(2); changed(); flash(`${n} placed`); return;
     }
@@ -1530,6 +1529,14 @@ export function createSketch(ctx) {
       if (lineSig(src.pts) === o.from.src) continue;
       layOffset(o, kind, src, o.from.d);
     }
+    // Structures placed along a line (hydrants on a main, poles along a road) keep their distance along it, until moved by hand.
+    for (const st of M.upts || []) {
+      if (!st.on) continue;
+      const src = ['drive', 'walk', 'util'].map(k => list(k)?.find(q => q.id === st.on.id)).find(Boolean);
+      if (!src || lineSig(st.pts) !== st.on.mine) { delete st.on; continue; }
+      if (lineSig(src.pts) === st.on.src) continue;
+      st.pts = [pointAlong(st.on.d ? offsetLine(src.pts, st.on.d) : src.pts, st.on.t)]; st.on.src = lineSig(src.pts); st.on.mine = lineSig(st.pts);
+    }
     const byId = new Map(M.masses.map(m => [m.id, m])), free = m => m.home && !m.rd && m.prm?.pts;
     for (const d of M.drives) for (const side of ['L', 'R']) {
       const row = d.rows?.[side]; if (!row) continue;
@@ -1560,6 +1567,8 @@ export function createSketch(ctx) {
       Object.assign(row, { ids: made.map(q => q.m.id), ts: spots.map(q => q.t), cs: made.map(q => q.c), sig });
     }
   }
+  /** The point a distance t (native) along a polyline; past the end, its last point. */
+  const pointAlong = (P, t) => { for (let i = 1; i < P.length; i++) { const l = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (t <= l || i === P.length - 1) { const f = l ? Math.min(1, t / l) : 0; return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * f, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * f]; } t -= l; } return P.at(-1); };
   const lineSig = P => { let h = P.length; for (const p of P) h = (h * 31 + Math.round(p[0] * 200) * 7 + Math.round(p[1] * 200)) % 9007199254740; return h; };
   /** Rows on one or both sides of a road on (with the Home tool's type and spacing) or off. */
   function toggleRows(d, sides) {
