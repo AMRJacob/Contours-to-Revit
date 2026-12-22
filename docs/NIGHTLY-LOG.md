@@ -437,6 +437,11 @@ the current selection's handles; services are straight runs (no routing round ot
 - Not verified: the live site with real USGS / imagery, a real GPU, mobile, Revit plugin round-trip, the new DXF layers in AutoCAD / Revit
   (read back only by the harness), the summary sheet's phase rows on paper.
 
+### Ship
+- Pushed to main (checks passed), v0.92.0 at `bcf39ae` (17 commits, rebased on origin/main — nothing new there). The `nightly-2026-12-21` tag push
+  was cut off by the session's git proxy and the API route is refused (HTTP 403), same as nights 1–3. Rollback points: `06c2395` (before
+  tonight, v0.91.0) and `bcf39ae`.
+
 ### Next
 - Accessible spaces along a road (needs a source; PROWAG / local rules), swale ↔ pond sizing, editable road profile, setbacks from a parcel line.
 - Services that bend round buildings; meters / cleanouts placed with services.
