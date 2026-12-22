@@ -1257,3 +1257,5 @@ body.presenting .img-menu { display: none !important; }
 .skc-wall { font-size: 9px; text-transform: uppercase; letter-spacing: 0; color: #d4d4d8; background: #3f3f46; border-radius: 4px; padding: 1px 3px; }
 .cost-pop .cost-on { margin: 0 6px 0 0; vertical-align: -2px; width: auto; }
 .cost-pop tr.cost-off td { opacity: .5; }
+.ms-pick { display: grid; grid-template-columns: repeat(2, auto); gap: 5px 16px; padding: 9px 12px; font-size: 12px; color: #dfe3ea; }
+.ms-pick[hidden] { display: none; }

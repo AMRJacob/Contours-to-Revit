@@ -5356,10 +5356,26 @@ optEl.innerHTML = `<div class="opt-chips" id="opt-chips"></div>
   </div>
   <div class="opt-cmp-pop" id="opt-cmp-pop" hidden></div>
   <div class="opt-cmp-pop cost-pop" id="cost-pop" hidden></div>
-  <div class="opt-cmp-pop q-pop" id="q-pop" hidden></div>`;
+  <div class="opt-cmp-pop q-pop" id="q-pop" hidden></div>
+  <div class="opt-cmp-pop q-pop ms-pick" id="ms-pick" hidden></div>`;
 (document.querySelector('.stage') || map.getContainer()).appendChild(optEl);
 L.DomEvent.disableClickPropagation(optEl); L.DomEvent.disableScrollPropagation(optEl);
 optEl.addEventListener('contextmenu', e => e.stopPropagation());
+// Right-click the numbers: tick which ones the strip shows (this browser only; Compare and the sheet keep them all).
+const MS_HIDE = (() => { try { return new Set(JSON.parse(localStorage.getItem('c2r-ms-hide') || '[]')); } catch { return new Set(); } })();
+$('ms-nums').addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const p = $('ms-pick'), cells = metricCells(planMetrics());
+  ['q-pop', 'cost-pop', 'opt-cmp-pop', 'opt-menu'].forEach(id => { $(id).hidden = true; });
+  p.innerHTML = cells.filter(([k]) => k !== 'none').map(([k, l]) => `<label class="skc-chk"><input type="checkbox" data-msk="${k}"${MS_HIDE.has(k) ? '' : ' checked'}> ${escapeHtml(l)}</label>`).join('');
+  p.hidden = false;
+});
+$('ms-pick').addEventListener('change', e => {
+  const k = e.target.dataset?.msk; if (!k) return;
+  if (e.target.checked) MS_HIDE.delete(k); else MS_HIDE.add(k);
+  try { localStorage.setItem('c2r-ms-hide', JSON.stringify([...MS_HIDE])); } catch { /* private mode */ }
+  $('ms-nums').dataset.html = ''; optRenderNums();
+});
 
 const optVol = (v, u) => v == null ? '—' : u === 'm' ? `${fmt(v, 0)} m³` : `${fmt(v / 27, 0)} cy`;
 const optArea = (v, u) => v == null ? '—' : `${fmt(v, 0)} ${u === 'm' ? 'm²' : 'sf'}`;
@@ -5393,7 +5409,8 @@ function metricCells(m) {
 const optPrev = new Map();
 function optRenderNums() {
   if (optEl.hidden) return;
-  const cells = metricCells(planMetrics());
+  const all = metricCells(planMetrics()), cells = all.filter(([k]) => !MS_HIDE.has(k));
+  if (!cells.length) cells.push(['none', 'Plan', '—', '']);
   const box = $('ms-nums');
   const html = cells.map(([k, l, t, st]) => `<span class="ms-c${st ? ' ' + st : ''}" data-k="${k}"${k === 'ph' ? ' data-tip="phase-view"' : ''}><small>${l}</small><b>${k === 'ph' ? t.split(' · ').map((x, i) => `<i style="color:${PH_COL[i % PH_COL.length]};font-style:normal">${escapeHtml(x)}</i>`).join(' · ') : escapeHtml(t)}</b></span>`).join('');
   if (box.dataset.html === html) return;
@@ -5459,7 +5476,7 @@ optEl.addEventListener('click', async e => {
   if (a === 'del') { const o = OPTS.current(); if (o && OPTS.list.length > 1) { OPTS.remove(o.id); setStatus(`Deleted ${o.name}.`); } }
 });
 optEl.addEventListener('dblclick', e => { const b = e.target.closest('.opt-chip'); if (b) optRenameInline(b.dataset.oid); });
-document.addEventListener('mousedown', e => { if (!e.target.closest('#mstrip')) { $('opt-menu').hidden = true; $('opt-cmp-pop').hidden = true; $('cost-pop').hidden = true; $('q-pop').hidden = true; } });
+document.addEventListener('mousedown', e => { if (!e.target.closest('#mstrip')) { $('opt-menu').hidden = true; $('opt-cmp-pop').hidden = true; $('cost-pop').hidden = true; $('q-pop').hidden = true; $('ms-pick').hidden = true; } });
 // Click Impervious / Peak Q on the strip: the Rational Method inputs (the user's own C and i; nothing built in).
 $('ms-nums').addEventListener('click', e => {
   if (e.target.closest('[data-k="ph"]')) { sketch.phaseView = !sketch.phaseView; optRenderNums(); return; }
