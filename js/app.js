@@ -4491,7 +4491,7 @@ function dzReadout(xy) {
   let extra = '';
   if (dz.drawing) {
     const L = Math.hypot(dz.drawing.b[0] - dz.drawing.a[0], dz.drawing.b[1] - dz.drawing.a[1]) * dz.site.toOut;
-    extra = dz.drawing.kind === 'pad' && dz.drawing.shape === 'circle' ? ` · ⌀ ${fmt(L * 2, 0)} ${u}` : dz.drawing.kind === 'pad' ? (() => { const cs = Design.padCorners({ a: dz.drawing.a, b: dz.drawing.b }, dzDrawRot(dz.drawing)), turn = dz.drawing.rot ? ` · turned ${fmt(((dz.drawing.rot % 360) + 360) % 360, 1)}°` : dz.drawing.shape === 'rect' ? ' · Shift to turn' : ''; return ` · ${fmt(Math.hypot(cs[1][0] - cs[0][0], cs[1][1] - cs[0][1]) * dz.site.toOut, 0)} × ${fmt(Math.hypot(cs[3][0] - cs[0][0], cs[3][1] - cs[0][1]) * dz.site.toOut, 0)} ${u}${turn}`; })() : ` · ${fmt(L, 0)} ${u}`;
+    extra = dz.drawing.kind === 'pad' && dz.drawing.shape === 'circle' ? ` · ⌀ ${fmt(L * 2, 0)} ${u}` : dz.drawing.kind === 'pad' ? (() => { const cs = Design.padCorners({ a: dz.drawing.a, b: dz.drawing.b }, dzDrawRot(dz.drawing)), turn = dz.drawing.rot ? ` · turned ${fmt(((dz.drawing.rot % 360) + 360) % 360, 1)}°` : ''; return ` · ${fmt(Math.hypot(cs[1][0] - cs[0][0], cs[1][1] - cs[0][1]) * dz.site.toOut, 0)} × ${fmt(Math.hypot(cs[3][0] - cs[0][0], cs[3][1] - cs[0][1]) * dz.site.toOut, 0)} ${u}${turn}`; })() : ` · ${fmt(L, 0)} ${u}`;
   }
   if (dz.edit?.handle === 'rot' && dz.edit.moved) extra = ` · rotated ${dz.edit.angle >= 0 ? '' : '−'}${Math.abs(dz.edit.angle).toFixed(1)}° ${dz.edit.angle >= 0 ? 'clockwise' : 'counter-clockwise'}${Math.abs(dz.edit.angle) % 15 === 0 ? '' : ' (Shift: 15° steps)'}`;
   else if (dz.poly && (dz.typed || dz.cursor)) {
@@ -4590,7 +4590,9 @@ document.addEventListener('mouseup', e => { if (e.button === 1 && dz.pan) { dz.p
 map.getContainer().addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
 
 /** Pointer events for the grading tools, from the map or the 3D view: { xy (native), cp: {x, y} (view px), shift, alt }. */
-const dzEvMap = e => ({ xy: dzNative(e), cp: e.containerPoint, shift: !!e.originalEvent?.shiftKey, alt: !!e.originalEvent?.altKey });
+// The Sketch's grid (Z) also catches the points of pads, ponds, walls, slopes and swales (Alt skips it); brushes stay free.
+const dzGridXY = (xy, alt) => (sketch.grid && !alt && xy && [...SHAPES, ...PATHS].includes(dz.tool) && !dz.edit ? sketch.gridPt(xy) : xy);
+const dzEvMap = e => ({ xy: dzGridXY(dzNative(e), !!e.originalEvent?.altKey), cp: e.containerPoint, shift: !!e.originalEvent?.shiftKey, alt: !!e.originalEvent?.altKey });
 map.on('mousedown', e => {
   if (dz.mode !== 'design' || !dz.design || dz.spaceDown || e.originalEvent.button !== 0 || dzIn3d()) return;
   dzDown(dzEvMap(e));
@@ -4754,7 +4756,7 @@ map.on('dblclick', () => { if (dz.mode === 'design' && dz.poly) dzFinishPoly(); 
 document.addEventListener('mouseup', e => {
   if (e.button !== 0 || dzIn3d()) return;
   let xy = null;
-  if ((dz.drawing || dz.edit) && dz.site) { try { xy = dzNative(e); } catch { xy = null; } }
+  if ((dz.drawing || dz.edit) && dz.site) { try { xy = dz.drawing ? dzGridXY(dzNative(e), e.altKey) : dzNative(e); } catch { xy = null; } }
   dzUp(xy, e.shiftKey);
 });
 function dzUp(xy, shift) {
@@ -4830,6 +4832,7 @@ document.addEventListener('keydown', e => {
   if (e.code === 'Space' && !dz.spaceDown) { dz.spaceDown = true; dzApplyTool(); e.preventDefault(); return; }
   if (!e.ctrlKey && !e.metaKey && !e.altKey && !dz.poly && !dz.drawing) {
     if (e.key.toUpperCase() === 'V' && dz.design) { e.preventDefault(); mtDz.select.click(); return; }
+    if (e.key.toLowerCase() === 'z' && dz.design) { e.preventDefault(); sketch.toggleGrid(); return; }
   }
   if (dz.poly && e.key === 'Enter') { e.preventDefault(); dzFinishPoly(); return; }
   if (dz.poly && e.key === 'Backspace') { e.preventDefault(); dz.poly.pts.pop(); if (!dz.poly.pts.length) dz.poly = null; dzDraw(); return; }

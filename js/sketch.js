@@ -1332,7 +1332,7 @@ export function createSketch(ctx) {
   function gridPt(p) { const s = gridStep(), o = gridOrg(), q = [o[0] + Math.round((p[0] - o[0]) / s) * s, o[1] + Math.round((p[1] - o[1]) / s) * s]; return q; }
   function setGrid(on) { sk.grid = on; for (const [k, v] of [['gridOn', on]]) { const c = bar.querySelector(`[data-fly="${k}"]`); if (c) c.checked = v; } flash(on ? `Grid ${sk.gridS} ${uLen()}` : 'Grid off'); draw(); }
   function drawGrid(g) {
-    if (!sk.grid || !sk.active || sk.set !== 'sketch') return;
+    if (!sk.grid || sk.set !== 'sketch' || !(sk.active || ctx.mode() === 'design')) return;
     const b = ctx.siteBox?.(); if (!b) return;
     const px = ctx.affine(sk.site).scale; let s = gridStep(); if (s * px < 5) return;
     for (let maj = 0; maj < 2; maj++) {
@@ -3857,6 +3857,7 @@ export function createSketch(ctx) {
     const UL = { water: 'C-UTIL-WATR', sewer: 'C-UTIL-SSWR', storm: 'C-UTIL-STRM', power: 'C-UTIL-POWR', gas: 'C-UTIL-NGAS', telecom: 'C-UTIL-COMM' }, UC = { water: 5, sewer: 3, storm: 94, power: 1, gas: 2, telecom: 30 };
     for (const u of sk.model.utils || []) { const U = utilOf(u.ut); add(UL[U.id], UC[U.id], u.pts); const i = Math.floor((u.pts.length - 1) / 2), a = u.pts[i], b = u.pts[i + 1]; if (a && b) add(UL[U.id] + '-TEXT', UC[U.id], [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]], false, `${U.code}${u.size ? ` ${u.size}"` : ''}${gravity(u) ? ` ${gravity(u).slope.toFixed(2)}%  INV ${gravity(u).i0.toFixed(2)} TO ${gravity(u).i1.toFixed(2)}` : ''}`); }
     for (const r of services().runs) add(UL[r.ut] + '-SVC', UC[r.ut], [r.a, r.b]);
+    for (const m of sk.model.masses) if (m.pad?.ratio === 0) add('C-WALL-RETN', 8, padPoly(m), true);
     for (const st of sk.model.upts || []) {
       const S = structOf(st.st), c = st.pts[0], r = 1.5 * perFt(), L = UL[S.ut];
       add(L, UC[S.ut], Array.from({ length: 12 }, (_, k) => [c[0] + r * Math.cos(k * Math.PI / 6), c[1] + r * Math.sin(k * Math.PI / 6)]), true);
@@ -3952,6 +3953,8 @@ export function createSketch(ctx) {
     overlay: () => { draw(); return canvas; },
     hasContent: () => sk.model.masses.length + sk.model.lots.length + sk.model.islands.length + sk.model.drives.length > 0,
     refreshVisibility() { canvas.hidden = !visible(); draw(); },
+    /** The Sketch's grid, shared with the Site design tools. */
+    get grid() { return !!sk.grid; }, gridPt: p => gridPt(p), toggleGrid() { setGrid(!sk.grid); },
     /** The item at a point of the plan ({ kind, id }) or null — for a click in Site design that lands on the sketch. */
     pickAt(sx, sy, xy) { const s0 = sk.sel; sk.sel = null; try { const h = hit({ sx, sy, xy, at: () => xy }); return h && h.kind !== 'dim' ? { kind: h.kind, id: h.id } : null; } catch { return null; } finally { sk.sel = s0; } },
     _sk: sk, _perFt: () => perFt(), _measure: measure,

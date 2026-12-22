@@ -15,4 +15,14 @@ module.exports = async ({ page, log, errors, shot }) => {
   log('poly pad: ' + JSON.stringify(area));
   if (!area || Math.abs(area.area - 9600) > 1) fail('typed polygon pad should be 9,600 sf');
   await shot('41-design-typed');
+  // The Sketch's grid catches Site design points too: Z, 10 ft spacing, a rectangle pad dragged off-grid lands on it.
+  await page.evaluate(() => { const S = window.__c2r.sketch; S._sk.gridS = 10; });
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('z'); await page.waitForTimeout(50);
+  if (!(await page.evaluate(() => window.__c2r.sketch.grid))) fail('Z in Site design should turn on the grid');
+  await page.evaluate(() => { window.__c2r.dz.params.pshape = 'rect'; });
+  await page.locator('[data-tool="pad"]:visible').first().click();
+  await page.mouse.move(cx + 60, cy + 40); await page.mouse.down(); await page.mouse.move(cx + 137, cy + 93, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(400);
+  const g = await page.evaluate(() => { const f = window.__c2r.dz.design.features.at(-1), S = window.__c2r.sketch, s = 10 * S._perFt(), P = window.__c2r.Design ? null : null; const o = f.out || {}; return { w: o.w, h: o.h, shape: f.geom.shape, geom: f.geom, rot: f.p.rot, s: s }; });
+  log('grid pad: ' + JSON.stringify(g)); if (!(Math.abs(g.w / 10 - Math.round(g.w / 10)) < 0.01 && Math.abs(g.h / 10 - Math.round(g.h / 10)) < 0.01)) fail('pad sides should be whole grid steps');
+  await shot('42-design-grid'); await page.keyboard.press('Escape'); await page.keyboard.press('z');
 };
