@@ -1254,6 +1254,6 @@ body.presenting .img-menu { display: none !important; }
 .sk-card input[type="number"], .sk-fly input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
 .sk-card input[type="number"]::-webkit-inner-spin-button, .sk-fly input[type="number"]::-webkit-inner-spin-button { display: none; }
 .sketch-canvas.under { z-index: 449; opacity: .88; }
-.skc-wall { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #d4d4d8; background: #3f3f46; border-radius: 4px; padding: 1px 5px; }
+.skc-wall { font-size: 9px; text-transform: uppercase; letter-spacing: 0; color: #d4d4d8; background: #3f3f46; border-radius: 4px; padding: 1px 3px; }
 .cost-pop .cost-on { margin: 0 6px 0 0; vertical-align: -2px; width: auto; }
 .cost-pop tr.cost-off td { opacity: .5; }

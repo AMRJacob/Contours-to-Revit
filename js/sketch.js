@@ -1723,7 +1723,7 @@ export function createSketch(ctx) {
     return cardHtml0(kind, o);
   }
   /** Building pad: graded level under the building, a typed distance beyond its walls, at a typed level or the average grade. */
-  const padRow = o => `<div class="skc-row skc-nw"><label class="skc-chk" title="Grade a level pad under it; the ground ties back in at the side slope. Cut and fill count it"><input type="checkbox" data-k="padOn"${o.pad ? ' checked' : ''}> Pad</label>${o.pad ? `${num('padOut', o.pad.out ?? '', 0, 100, 1, 34).replace('>', ' placeholder="0">')}<span title="Distance the pad runs past the walls">ft +</span><span>EL</span>${num('padEl', o.pad.el ?? '', -2000, 30000, 0.1, 62).replace('>', ` placeholder="${ctx.autoOut?.(o.id)?.el?.toFixed(1) ?? 'avg'}" title="Pad elevation (blank = average grade)">`)}${sideRow(o.pad.ratio, true)}` : ''}</div>`;
+  const padRow = o => `<div class="skc-row skc-nw"><label class="skc-chk" title="Grade a level pad under it; the ground ties back in at the side slope. Cut and fill count it"><input type="checkbox" data-k="padOn"${o.pad ? ' checked' : ''}> Pad</label>${o.pad ? `${num('padOut', o.pad.out ?? '', 0, 100, 1, 34).replace('>', ' placeholder="0">')}<span title="Distance the pad runs past the walls">ft +</span><span>EL</span>${num('padEl', o.pad.el ?? '', -2000, 30000, 0.1, 54).replace('>', ` placeholder="${ctx.autoOut?.(o.id)?.el?.toFixed(1) ?? 'avg'}" title="Pad elevation (blank = average grade)">`)}${sideRow(o.pad.ratio, true)}` : ''}</div>`;
   const sideRow = (r, wall) => `${num('sideR', r ?? '', wall ? 0 : 0.5, 20, 0.5, 34).replace('>', ` placeholder="${sideR(0)}" title="Side slope, horizontal to 1 vertical (blank = the Pad tool's)${wall ? '; 0 = a retaining wall at the pad\'s edge' : ''}">`)}${wall && r === 0 ? '<span class="skc-wall" data-tip="padwall">wall</span>' : '<span>: 1</span>'}`;
   /** Slope limit of a road or lot: a number grades it, blank leaves it on the ground. */
   const gradeRow = o => `<div class="skc-row"><span title="Grade it no steeper than this: a road takes a profile that balances cut and fill, a lot a plane fitted to the ground. Blank = lies on the ground as it is">Grade ≤</span>${num('grMax', o.gr?.max ?? '', 0, 30, 0.5, 46)}<span>%</span>${o.gr ? sideRow(o.gr.ratio) : ''}</div>`;
@@ -3779,6 +3779,26 @@ export function createSketch(ctx) {
         for (let i = 1; i < r.pts.length; i++) {
           const q = [A[i - 1], A[i], B[i], B[i - 1]], T = q.map(p => [...p, z(...p) + h]), G = q.map(p => [...p, z(...p) - 0.1]);
           for (const [a, b, c] of [[T[0], T[1], T[2]], [T[0], T[2], T[3]], [G[0], G[1], T[1]], [G[0], T[1], T[0]], [G[3], G[2], T[2]], [G[3], T[2], T[3]]]) arr.push(...a, ...b, ...c);
+        }
+      }
+    }
+    // Retaining walls at pad edges (side slope 0 : 1): a face from the pad to the ground 2 ft outside, both sides, a 6 in curb on top.
+    const wallPads = sk.model.masses.filter(m => m.pad?.ratio === 0);
+    if (wallPads.length) {
+      const arr = []; extra.push({ tris: arr, color: '#b8b2a7', role: 'curb' });
+      const ft = perFt(), cap = 0.5 * outPerFt();
+      for (const m of wallPads) {
+        const el = ctx.autoOut?.(m.id)?.el, P = padPoly(m); if (!Number.isFinite(el) || P.length < 3) continue;
+        const c = [P.reduce((t, p) => t + p[0], 0) / P.length, P.reduce((t, p) => t + p[1], 0) / P.length];
+        for (let i = 0; i < P.length; i++) {
+          const a = P[i], b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(L > 0)) continue;
+          let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L; if (((a[0] + b[0]) / 2 - c[0]) * nx + ((a[1] + b[1]) / 2 - c[1]) * ny < 0) { nx = -nx; ny = -ny; }
+          const k = Math.max(1, Math.round(L / (2 * ft))), at = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], zo = p => { const q = ctx.zAt(p[0] + nx * 2 * ft, p[1] + ny * 2 * ft); return Number.isFinite(q) ? q : el; };
+          for (let j = 0; j < k; j++) {
+            const p0 = at(j / k), p1 = at((j + 1) / k), z0 = zo(p0), z1 = zo(p1);
+            const B0 = [...p0, Math.min(el, z0) - 0.2], B1 = [...p1, Math.min(el, z1) - 0.2], T0 = [...p0, Math.max(el, z0) + cap], T1 = [...p1, Math.max(el, z1) + cap];
+            arr.push(...B0, ...B1, ...T1, ...B0, ...T1, ...T0, ...B0, ...T1, ...B1, ...B0, ...T0, ...T1);
+          }
         }
       }
     }
