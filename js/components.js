@@ -114,6 +114,24 @@ export const CATALOG = {
   tree: [
     C('tree', 'Tree (each)', 'EA', m => 1),
   ],
+  // From the site design (grading): earthwork as computed (grid-based, no shrink / swell), ponds, walls, swales.
+  earth: [
+    C('cut', 'Excavation (cut)', 'CY', m => m.cut),
+    C('fill', 'Embankment (fill)', 'CY', m => m.fill),
+    C('export', 'Haul off (cut beyond fill)', 'CY', m => Math.max(0, m.cut - m.fill), false),
+    C('import', 'Import (fill beyond cut)', 'CY', m => Math.max(0, m.fill - m.cut), false),
+  ],
+  pond: [
+    C('each', 'Detention pond (each)', 'EA', () => 1),
+    C('outlet', 'Outlet structure', 'EA', () => 1),
+    C('seed', 'Bottom seeding / stabilization', 'SF', m => m.sf),
+    C('fence', 'Perimeter fence', 'LF', m => m.lf, false),
+  ],
+  dwall: [
+    C('face', 'Retaining wall (face)', 'SF', m => m.face),
+    C('lf', 'Retaining wall', 'LF', m => m.lf),
+  ],
+  swale: [C('lf', 'Swale', 'LF', m => m.lf)],
   water: [C('line', 'Water line', 'LF', m => m.lf)],
   sewer: [C('line', 'Sanitary sewer line', 'LF', m => m.lf)],
   storm: [C('line', 'Storm drain pipe', 'LF', m => m.lf)],
@@ -131,7 +149,7 @@ export const CATALOG = {
   light: [C('each', 'Site light pole', 'EA', m => 1)],
 };
 
-export const KIND_LABEL = { home: 'Homes', community: 'Community building', laundry: 'Laundry', mail: 'Mail kiosk', dumpster: 'Dumpster enclosure', shed: 'Maintenance shed', pavilion: 'Pavilion', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', lawn: 'Lawn', pavers: 'Patios / pavers', play: 'Playgrounds', dogpark: 'Dog parks', garden: 'Community gardens', tree: 'Trees', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom', hydrant: 'Water', valve: 'Water', meter: 'Water', manhole: 'Sanitary sewer', cleanout: 'Sanitary sewer', inlet: 'Storm drain', stormmh: 'Storm drain', transformer: 'Electric', light: 'Site lighting' };
+export const KIND_LABEL = { home: 'Homes', community: 'Community building', laundry: 'Laundry', mail: 'Mail kiosk', dumpster: 'Dumpster enclosure', shed: 'Maintenance shed', pavilion: 'Pavilion', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', lawn: 'Lawn', pavers: 'Patios / pavers', play: 'Playgrounds', dogpark: 'Dog parks', garden: 'Community gardens', tree: 'Trees', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom', hydrant: 'Water', valve: 'Water', meter: 'Water', manhole: 'Sanitary sewer', cleanout: 'Sanitary sewer', inlet: 'Storm drain', stormmh: 'Storm drain', transformer: 'Electric', light: 'Site lighting', earth: 'Earthwork', pond: 'Ponds', dwall: 'Walls (site design)', swale: 'Swales' };
 
 /** Components of one item, with its on/off choices (o.comp overrides the defaults). */
 export function componentsOf(cat, o) {

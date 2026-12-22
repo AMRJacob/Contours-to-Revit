@@ -17,7 +17,7 @@ function fit(g, img, x, y, w, h) {
 /**
  * d: { title, option, date, plan (canvas), planFt (feet or metres across the plan image), unit, view (canvas | null),
  *      cells: [[label, text, state]], options: { names, cur, rows: [[label, [text…]]] } | null,
- *      cost: { rows: [[label, text]], total, note } | null, credit }
+ *      cost: { rows: [[label, text]], total, note, phases: [[label, text]] (after the total) } | null, credit }
  */
 export function drawSheet(d) {
   const W = 3400, H = 2200, M = 90, c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -58,7 +58,7 @@ export function drawSheet(d) {
     const n = d.options.names.length, x0 = rx + 330, xs = [rx, ...d.options.names.map((_, i) => x0 + (rw - 330) * (i + 1) / n)];
     table([['', ...d.options.names], ...d.options.rows.map(([l, v]) => [l, ...v])], xs, d.options.cur + 1); y += 30;
   }
-  if (d.cost && y < bot - 160) { head('Budget'); table([...d.cost.rows, ['Total', d.cost.total]], [rx, rx + rw], 1); if (d.cost.note) { g.font = F(23); g.fillStyle = SOFT; g.textAlign = 'left'; g.fillText(d.cost.note, rx, y + 26); } }
+  if (d.cost && y < bot - 160) { head('Budget'); table([...d.cost.rows, ['Total', d.cost.total], ...(d.cost.phases || [])], [rx, rx + rw], 1); if (d.cost.note) { g.font = F(23); g.fillStyle = SOFT; g.textAlign = 'left'; g.fillText(d.cost.note, rx, y + 26); } }
   g.font = F(22); g.fillStyle = SOFT; g.textAlign = 'left'; g.fillText(d.credit, M, H - M + 18, W - 2 * M);
   return c;
 }

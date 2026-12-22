@@ -42,4 +42,15 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   const nt = await page.$eval('#pond-vol', e => e.textContent); log(nt); const V1 = Number(nt.replace(/,/g, '').match(/Storage (\d+)/)[1]), inch = Number(nt.match(/holds ([\d.]+) in/)?.[1]), ac1 = Number(nt.match(/the ([\d.]+) ac/)?.[1]);
   if (!(Math.abs(V1 / (ac1 * 43560) * 12 - inch) < inch * 0.06)) fail('inches held do not match the storage and area');
   await shot('50-pond');
+  // The cost table carries the site design: earthwork from the strip's cut / fill, the pond; haul-off can be ticked in.
+  await page.keyboard.press('Escape'); await page.click('#opt-cost'); await page.waitForTimeout(150);
+  const rows = () => page.$$eval('#cost-pop tbody tr', T => T.map(r => ({ t: r.cells[0].innerText.trim(), q: r.cells[1]?.innerText.trim(), off: r.classList.contains('cost-off') })));
+  const r0 = await rows(); log('cost rows: ' + JSON.stringify(r0));
+  const strip = await page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' ')), cut = Number(strip.match(/CUT ([\d,]+)/)[1].replace(/,/g, ''));
+  const rc = r0.find(r => /Excavation/.test(r.t)); if (!rc || Math.abs(Number(rc.q.replace(/[^\d.]/g, '')) - cut) > 1) fail('earthwork cut should match the strip');
+  if (!r0.some(r => /Detention pond \(each\)/.test(r.t))) fail('pond line');
+  const off = r0.find(r => r.off && /Haul off|Import/.test(r.t)); if (!off) fail('haul off / import offered unticked');
+  await page.click('#cost-pop tr.cost-off .cost-on'); await page.waitForTimeout(100);
+  const r1 = await rows(); if (r1.filter(r => !r.off).length !== r0.filter(r => !r.off).length + 1) fail('ticking should add the line');
+  await shot('51-pond-costs'); await page.click('#opt-cost');
 };

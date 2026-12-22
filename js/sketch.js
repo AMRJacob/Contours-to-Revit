@@ -1942,8 +1942,8 @@ export function createSketch(ctx) {
     return src && src !== o ? phaseOf(src) : 1;
   }
   function phases() { const S = new Set([1]); for (const k of ['masses', 'lots', 'drives', 'walks', 'utils', 'upts', 'islands', 'plants', 'trees']) for (const o of sk.model[k] || []) S.add(phaseOf(o)); return [...S].sort((a, b) => a - b); }
-  function quantities() {
-    const items = [];
+  function quantities(extra = []) {
+    const items = [...extra];
     const add = (kind, arr) => { for (const o of arr) { const r = measure(kind, o); if (r) items.push({ cat: r.cat, o, m: r.m, ph: phaseOf(o) }); } };
     add('mass', sk.model.masses); add('lot', sk.model.lots); add('drive', sk.model.drives); add('walk', sk.model.walks); add('util', sk.model.utils || []); add('upt', sk.model.upts || []);
     add('island', sk.model.islands); add('plant', sk.model.plants); add('tree', sk.model.trees);
@@ -3903,6 +3903,8 @@ export function createSketch(ctx) {
     setRunoff(r) { sk.model.runoff = r; save(); ctx.onChange?.(); },
     get costs() { return sk.model.costs || {}; },
     /** The user's cost table (and contingency %), kept with the project. */
+    /** On / off choices for the site design's components in the take-off (earth, pond, dwall, swale): { cat: { id: bool } }. */
+    get dzComp() { return sk.model.dzComp || {}; }, setDzComp(cat, id, on) { const c = sk.model.dzComp ||= {}; (c[cat] ||= {})[id] = on; save(); ctx.onChange?.(); },
     setCosts(costs, cont) { sk.model.costs = costs; if (cont !== undefined) sk.model.contingency = cont; save(); ctx.onChange?.(); },
     get contingency() { return Number.isFinite(sk.model.contingency) ? sk.model.contingency : null; },
     /** What the sketch shows, for an image legend: [{ label, color }]. */

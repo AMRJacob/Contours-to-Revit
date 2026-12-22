@@ -20,7 +20,7 @@ import { findTrees } from './trees.js?v=0.91.0';
 import { initRevit, revitSiteChanged } from './revit.js?v=0.91.0';
 import { createOptions, fileStore } from './options.js?v=0.91.0';
 import { drawSheet } from './sheet.js?v=0.91.0';
-import { budget, budgetCsv, parseCostCsv, KIND_LABEL } from './components.js?v=0.91.0';
+import { budget, budgetCsv, parseCostCsv, KIND_LABEL, componentsOf } from './components.js?v=0.91.0';
 import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.91.0';
 
 const VERSION = '0.91.0';
@@ -5261,6 +5261,33 @@ function projDetach() {
 // =====================================================================================================
 // ---------- Options (iterations) and the live numbers strip on the map ----------
 // =====================================================================================================
+/** The take-off: every sketched item, plus the site design's earthwork, ponds, walls and swales (their components on or off
+ *  for the whole plan, kept with the sketch). Quantities in ft / sf / cy whatever the site's units. */
+function dzItems() {
+  const site = state.result, out = [];
+  if (site && dz.design && dz.site === site && designChanged()) {
+    const m3 = site.units === 'm', toFt = m3 ? 1 / 0.3048 : 1, cy = v => (m3 ? v * 1.307951 : v / 27), comp = sketch.dzComp;      // earthwork comes in cf (ft sites) or m³
+    const ew = dz.design.earthwork((site.grid.s * site.toOut) ** 2);
+    if (ew.cut > 0 || ew.fill > 0) out.push({ cat: 'earth', o: { comp: comp.earth }, m: { cut: cy(ew.cut), fill: cy(ew.fill) } });
+    for (const f of dz.design.features) {
+      if (!f.out) continue;
+      if (f.type === 'pad' && f.p.pond) { const q = pondOf(f); if (!q) continue; const poly = Design.padOutline(f.geom, f.p.rot); let P = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) P += Math.hypot(poly[i][0] - poly[j][0], poly[i][1] - poly[j][1]); out.push({ cat: 'pond', o: { comp: comp.pond }, m: { sf: q.A * toFt * toFt, lf: P * site.toOut * toFt } }); }
+      else if (f.type === 'wall' && f.out.ends && f.out.len > 0) { const h = f.out.ends.map(e => Math.max(0, e.tw - e.bw)), L = f.out.len * toFt; out.push({ cat: 'dwall', o: { comp: comp.dwall }, m: { lf: L, face: L * (h[0] + 4 * h[1] + h[2]) / 6 * toFt } }); }
+      else if (f.type === 'swale' && f.out.len > 0) out.push({ cat: 'swale', o: { comp: comp.swale }, m: { lf: f.out.len * toFt } });
+    }
+  }
+  return out;
+}
+function takeoffAll() { return sketch.quantities(dzItems()); }
+/** Site design components turned off (so the cost table can offer them): [{ key, cat, id, label, unit, qty }]. */
+function dzOffRows() {
+  const m = new Map();
+  for (const it of dzItems()) for (const c of componentsOf(it.cat, it.o)) {
+    if (c.checked) continue; const q = Number(c.qty(it.m)) || 0; if (!q) continue;
+    const key = `${it.cat}.${c.id}`, r = m.get(key) || { key, cat: it.cat, id: c.id, label: c.label, unit: c.unit, qty: 0 }; r.qty += q; m.set(key, r);
+  }
+  return [...m.values()];
+}
 /** Live numbers for the plan on the map. Quantities only — no costs until a cost table exists. */
 function planMetrics() {
   const site = state.result, m = { u: site?.units || 'ft' };   // m.units is the home count
@@ -5275,7 +5302,7 @@ function planMetrics() {
   }
   try {
     const st = sketch.stats();
-    const b = budget(sketch.quantities(), sketch.costs, sketch.contingency);
+    const b = budget(takeoffAll(), sketch.costs, sketch.contingency);
     m.cost = b.priced ? b.total : null; m.unpriced = b.unpriced;
     m.tooClose = st.sepSet ? st.tooClose : null;
     m.fhOut = st.fhSet ? st.fhOut : null;
@@ -5422,7 +5449,7 @@ optEl.addEventListener('click', async e => {
   if (b.id === 'opt-more') { $('opt-menu').hidden = !$('opt-menu').hidden; $('opt-cmp-pop').hidden = true; return; }
   if (b.id === 'opt-cmp') { const p = $('opt-cmp-pop'); p.hidden = !p.hidden; $('opt-menu').hidden = true; $('cost-pop').hidden = true; if (!p.hidden) optCompare(); return; }
   if (b.id === 'opt-cost') { const p = $('cost-pop'); p.hidden = !p.hidden; $('opt-menu').hidden = true; $('opt-cmp-pop').hidden = true; if (!p.hidden) costRender(); return; }
-  if (b.dataset.cost === 'export') { const b2 = budget(sketch.quantities(), sketch.costs, sketch.contingency); saveBlob(`${state.result ? baseName(state.result) : 'site'}_budget.csv`, budgetCsv(b2, sketch.contingency), 'text/csv'); return; }
+  if (b.dataset.cost === 'export') { const b2 = budget(takeoffAll(), sketch.costs, sketch.contingency); saveBlob(`${state.result ? baseName(state.result) : 'site'}_budget.csv`, budgetCsv(b2, sketch.contingency), 'text/csv'); return; }
   if (b.dataset.cost === 'import') { costImport(); return; }
   const a = b.dataset.oa; if (!a) return;
   $('opt-menu').hidden = true;
@@ -5459,10 +5486,10 @@ $('q-pop').addEventListener('keydown', e => { e.stopPropagation(); if (e.key ===
 const money = v => v == null ? '' : `$${fmt(v, v < 100 ? 2 : 0)}`;
 function costRender() {
   const pop = $('cost-pop'); if (pop.hidden) return;
-  const b = budget(sketch.quantities(), sketch.costs, sketch.contingency);
+  const b = budget(takeoffAll(), sketch.costs, sketch.contingency);
   const focus = document.activeElement?.dataset?.ck || (document.activeElement?.id === 'cost-cont' ? '#cont' : null);
   const P = Object.keys(b.byPh).sort((x, y) => x - y), multi = P.length > 1, phC = l => multi ? P.map(p => `<td class="cq cph">${l.ph?.[p] ? l.unitCost != null ? money(l.ph[p] * l.unitCost) : `${fmt(l.ph[p], l.ph[p] >= 100 || Number.isInteger(Math.round(l.ph[p] * 1000) / 1000) ? 0 : 1)} ${l.unit}` : ''}</td>`).join('') : '', phF = k => multi ? P.map(p => `<td class="cq cph">${money(b.byPh[p][k])}</td>`).join('') : '';
-  const html = `<table><thead><tr><th style="text-align:left">Item</th><th>Qty</th><th>$ / unit</th><th>Total</th>${multi ? P.map(p => `<th class="cph" data-tip="phase">Ph ${p}</th>`).join('') : ''}</tr></thead><tbody>${b.lines.map(l => `<tr><td style="text-align:left">${escapeHtml(KIND_LABEL[l.cat] || l.cat)} — ${escapeHtml(l.label)}</td><td class="cq">${fmt(l.qty, Number.isInteger(Math.round(l.qty * 1000) / 1000) || l.qty >= 100 ? 0 : 1)} ${l.unit}</td><td><input type="text" inputmode="decimal" data-ck="${l.key}" value="${l.unitCost ?? ''}" placeholder="no source"></td><td class="cq">${money(l.total) || '—'}</td>${phC(l)}</tr>`).join('') || '<tr><td colspan="4" style="text-align:left">—</td></tr>'}</tbody>
+  const html = `<table><thead><tr><th style="text-align:left">Item</th><th>Qty</th><th>$ / unit</th><th>Total</th>${multi ? P.map(p => `<th class="cph" data-tip="phase">Ph ${p}</th>`).join('') : ''}</tr></thead><tbody>${b.lines.map(l => `<tr><td style="text-align:left">${DZC.includes(l.cat) ? `<input type="checkbox" class="cost-on" data-dzc="${l.key}" checked>` : ''}${escapeHtml(KIND_LABEL[l.cat] || l.cat)} — ${escapeHtml(l.label)}</td><td class="cq">${fmt(l.qty, Number.isInteger(Math.round(l.qty * 1000) / 1000) || l.qty >= 100 ? 0 : 1)} ${l.unit}</td><td><input type="text" inputmode="decimal" data-ck="${l.key}" value="${l.unitCost ?? ''}" placeholder="no source"></td><td class="cq">${money(l.total) || '—'}</td>${phC(l)}</tr>`).join('')}${dzOffRows().map(l => `<tr class="cost-off"><td style="text-align:left"><input type="checkbox" class="cost-on" data-dzc="${l.key}">${escapeHtml(KIND_LABEL[l.cat] || l.cat)} — ${escapeHtml(l.label)}</td><td class="cq">${fmt(l.qty, l.qty >= 100 ? 0 : 1)} ${l.unit}</td><td></td><td></td>${multi ? P.map(() => '<td></td>').join('') : ''}</tr>`).join('') || (b.lines.length ? '' : '<tr><td colspan="4" style="text-align:left">—</td></tr>')}</tbody>
     <tfoot><tr><td style="text-align:left">Subtotal <span class="src">${b.priced} of ${b.lines.length} priced</span></td><td></td><td></td><td class="cq">${money(b.subtotal)}</td>${phF('subtotal')}</tr>
     <tr><td style="text-align:left">Contingency</td><td></td><td><input type="text" inputmode="decimal" id="cost-cont" value="${sketch.contingency ?? ''}" placeholder="%"></td><td class="cq">${money(b.contingency)}</td>${phF('contingency')}</tr>
     <tr><td style="text-align:left">Total</td><td></td><td></td><td class="cq">${money(b.total)}</td>${phF('total')}</tr></tfoot></table>
@@ -5472,8 +5499,10 @@ function costRender() {
   if (focus) { const el = focus === '#cont' ? $('cost-cont') : pop.querySelector(`[data-ck="${focus}"]`); el?.focus(); }
 }
 function costNum(v) { const n = Number(String(v).replace(/[$,%\s]/g, '')); return String(v).trim() === '' || !Number.isFinite(n) ? null : n; }
+const DZC = ['earth', 'pond', 'dwall', 'swale'];
 optEl.addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset?.dzc) { const [c, id] = t.dataset.dzc.split('.'); sketch.setDzComp(c, id, t.checked); costRender(); optRenderNums(); return; }
   if (t.dataset?.ck) { const c = { ...sketch.costs }; const n = costNum(t.value); if (n == null) delete c[t.dataset.ck]; else c[t.dataset.ck] = n; sketch.setCosts(c); costRender(); optRenderNums(); }
   if (t.id === 'cost-cont') { sketch.setCosts({ ...sketch.costs }, costNum(t.value)); costRender(); optRenderNums(); }
 });
@@ -5553,11 +5582,12 @@ async function summarySheet() {
     const keys = [], label = new Map(), vals = rows.map(r => new Map(metricCells({ units: site.units, ...r.m }).map(([k, l, t]) => { if (!label.has(k)) { label.set(k, l); keys.push(k); } return [k, t]; })));
     options = { names: rows.map(r => r.name), cur: rows.findIndex(r => r.cur), rows: keys.filter(k => k !== 'none').map(k => [label.get(k), vals.map(v => v.get(k) ?? '—')]) };
   }
-  const B = budget(sketch.quantities(), sketch.costs, sketch.contingency); let cost = null;
+  const B = budget(takeoffAll(), sketch.costs, sketch.contingency); let cost = null;
   if (B.priced) {
     const by = new Map(); for (const l of B.lines) if (l.total != null) by.set(l.cat, (by.get(l.cat) || 0) + l.total);
     cost = { rows: [...by].map(([k, v]) => [KIND_LABEL[k] || k, money(v)]), total: money(B.total), note: B.priced < B.lines.length ? `${B.priced} of ${B.lines.length} items priced` : '' };
     if (B.contingency) cost.rows.push(['Contingency', money(B.contingency)]);
+    const P = Object.keys(B.byPh).sort((a, b) => a - b); if (P.length > 1) cost.phases = P.map(p => [`  Phase ${p}`, money(B.byPh[p].total)]);
   }
   const name = PROJ.list.find(p => p.id === PROJ.current)?.name || 'Site plan';
   const img = drawSheet({ title: name, option: OPTS.current()?.name || '', date: new Date().toLocaleDateString(), plan, planFt, unit: site.units === 'm' ? 'm' : 'ft', view, cells, options, cost,
