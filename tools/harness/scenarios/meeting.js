@@ -38,7 +38,7 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   // Option D: a bigger pond — from the Sketch, Select clicks the pond itself (no tab change), type a new width.
   await step('D-bigger-pond', async () => { await press('#opt-add'); await key('v'); await click(cx + 135, cy + 127); await page.waitForSelector('.dz-pop [data-k="pw"]', { timeout: 3000 }); await set('.dz-pop [data-k="pw"]', '220'); await page.waitForTimeout(500); });
   const D = await nums(); if (!/DETENTION/.test(D) || await page.evaluate(() => document.body.dataset.mode) !== 'design') fail('pond pick from the Sketch');
-  await step('compare', async () => { await press('#opt-cmp'); }); log('compare: ' + await page.$eval('#opt-cmp-pop', e => e.innerText.replace(/\s+/g, ' '))); await page.click('#opt-cmp');
+  await step('compare', async () => { await press('#opt-cmp'); }); log('compare: ' + await page.$eval('#opt-cmp-pop', e => e.innerText.replace(/\s+/g, ' '))); if ((await page.$$('#opt-cmp-pop .cmp-thumbs img')).length !== 4) fail('a picture per option in Compare'); await shot('A2b-compare'); await page.click('#opt-cmp');
   n = 0; await step('back-to-A', async () => { await press('.opt-chip'); }); await page.waitForTimeout(700); await page.waitForTimeout(500); const A2 = await nums(); if (A2 !== A) fail(`option A changed: ${A} → ${A2}`);
   await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1400); await page.evaluate(() => { const S = window.__c2r.sketch, b = S.extent(), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; window.__c2r.v3().aim([...c, window.__c2r.dz.design.proposedAt(...c)], (b[2] - b[0]) / 2.6, -20, 30); }); await page.waitForTimeout(500); await shot('A3-3d');
 };

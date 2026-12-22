@@ -5338,6 +5338,20 @@ const OPTS = createOptions({
     sketch.setPlan(plan?.sketch || null);
   },
   metrics: planMetrics,
+  /** The plan as it looks on the map now (grading + sketch overlays), 220 px wide, for Compare. */
+  thumb() {
+    const a = dzShown() && !dzCanvas.hidden ? dzCanvas : null, b = sketch.overlay(), W = b.width, H = b.height; if (!W || !H) return null;
+    // Cropped to what's drawn (sketch extent and the site design's features), on the overlays' own pixel grid.
+    const P = [], e = sketch.extent?.(), cw = map.getContainer().clientWidth || W, k = W / cw, S = (x, y) => { try { const q = dzScr(x, y); return q.every(Number.isFinite) ? q : null; } catch { return null; } };
+    if (e) P.push(S(e[0], e[1]), S(e[2], e[3]));
+    if (dz.design && dz.site === state.result) for (const f of dz.design.features) for (const q of f.type === 'pad' ? Design.padOutline(f.geom, f.p.rot) : f.geom.pts || []) P.push(S(q[0], q[1]));
+    const xs = P.filter(Boolean).map(q => q[0] * k), ys = P.filter(Boolean).map(q => q[1] * k); if (!xs.length) return null;
+    const m = 20 * k, x0 = Math.max(0, Math.min(...xs) - m), y0 = Math.max(0, Math.min(...ys) - m), x1 = Math.min(W, Math.max(...xs) + m), y1 = Math.min(H, Math.max(...ys) + m), sw = x1 - x0, sh = y1 - y0; if (!(sw > 4 && sh > 4)) return null;
+    const c = document.createElement('canvas'), w = 220, h = Math.max(60, Math.min(220, Math.round(w * sh / sw))); c.width = w; c.height = h;
+    const g = c.getContext('2d'), sc = Math.min(w / sw, h / sh), ox = (w - sw * sc) / 2, oy = (h - sh * sc) / 2;
+    g.fillStyle = '#20262b'; g.fillRect(0, 0, w, h); if (a) g.drawImage(a, x0, y0, sw, sh, ox, oy, sw * sc, sh * sc); g.drawImage(b, x0, y0, sw, sh, ox, oy, sw * sc, sh * sc);
+    return c.toDataURL('image/jpeg', 0.8);
+  },
   changed() { projTouch(); optRender(); },
 });
 
@@ -5445,7 +5459,7 @@ function optRender() {
 function optCompare() {
   const rows = OPTS.compare();
   const keys = [], labels = new Map(), vals = rows.map(r => { const m = new Map(); for (const [k, l, t, st] of metricCells({ units: state.result?.units, ...r.m })) { if (!labels.has(k)) { labels.set(k, l); keys.push(k); } m.set(k, [t, st]); } return m; });
-  $('opt-cmp-pop').innerHTML = `<table><thead><tr><th></th>${rows.map(r => `<th class="${r.cur ? 'on' : ''}" data-oid="${r.id}">${escapeHtml(r.name)}</th>`).join('')}</tr></thead><tbody>${keys.map(k => `<tr><td>${labels.get(k)}</td>${vals.map(v => { const [t, st] = v.get(k) || ['—', '']; return `<td class="${st}">${escapeHtml(t)}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
+  $('opt-cmp-pop').innerHTML = `<table><thead><tr><th></th>${rows.map(r => `<th class="${r.cur ? 'on' : ''}" data-oid="${r.id}">${escapeHtml(r.name)}</th>`).join('')}</tr>${rows.some(r => r.thumb) ? `<tr class="cmp-thumbs"><td></td>${rows.map(r => `<td data-oid="${r.id}">${r.thumb ? `<img src="${r.thumb}" alt="">` : ''}</td>`).join('')}</tr>` : ''}</thead><tbody>${keys.map(k => `<tr><td>${labels.get(k)}</td>${vals.map(v => { const [t, st] = v.get(k) || ['—', '']; return `<td class="${st}">${escapeHtml(t)}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
   if (!rows.length) $('opt-cmp-pop').hidden = true;
 }
 function optRenameInline(id) {
@@ -5461,7 +5475,7 @@ function optRenameInline(id) {
   inp.addEventListener('blur', () => done(true));
 }
 optEl.addEventListener('click', async e => {
-  const b = e.target.closest('button, th[data-oid]'); if (!b) return;
+  const b = e.target.closest('button, th[data-oid], .cmp-thumbs td[data-oid]'); if (!b) return;
   if (b.dataset.oid) { OPTS.switchTo(b.dataset.oid); return; }
   if (b.id === 'opt-add') { OPTS.duplicate(); return; }
   if (b.id === 'opt-more') { $('opt-menu').hidden = !$('opt-menu').hidden; $('opt-cmp-pop').hidden = true; return; }

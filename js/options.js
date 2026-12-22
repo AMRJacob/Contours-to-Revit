@@ -34,6 +34,7 @@ export function createOptions(hooks) {
     const o = current();
     o.plan = hooks.capture();
     try { o.metrics = hooks.metrics(); } catch { /* ignore */ }
+    try { o.thumb = hooks.thumb?.() || o.thumb || null; } catch { /* ignore */ }      // a small picture of the plan for Compare (not saved)
   }
   function switchTo(id) {
     if (id === O.cur) return;
@@ -48,7 +49,7 @@ export function createOptions(hooks) {
   function duplicate() {
     stash();
     const src = current();
-    const o = { id: uid(), name: nextName(), plan: JSON.parse(JSON.stringify(src.plan)), metrics: src.metrics };
+    const o = { id: uid(), name: nextName(), plan: JSON.parse(JSON.stringify(src.plan)), metrics: src.metrics, thumb: src.thumb };
     O.list.splice(O.list.indexOf(src) + 1, 0, o);
     O.cur = o.id;
     hooks.changed();
@@ -88,7 +89,7 @@ export function createOptions(hooks) {
   /** Numbers for every option (the current one live). */
   function compare() {
     stash();
-    return O.list.map(o => ({ id: o.id, name: o.name, cur: o.id === O.cur, m: o.metrics || {} }));
+    return O.list.map(o => ({ id: o.id, name: o.name, cur: o.id === O.cur, m: o.metrics || {}, thumb: o.thumb || null }));
   }
   /** For the project file: every option, the current one freshly captured. */
   function exportAll() {
