@@ -43,5 +43,14 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   const fh = pts.filter(p => p.st === 'hydrant'), lp = pts.filter(p => p.st === 'light');
   if (fh.length !== 2 || Math.abs(fh[0].x + 150) > 0.5 || Math.abs(fh[1].x - 150) > 0.5) fail('hydrants every 300 ft from half a spacing');
   if (lp.length !== 6 || lp.some(p => Math.abs(Math.abs(p.y) - 16) > 0.2)) fail('lights every 100 ft at 16 ft off');
+  // A rain garden (Planting tool, Rain chip) with an 18 in media depth: media in CY, an overflow, its own DXF layer.
+  await page.keyboard.press('Escape'); await page.keyboard.press('j'); await page.click('[data-ls="rain"]');
+  const g0 = await page.evaluate(() => { const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box, X = (b.xmin + b.xmax) / 2, Y = (b.ymin + b.ymax) / 2; return [window.__c2r.toScreen([X - 40 * f, Y + 120 * f]), window.__c2r.toScreen([X + 40 * f, Y + 90 * f])]; });
+  const bx = await page.locator('#map').boundingBox();
+  await page.mouse.move(bx.x + g0[0][0], bx.y + g0[0][1]); await page.mouse.down(); await page.mouse.move(bx.x + g0[1][0], bx.y + g0[1][1], { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(100);
+  const rg = await page.evaluate(() => { const S = window.__c2r.sketch, p = S.model.plants.at(-1); return p && { ls: p.ls, id: p.id }; }); if (rg?.ls !== 'rain') fail('rain garden from the chip: ' + JSON.stringify(rg));
+  await page.keyboard.press('Escape'); await page.keyboard.press('v'); await page.evaluate(id => window.__c2r.sketch.select({ kind: 'plant', id }), rg.id); await page.waitForSelector('.sk-card [data-k="mixIn"]'); await page.fill('.sk-card [data-k="mixIn"]', '18'); await page.keyboard.press('Enter'); await page.waitForTimeout(60);
+  const rq = await page.evaluate(() => { const r = window.__c2r.sketch.quantities(), g = k => r.find(x => x.key === k)?.qty; return { media: g('rain.media'), sf: window.__c2r.sketch._measure('plant', window.__c2r.sketch.model.plants.at(-1)).m.sf, over: g('rain.overflow'), dxf: window.__c2r.sketch.dxfItems().some(x => x.layer === 'C-STRM-BIOR') }; });
+  log('rain garden: ' + JSON.stringify(rq)); if (Math.abs(rq.media - rq.sf * 1.5 / 27) > 0.1 || rq.over !== 1 || !rq.dxf) fail('rain garden quantities');
   void u2;
 };

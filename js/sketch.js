@@ -57,6 +57,7 @@ export const STRUCTS = [
   { id: 'cleanout', code: 'CO', label: 'Cleanout', ut: 'sewer' },
   { id: 'inlet', code: 'CI', label: 'Storm inlet', ut: 'storm' },
   { id: 'stormmh', code: 'SMH', label: 'Storm manhole', ut: 'storm' },
+  { id: 'headwall', code: 'HW', label: 'Headwall', ut: 'storm' },
   { id: 'transformer', code: 'TX', label: 'Transformer', ut: 'power' },
   { id: 'light', code: 'LP', label: 'Light pole', ut: 'power' },
 ];
@@ -69,6 +70,7 @@ export const LSCAPE = [
   { id: 'play', code: 'Play', label: 'Playground', cat: 'play', color: '#dcae6e' },
   { id: 'dog', code: 'Dog', label: 'Dog park', cat: 'dogpark', color: '#bfcf86', fence: true },
   { id: 'garden', code: 'Garden', label: 'Community garden', cat: 'garden', color: '#6f9a4a', fence: true },
+  { id: 'rain', code: 'Rain', label: 'Rain garden / bioretention', cat: 'rain', color: '#5fa8a0' },
 ];
 const lsOf = o => LSCAPE.find(x => x.id === (o?.ls || 'bed')) || LSCAPE[0];
 // Diagram tab tools (same model; annotations instead of modelling).
@@ -1857,7 +1859,7 @@ export function createSketch(ctx) {
         <div class="skc-row skc-read" data-o="read"></div>`;
     }
     if (kind === 'plant') return `<div class="skc-row"><select data-k="ls">${LSCAPE.map(x => `<option value="${x.id}"${lsOf(o).id === x.id ? ' selected' : ''}>${x.label}</option>`).join('')}</select><button type="button" data-k="del" title="Delete (Del)">🗑</button></div><div class="skc-row skc-read" data-o="read"></div>
-      ${lsOf(o).id === 'bed' ? `<div class="skc-row"><span title="Planting mix depth — blank counts the mix by area">Mix depth</span>${num('mixIn', o.mixIn ?? '', 0, 48, 1, 42)}<span>in</span><span title="Plants in the bed">Plants</span>${num('plants', o.plants ?? '', 0, 9999, 1, 50)}</div>` : ''}`;
+      ${['bed', 'rain'].includes(lsOf(o).id) ? `<div class="skc-row"><span title="${lsOf(o).id === 'rain' ? 'Soil media' : 'Planting mix'} depth — blank counts it by area">${lsOf(o).id === 'rain' ? 'Media' : 'Mix'} depth</span>${num('mixIn', o.mixIn ?? '', 0, 48, 1, 42)}<span>in</span><span title="Plants in the bed">Plants</span>${num('plants', o.plants ?? '', 0, 9999, 1, 50)}</div>` : ''}`;
     if (kind === 'upt') return `<div class="skc-row"><select data-k="st">${STRUCTS.map(x => `<option value="${x.id}"${o.st === x.id ? ' selected' : ''}>${x.code} · ${x.label}</option>`).join('')}</select><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>`;
     if (kind === 'tree') return `<div class="skc-row"><select data-k="form">${[['broadleaf', 'Broadleaf'], ['pine', 'Pine'], ['cedar', 'Cedar']].map(([k, l]) => `<option value="${k}"${(o.form || 'broadleaf') === k ? ' selected' : ''}>${l}</option>`).join('')}</select><span>crown ⌀</span>${num('d', o.d, 3, 120, 1, 42)}<span>height</span>${num('h', o.h, 5, 150, 1, 42)}<span>${uLen()}</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>`;
     return `<div class="skc-row"><span>Planter island</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
@@ -3883,7 +3885,7 @@ export function createSketch(ctx) {
     for (const w of sk.model.walks) { const ww = (w.w || 5) * perFt(); add('C-WALK', 9, offsetLine(w.pts, ww / 2)); add('C-WALK', 9, offsetLine(w.pts, -ww / 2)); }
     for (const l of sk.model.lots) add('C-PRKG', 8, shapeOf(l), true);
     for (const i of sk.model.islands) add('L-PLNT-BED', 3, shapeOf(i, 'island'), true);
-    for (const pl of sk.model.plants) { const LS = lsOf(pl); add({ bed: 'L-PLNT-BED', lawn: 'L-PLNT-TURF', pavers: 'L-SITE-PAVR', play: 'L-SITE-PLAY', dog: 'L-SITE-DOGP', garden: 'L-SITE-GRDN' }[LS.id], 3, shapeOf(pl), true); }
+    for (const pl of sk.model.plants) { const LS = lsOf(pl); add({ bed: 'L-PLNT-BED', lawn: 'L-PLNT-TURF', pavers: 'L-SITE-PAVR', play: 'L-SITE-PLAY', dog: 'L-SITE-DOGP', garden: 'L-SITE-GRDN', rain: 'C-STRM-BIOR' }[LS.id], 3, shapeOf(pl), true); }
     for (const t of sk.model.trees) { const c = t.pts[0], r = t.d / 2 * perFt(); add('L-PLNT-TREE', 3, Array.from({ length: 24 }, (_, k) => [c[0] + r * Math.cos(k * Math.PI / 12), c[1] + r * Math.sin(k * Math.PI / 12)]), true); }
     const UL = { water: 'C-UTIL-WATR', sewer: 'C-UTIL-SSWR', storm: 'C-UTIL-STRM', power: 'C-UTIL-POWR', gas: 'C-UTIL-NGAS', telecom: 'C-UTIL-COMM' }, UC = { water: 5, sewer: 3, storm: 94, power: 1, gas: 2, telecom: 30 };
     for (const u of sk.model.utils || []) { const U = utilOf(u.ut); add(UL[U.id], UC[U.id], u.pts); const i = Math.floor((u.pts.length - 1) / 2), a = u.pts[i], b = u.pts[i + 1]; if (a && b) add(UL[U.id] + '-TEXT', UC[U.id], [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]], false, `${U.code}${u.size ? ` ${u.size}"` : ''}${gravity(u) ? ` ${gravity(u).slope.toFixed(2)}%  INV ${gravity(u).i0.toFixed(2)} TO ${gravity(u).i1.toFixed(2)}` : ''}`); }
