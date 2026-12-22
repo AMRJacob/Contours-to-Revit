@@ -1,0 +1,47 @@
+// Services from mains: a straight road with homes both sides, a water main 8 ft right of the centreline; ticking
+// Services on the main runs one service to each home (lengths from the main to the front wall), into the take-off; a
+// second water main nearer one side takes those homes; undo; the proposed DXF gets the service layer.
+module.exports = async ({ page, shot, time, log, errors }) => {
+  const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
+  await page.click('.mode[data-mode="sketch"]');
+  await page.evaluate(() => { const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box, X = (b.xmin + b.xmax) / 2, Y = (b.ymin + b.ymax) / 2, p = (x, y) => [X + x * f, Y + y * f], m = JSON.parse(S.getPlan()); m.drives = [{ id: 'r1', w: 24, r: 20, walkL: 5, pts: [p(-300, 0), p(300, 0)] }]; S.setPlan(JSON.stringify(m)); S.select({ kind: 'drive', id: 'r1' }); });
+  await page.waitForSelector('.sk-card [data-k="setback"]'); await page.fill('.sk-card [data-k="setback"]', '15'); await page.keyboard.press('Enter');
+  await page.click('.sk-card [data-k="along"][data-side="LR"]'); await page.waitForTimeout(100);
+  await page.click('.sk-card .skc-more[data-more="copy"] summary'); await page.fill('.sk-card [data-cp="o"]', '8'); await page.selectOption('.sk-card [data-cp="as"]', 'u:water'); await page.click('.sk-card [data-k="offR"]'); await page.waitForTimeout(80);
+  const uid = await page.evaluate(() => { const S = window.__c2r.sketch, u = S._sk.model.utils[0]; S.select({ kind: 'util', id: u.id }); return u.id; });
+  await page.waitForSelector('.sk-card [data-k="svc"]');
+  await time('services-on', async () => { await page.click('.sk-card [data-k="svc"]'); await page.waitForTimeout(50); });
+  const st = () => page.evaluate(() => { const S = window.__c2r.sketch, M = S._sk.model, q = S.quantities(), row = k => q.find(r => r.key === k)?.qty || 0; return { homes: M.masses.filter(m => m.home).length, w: +row('home.wsvc').toFixed(1), s: +row('home.ssvc').toFixed(1), read: document.querySelector('.sk-card [data-o="read"]')?.textContent || '' }; });
+  const a = await st(); log('services: ' + JSON.stringify(a));
+  const per = await page.evaluate(() => { const S = window.__c2r.sketch, q = S._sk.model.masses.filter(m => m.home).map(m => S._measure('mass', m).m.svcW).sort((x, y) => x - y); return [q[0], q.at(-1)]; });
+  log('shortest / longest service: ' + per.map(v => v.toFixed(2)).join(' / ') + ' ft');
+  // Type A homes 24 ft deep: front walls 12 + 15 = 27 ft (+0.5 curb, +5 walk on the left) from the centreline; main at +8 right.
+  if (Math.abs(per[0] - 19.5) > 0.6 || Math.abs(per[1] - 40.5) > 0.6) fail('service lengths');
+  if (!(a.w > 0) || a.s) fail('water services only');
+  if (!/\d+ services/.test(a.read)) fail('card should count the services');
+  await page.evaluate(() => { const M = window.__c2r.map; M.setZoom(19, { animate: false }); }); await page.waitForTimeout(500); await shot('97-services'); await page.evaluate(() => window.__c2r.map.setZoom(17, { animate: false })); await page.waitForTimeout(200);
+  // A second water main on the left: the left homes switch to it (shorter runs).
+  await page.evaluate(() => window.__c2r.sketch.select({ kind: 'drive', id: 'r1' })); await page.waitForSelector('.sk-card [data-cp="o"]').catch(() => {});
+  if (!(await page.$('.sk-card [data-cp="o"]'))) await page.click('.sk-card .skc-more[data-more="copy"] summary');
+  await page.fill('.sk-card [data-cp="o"]', '8'); await page.selectOption('.sk-card [data-cp="as"]', 'u:water'); await page.click('.sk-card [data-k="offL"]'); await page.waitForTimeout(80);
+  const u2 = await page.evaluate(() => { const S = window.__c2r.sketch, u = S._sk.model.utils.at(-1); S.select({ kind: 'util', id: u.id }); return u.id; });
+  await page.waitForSelector('.sk-card [data-k="svc"]'); await page.click('.sk-card [data-k="svc"]'); await page.waitForTimeout(50);
+  const b = await st(); log('two mains: ' + JSON.stringify(b)); if (!(b.w < a.w)) fail('the left main should shorten the left services');
+  await page.keyboard.press('Escape'); await page.keyboard.press('Control+z'); await page.waitForTimeout(100);
+  const c = await st(); if (Math.abs(c.w - a.w) > 0.1) fail('undo should bring back the single-main lengths ' + JSON.stringify(c));
+  const dxf = await page.evaluate(() => window.__c2r.sketch.dxfItems?.().map(x => x.layer).filter(l => /SVC/.test(l)).length);
+  log('DXF service runs: ' + dxf); if (!(dxf > 0)) fail('service runs in the DXF');
+  // Hydrants every 300 ft on the main; light poles every 100 ft, 16 ft right of the road's centreline.
+  await page.evaluate(id => window.__c2r.sketch.select({ kind: 'util', id }), uid); await page.waitForSelector('.sk-card [data-k="svc"]');
+  if (!(await page.$('.sk-card [data-cp="d"]'))) await page.click('.sk-card .skc-more[data-more="copy"] summary');
+  await page.fill('.sk-card [data-cp="d"]', "300'"); await page.fill('.sk-card [data-cp="o"]', ''); await page.selectOption('.sk-card [data-cp="as"]', 's:hydrant'); await page.click('.sk-card [data-k="offL"]'); await page.waitForTimeout(80);
+  await page.evaluate(() => window.__c2r.sketch.select({ kind: 'drive', id: 'r1' })); await page.waitForSelector('.sk-card [data-k="w"]');
+  if (!(await page.$('.sk-card [data-cp="d"]'))) await page.click('.sk-card .skc-more[data-more="copy"] summary');
+  await page.fill('.sk-card [data-cp="d"]', "100'"); await page.fill('.sk-card [data-cp="o"]', "16'"); await page.selectOption('.sk-card [data-cp="as"]', 's:light'); await page.click('.sk-card [data-k="offR"]'); await page.waitForTimeout(80);
+  const pts = await page.evaluate(() => { const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box, X = (b.xmin + b.xmax) / 2, Y = (b.ymin + b.ymax) / 2; return (S.model.upts || []).map(u => ({ st: u.st, x: +((u.pts[0][0] - X) / f).toFixed(1), y: +((u.pts[0][1] - Y) / f).toFixed(1) })); });
+  log('structures: ' + JSON.stringify(pts));
+  const fh = pts.filter(p => p.st === 'hydrant'), lp = pts.filter(p => p.st === 'light');
+  if (fh.length !== 2 || Math.abs(fh[0].x + 150) > 0.5 || Math.abs(fh[1].x - 150) > 0.5) fail('hydrants every 300 ft from half a spacing');
+  if (lp.length !== 6 || lp.some(p => Math.abs(Math.abs(p.y) - 16) > 0.2)) fail('lights every 100 ft at 16 ft off');
+  void u2;
+};

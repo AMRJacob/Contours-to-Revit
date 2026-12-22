@@ -8,7 +8,7 @@ import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32T
 import { drawMap, hillshade, formatElev } from './render.js?v=0.91.0';
 import { Flow } from './flow.js?v=0.91.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch } from './sketch.js?v=0.91.0';
+import { createSketch, PH_COL } from './sketch.js?v=0.91.0';
 import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.91.0';
 import { initGps } from './gps.js?v=0.91.0';
 import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.91.0';
@@ -1216,14 +1216,14 @@ const LayersControl = L.Control.extend({
         <span class="lp-name">${l.label}</span>${l.hover ? `<button type="button" class="lp-h" data-hover="${l.hover}" aria-pressed="${!!visibility[l.hover]}" aria-label="${l.label}: info on hover" title="Info on hover — shows ${l.label.toLowerCase()} details beside the cursor on the map and in 3D">H</button>` : ''}
         <span class="lp-count">${l.note || ''}</span>
       </label>`;
-    el.innerHTML = '<div class="lp-title"><span>Layers</span><span class="lp-fold" aria-hidden="true">▾</span></div>' + LAYER_GROUPS.map(g => {
+    el.innerHTML = '<div class="lp-title" data-tip="layers"><span>Layers</span><span class="lp-fold" aria-hidden="true">▾</span></div>' + LAYER_GROUPS.map(g => {
       const ls = g.keys.map(k => LAYERS.find(l => l.key === k)).filter(Boolean);
       const single = ls.length === 1;
       return `<div class="lp-group${single ? ' lp-single' : ''}${lpOpen.has(g.key) ? ' open' : ''}" data-group="${g.key}">
         <div class="lp-ghead"><input type="checkbox" class="lp-gchk" aria-label="${g.label}"><svg class="lp-gic" viewBox="0 0 24 24" aria-hidden="true">${g.icon}</svg>
           <span class="lp-gname">${g.label}</span><span class="lp-gsum"></span>${single ? '' : '<button type="button" class="lp-caret" aria-label="Show the layers in this group">▾</button>'}</div>
         <div class="lp-items">${ls.map(row).join('')}</div></div>`;
-    }).join('') + '<div class="lp-foot">Shown layers go into the preview, PNG &amp; DXF</div>';
+    }).join('');
     L.DomEvent.disableClickPropagation(el);
     L.DomEvent.disableScrollPropagation(el);
     // The H switch beside Parcels / Zoning / Flood zones: info card on hover for that layer.
@@ -5272,6 +5272,7 @@ function planMetrics() {
       const r = sketch.runoff;
       if (site.units !== 'm' && [r.ci, r.cp, r.i].every(Number.isFinite)) { const f = m.impPct / 100; m.qPeak = (r.ci * f + r.cp * (1 - f)) * r.i * m.acres; }
     }
+    const P = sketch.phases(); if (P.length > 1) m.phHomes = P.map(p => sketch.model.masses.filter(o => o.home && sketch.phaseOf(o) === p).length);
     Object.assign(m, { units: st.units, beds: st.beds, gfa: st.gfa, prov: st.prov, req: st.req, acc: st.acc, accReq: st.accReq, blocks: sketch.model.masses.length });
   } catch { /* (before the sketch is set up) */ }
   return m;
@@ -5330,6 +5331,7 @@ function metricCells(m) {
     if (m.tooClose != null) cells.push(['sep', 'Spacing', m.tooClose ? `${fmt(m.tooClose, 0)} close` : 'ok', m.tooClose ? 'bad' : 'ok']);
     if (m.fhOut != null) cells.push(['fh', 'Hydrants', m.fhOut ? `${fmt(m.fhOut, 0)} out` : 'ok', m.fhOut ? 'bad' : 'ok']);
   }
+  if (m.phHomes) cells.push(['ph', 'Homes by phase', m.phHomes.join(' · '), sketch.phaseView ? 'on' : '']);
   if (m.blocks > (m.units || 0)) cells.push(['blocks', 'Blocks', fmt(m.blocks - (m.units || 0), 0), '']);
   if (m.gfa) cells.push(['gfa', 'Floor area', optArea(u === 'm' ? m.gfa * 0.092903 : m.gfa, u), '']);      // (kept in sf)
   if (m.gfa && m.acres) cells.push(['far', 'FAR', fmt(m.gfa / (m.acres * SQFT_PER_ACRE), 2), '']);
@@ -5352,7 +5354,7 @@ function optRenderNums() {
   if (optEl.hidden) return;
   const cells = metricCells(planMetrics());
   const box = $('ms-nums');
-  const html = cells.map(([k, l, t, st]) => `<span class="ms-c${st ? ' ' + st : ''}" data-k="${k}"><small>${l}</small><b>${escapeHtml(t)}</b></span>`).join('');
+  const html = cells.map(([k, l, t, st]) => `<span class="ms-c${st ? ' ' + st : ''}" data-k="${k}"${k === 'ph' ? ' data-tip="phase-view"' : ''}><small>${l}</small><b>${k === 'ph' ? t.split(' · ').map((x, i) => `<i style="color:${PH_COL[i % PH_COL.length]};font-style:normal">${escapeHtml(x)}</i>`).join(' · ') : escapeHtml(t)}</b></span>`).join('');
   if (box.dataset.html === html) return;
   box.dataset.html = html;
   box.innerHTML = html;
@@ -5418,6 +5420,7 @@ optEl.addEventListener('dblclick', e => { const b = e.target.closest('.opt-chip'
 document.addEventListener('mousedown', e => { if (!e.target.closest('#mstrip')) { $('opt-menu').hidden = true; $('opt-cmp-pop').hidden = true; $('cost-pop').hidden = true; $('q-pop').hidden = true; } });
 // Click Impervious / Peak Q on the strip: the Rational Method inputs (the user's own C and i; nothing built in).
 $('ms-nums').addEventListener('click', e => {
+  if (e.target.closest('[data-k="ph"]')) { sketch.phaseView = !sketch.phaseView; optRenderNums(); return; }
   const c = e.target.closest('[data-k="imp"], [data-k="q"]'); if (!c) return;
   const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true;
   if (p.hidden) return;
@@ -5443,10 +5446,11 @@ function costRender() {
   const pop = $('cost-pop'); if (pop.hidden) return;
   const b = budget(sketch.quantities(), sketch.costs, sketch.contingency);
   const focus = document.activeElement?.dataset?.ck || (document.activeElement?.id === 'cost-cont' ? '#cont' : null);
-  const html = `<table><thead><tr><th style="text-align:left">Item</th><th>Qty</th><th>$ / unit</th><th>Total</th></tr></thead><tbody>${b.lines.map(l => `<tr><td style="text-align:left">${escapeHtml(KIND_LABEL[l.cat] || l.cat)} — ${escapeHtml(l.label)}</td><td class="cq">${fmt(l.qty, Number.isInteger(Math.round(l.qty * 1000) / 1000) || l.qty >= 100 ? 0 : 1)} ${l.unit}</td><td><input type="text" inputmode="decimal" data-ck="${l.key}" value="${l.unitCost ?? ''}" placeholder="no source"></td><td class="cq">${money(l.total) || '—'}</td></tr>`).join('') || '<tr><td colspan="4" style="text-align:left">—</td></tr>'}</tbody>
-    <tfoot><tr><td style="text-align:left">Subtotal <span class="src">${b.priced} of ${b.lines.length} priced</span></td><td></td><td></td><td class="cq">${money(b.subtotal)}</td></tr>
-    <tr><td style="text-align:left">Contingency</td><td></td><td><input type="text" inputmode="decimal" id="cost-cont" value="${sketch.contingency ?? ''}" placeholder="%"></td><td class="cq">${money(b.contingency)}</td></tr>
-    <tr><td style="text-align:left">Total</td><td></td><td></td><td class="cq">${money(b.total)}</td></tr></tfoot></table>
+  const P = Object.keys(b.byPh).sort((x, y) => x - y), multi = P.length > 1, phC = l => multi ? P.map(p => `<td class="cq cph">${l.ph?.[p] ? l.unitCost != null ? money(l.ph[p] * l.unitCost) : `${fmt(l.ph[p], l.ph[p] >= 100 || Number.isInteger(Math.round(l.ph[p] * 1000) / 1000) ? 0 : 1)} ${l.unit}` : ''}</td>`).join('') : '', phF = k => multi ? P.map(p => `<td class="cq cph">${money(b.byPh[p][k])}</td>`).join('') : '';
+  const html = `<table><thead><tr><th style="text-align:left">Item</th><th>Qty</th><th>$ / unit</th><th>Total</th>${multi ? P.map(p => `<th class="cph" data-tip="phase">Ph ${p}</th>`).join('') : ''}</tr></thead><tbody>${b.lines.map(l => `<tr><td style="text-align:left">${escapeHtml(KIND_LABEL[l.cat] || l.cat)} — ${escapeHtml(l.label)}</td><td class="cq">${fmt(l.qty, Number.isInteger(Math.round(l.qty * 1000) / 1000) || l.qty >= 100 ? 0 : 1)} ${l.unit}</td><td><input type="text" inputmode="decimal" data-ck="${l.key}" value="${l.unitCost ?? ''}" placeholder="no source"></td><td class="cq">${money(l.total) || '—'}</td>${phC(l)}</tr>`).join('') || '<tr><td colspan="4" style="text-align:left">—</td></tr>'}</tbody>
+    <tfoot><tr><td style="text-align:left">Subtotal <span class="src">${b.priced} of ${b.lines.length} priced</span></td><td></td><td></td><td class="cq">${money(b.subtotal)}</td>${phF('subtotal')}</tr>
+    <tr><td style="text-align:left">Contingency</td><td></td><td><input type="text" inputmode="decimal" id="cost-cont" value="${sketch.contingency ?? ''}" placeholder="%"></td><td class="cq">${money(b.contingency)}</td>${phF('contingency')}</tr>
+    <tr><td style="text-align:left">Total</td><td></td><td></td><td class="cq">${money(b.total)}</td>${phF('total')}</tr></tfoot></table>
     <div class="cost-acts"><button type="button" data-cost="import" data-tip="cost-import">Import costs…</button><button type="button" data-cost="export" data-tip="cost-export">Export CSV</button></div>`;
   if (pop.dataset.html === html) return;
   pop.dataset.html = html; pop.innerHTML = html;

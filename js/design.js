@@ -798,15 +798,33 @@ export function parseDesignKey(key) {
   return m ? { zone: Number(m[1]), x0: +m[2], y0: +m[3], s: +m[4], nx: +m[5], ny: +m[6] } : null;
 }
 
-/** Float32Array <-> base64 for design files. */
-export function f32ToB64(a) {
+/** Float32Array <-> base64 for design files. A mostly-untouched brush layer is written sparse ("z1:" + length + runs of
+ *  [zeros skipped, n values, …values]), which is far smaller; plain base64 when that is not. Both are read back. */
+const rawB64 = a => {
   const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
   let s = '';
   for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
   return btoa(s);
+};
+export function f32ToB64(a) {
+  const runs = [];
+  let i = 0;
+  while (i < a.length && runs.length < a.length / 2) {
+    let z = 0; while (i < a.length && a[i] === 0) { z++; i++; }
+    if (i >= a.length) break;
+    const st = i; while (i < a.length && a[i] !== 0) i++;
+    runs.push(z, i - st); for (let k = st; k < i; k++) runs.push(a[k]);
+  }
+  if (runs.length < a.length / 2 && a.length < 1 << 24) return `z1:${a.length}:` + rawB64(new Float32Array(runs));
+  return rawB64(a);
 }
 export function b64ToF32(b64) {
-  const s = atob(b64), u = new Uint8Array(s.length);
+  const m = /^z1:(\d+):/.exec(b64);
+  const s = atob(m ? b64.slice(m[0].length) : b64), u = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-  return new Float32Array(u.buffer);
+  const f = new Float32Array(u.buffer);
+  if (!m) return f;
+  const out = new Float32Array(Number(m[1]));
+  for (let j = 0, i = 0; j < f.length;) { i += f[j++]; const n = f[j++]; for (let k = 0; k < n; k++) out[i++] = f[j++]; }
+  return out;
 }

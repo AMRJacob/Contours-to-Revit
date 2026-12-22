@@ -360,7 +360,7 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 .eg-l { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 
 /* On-map feature editor */
-.dz-pop { position: absolute; left: 0; top: 0; z-index: 470; min-width: 210px; background: rgba(22,25,27,0.96); color: #ebe8e1; border: 1px solid rgba(232,145,63,0.7); border-radius: 8px; padding: 8px 10px 10px; font-family: var(--sans); font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
+.dz-pop { position: absolute; left: 0; top: 0; z-index: 470; min-width: 210px; max-width: 290px; background: rgba(22,25,27,0.96); color: #ebe8e1; border: 1px solid rgba(232,145,63,0.7); border-radius: 8px; padding: 8px 10px 10px; font-family: var(--sans); font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.35); }
 .dz-pop .pop-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: #e8913f; margin-bottom: 6px; }
 .dz-pop .pop-x { all: unset; cursor: pointer; font-size: 16px; line-height: 1; color: #b9b4aa; padding: 0 2px; }
 .dz-pop .pop-x:hover { color: #fff; }
@@ -1160,12 +1160,19 @@ body.theme-legend .dz-opts-h b { font-family: var(--display); color: var(--brass
 .sk-home input[type="number"] { width: 46px; }
 .skc-comp { margin-top: 6px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 4px; }
 .skc-comp summary { cursor: pointer; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: #aab3c2; }
+.skc-ph { float: right; display: inline-flex; gap: 3px; align-items: center; }
+.skc-ph::before { content: 'Ph'; font-size: 9.5px; color: #7d8696; margin-right: 2px; }
+.skc-ph button { min-width: 18px; height: 18px; padding: 0 4px; border-radius: 4px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); color: #aab3c2; font: 700 10.5px var(--mono, monospace); cursor: pointer; }
+.skc-ph button.on { background: var(--mode, #9c9cf2); color: #10131a; border-color: transparent; }
+.skc-ph button.on.inh { background: transparent; color: var(--mode, #9c9cf2); border-color: var(--mode, #9c9cf2); }
 .skc-c { display: flex; width: 100%; padding: 2px 0; }
 .skc-c span { flex: 1; }
 .skc-c em { font-style: normal; font: 11px ui-monospace, Menlo, Consolas, monospace; color: #c9cfda; }
 .opt-cost { min-width: 30px; padding: 0 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); font-weight: 700; }
 .opt-cost:hover { background: rgba(255,255,255,.14); }
 .cost-pop { right: 0; width: min(640px, 80vw); max-height: 65vh; overflow: auto; }
+.cost-pop:has(.cph) { width: min(880px, 94vw); }
+.cost-pop .cph { color: #c9cfdb; border-left: 1px solid rgba(255,255,255,.06); }
 .cost-pop table { width: 100%; }
 .cost-pop td.cq { font-family: ui-monospace, Menlo, Consolas, monospace; }
 .cost-pop input { width: 84px; background: #0b0e15; color: #fff; border: 1px solid rgba(255,255,255,.18); border-radius: 5px; padding: 2px 5px; font: 12px ui-monospace, Menlo, Consolas, monospace; text-align: right; }

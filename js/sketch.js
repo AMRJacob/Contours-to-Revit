@@ -37,6 +37,8 @@ const TOOLS = [
   { id: 'util', key: 'N', label: 'Utility', icon: '<path d="M3 17h6l3-8 3 8h6" stroke-dasharray="3 2"/><circle cx="12" cy="9" r="1.6" fill="currentColor"/>' },
 ];
 // Utility lines (schematic). Colours: APWA Uniform Color Code for marking underground utilities.
+// Phase colours (phase view and the strip's Homes by phase).
+export const PH_COL = ['#60a5fa', '#f472b6', '#34d399', '#f59e0b', '#a78bfa', '#f87171', '#2dd4bf', '#facc15', '#c084fc'];
 export const UTILS = [
   { id: 'water', label: 'Water', code: 'W', color: '#2f6fe0' },
   { id: 'sewer', label: 'Sanitary sewer', code: 'SS', color: '#1f9d55' },
@@ -439,9 +441,13 @@ export function createSketch(ctx) {
   }
   /** Parking along a road: stall size for a side, or null. d.pk = { L: 90 | 0 (parallel), R, W, D } — W × D typed, else the usual 9 × 18 (90°) or 8 × 22 (parallel). */
   function pkOf(d, side) {
-    const a = d.pk?.[side]; if (a !== 90 && a !== 0) return null;
+    const a = d.pk?.[side]; if (![90, 60, 45, 0].includes(a)) return null;
     const W = d.pk.W > 0 ? d.pk.W : a ? PARK_DEFAULTS.stallW : 8, D = d.pk.D > 0 ? d.pk.D : a ? PARK_DEFAULTS.stallL : 22;
-    return { a, dep: a ? D : W, pitch: a ? W : D };
+    if (a === 45 || a === 60) {          // angled: a W × D stall turned to the curb; depth from the curb D·sin a + W·cos a, W / sin a along it
+      const r = a * Math.PI / 180, dep = D * Math.sin(r) + W * Math.cos(r);
+      return { a, dep, pitch: W / Math.sin(r), lean: dep / Math.tan(r) };
+    }
+    return { a, dep: a ? D : W, pitch: a ? W : D, lean: 0 };
   }
   /** Width the parking adds on a side (native). */
   const pkExt = (d, side) => (pkOf(d, side)?.dep || 0) * perFt();
@@ -457,15 +463,15 @@ export function createSketch(ctx) {
       || lots.some(L => P.some(p => inPoly(L, ...p)) || L.some(p => inPoly(P, ...p))) || (bulb && P.some(p => Math.hypot(p[0] - end[0], p[1] - end[1]) < bulb + 2 * ft));
     for (const [side, sg] of [['L', 1], ['R', -1]]) {
       const K = pkOf(d, side); if (!K) continue;
-      const pit = K.pitch * ft, dep = K.dep * ft;
+      const pit = K.pitch * ft, dep = K.dep * ft, ln = K.lean * ft * (side === 'R' || d.oneWay ? 1 : -1);    // angled stalls lean with the traffic on their side
       for (let i = 0; i < n - 1; i++) {
         const a = d.pts[i], b = d.pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / (L || 1), uy = (b[1] - a[1]) / (L || 1), nx = -uy * sg, ny = ux * sg;
         const m0 = i === 0 ? (cut[0] ? (d.r ?? 15) * ft : 0) : dep, m1 = i === n - 2 ? (cut[1] ? (d.r ?? 15) * ft : 0) : dep;      // clear of aprons and corners
-        const cnt = Math.floor((L - m0 - m1) / pit + 1e-6); if (cnt < 2) continue;
-        const t0 = m0 + (L - m0 - m1 - cnt * pit) / 2, P = (t, o) => [a[0] + ux * t + nx * o, a[1] + uy * t + ny * o];
-        let run = null; const close = () => { if (run && run.n > 1) { R.bays.push([P(run.t, hw - 0.05 * ft), P(run.t + run.n * pit, hw - 0.05 * ft), P(run.t + run.n * pit, hw + dep), P(run.t, hw + dep)]); R.stalls.push(...run.S); R.n[side] += run.n; R.nb[side]++; } run = null; };
+        const cnt = Math.floor((L - m0 - m1 - Math.abs(ln)) / pit + 1e-6); if (cnt < 2) continue;
+        const t0 = m0 + (L - m0 - m1 - Math.abs(ln) - cnt * pit) / 2 + Math.max(0, -ln), P = (t, o) => [a[0] + ux * t + nx * o, a[1] + uy * t + ny * o];
+        let run = null; const close = () => { if (run && run.n > 1) { R.bays.push([P(run.t, hw - 0.05 * ft), P(run.t + run.n * pit, hw - 0.05 * ft), P(run.t + run.n * pit + ln, hw + dep), P(run.t + ln, hw + dep)]); R.stalls.push(...run.S); R.n[side] += run.n; R.nb[side]++; } run = null; };
         for (let k = 0; k < cnt; k++) {
-          const t = t0 + k * pit, S = [P(t, hw), P(t + pit, hw), P(t + pit, hw + dep), P(t, hw + dep)];
+          const t = t0 + k * pit, S = [P(t, hw), P(t + pit, hw), P(t + pit + ln, hw + dep), P(t + ln, hw + dep)];
           if (bad(S)) { close(); continue; }
           run ||= { t, n: 0, S: [] }; run.n++; run.S.push(S);
         }
@@ -899,6 +905,7 @@ export function createSketch(ctx) {
       const i = Math.floor((u.pts.length - 1) / 2), a = u.pts[i], b = u.pts[i + 1], q = a && b && scr([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
       if (q && !sel) { g.font = 'bold 10px system-ui, sans-serif'; const G = gravity(u), t = `${U.code}${u.size ? ` ${u.size}"` : ''}${G ? ` ${G.slope.toFixed(2)}%` : ''}`, w = g.measureText(t).width + 8; g.fillStyle = G && (G.low || G.shallow) ? 'rgba(153,27,27,.95)' : 'rgba(15,23,42,.85)'; g.beginPath(); g.roundRect(q[0] - w / 2, q[1] - 8, w, 16, 4); g.fill(); g.fillStyle = G && (G.low || G.shallow) ? '#fff' : U.color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, q[0], q[1] + 0.5); }
     }
+    for (const r of services().runs) { if (!path([r.a, r.b], false)) continue; g.lineWidth = 1.4; g.strokeStyle = utilOf(r.ut).color; g.globalAlpha = 0.9; g.stroke(); g.globalAlpha = 1; }
     for (const st of sk.model.upts || []) {
       const q = scr(st.pts[0]); if (!q) continue;
       const S = structOf(st.st), col = utilOf(S.ut).color, sel = sk.sel?.id === st.id;
@@ -939,6 +946,15 @@ export function createSketch(ctx) {
         if (P) { path(P); g.lineWidth = sel ? 2.5 : 1.25; g.strokeStyle = sel ? ORANGE : 'rgba(17,24,39,0.85)'; if (I.sheet) g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]); }
         else if (sel) for (const [a, b] of I.edges) if (m.v[a][2] < 1e-6 && m.v[b][2] < 1e-6) { g.beginPath(); g.moveTo(...scr(m.v[a])); g.lineTo(...scr(m.v[b])); g.lineWidth = 2.5; g.strokeStyle = ORANGE; g.stroke(); }
       }
+    }
+    // Phase view: every item washed in its phase's colour (strip › Homes by phase).
+    if (sk.phView && phases().length > 1) {
+      g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+      const col = o => PH_COL[(phaseOf(o) - 1) % PH_COL.length];
+      for (const m of sk.model.masses) { const P = m.prm?.pts || info(m).foot; if (!P || P.length < 3 || !path(P)) continue; g.fillStyle = col(m); g.globalAlpha = 0.55; g.fill(); g.globalAlpha = 1; g.lineWidth = 2; g.strokeStyle = col(m); g.stroke(); }
+      for (const [k, arr] of [['lot', sk.model.lots], ['island', sk.model.islands], ['plant', sk.model.plants]]) for (const o of arr) { if (!path(shapeOf(o, k))) continue; g.fillStyle = col(o); g.globalAlpha = 0.3; g.fill(); g.globalAlpha = 1; g.lineWidth = 2.5; g.strokeStyle = col(o); g.stroke(); }
+      for (const o of [...sk.model.drives, ...sk.model.walks, ...(sk.model.utils || [])]) { if (!path(o.pts, false)) continue; g.lineWidth = sk.model.drives.includes(o) ? 9 : 4; g.globalAlpha = 0.6; g.strokeStyle = col(o); g.stroke(); g.globalAlpha = 1; }
+      g.restore();
     }
     // Trees on top: crown, a few branch strokes, trunk dot.
     for (const t of sk.model.trees) {
@@ -1331,7 +1347,7 @@ export function createSketch(ctx) {
     if (sk.set !== 'sketch' || ['note', 'dim', 'revit'].includes(kind) || sk.sel2) return '';
     const c = sk.copy ||= {}, line = isLine(kind), P = dimBase(kind, o), e = kind === 'mass' && o.prm && P.length === 4 ? Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]) * 180 / Math.PI : 0;
     return more('copy', `<div class="skc-row"><span title="Copies spaced this far apart, on centre">Copy</span><input type="number" data-cp="n" min="1" max="200" value="${c.n || 1}" style="width:40px"><span>@</span><input type="text" data-cp="d" value="${escapeHtml(c.d || '')}" placeholder="30'" style="width:52px"><input type="number" data-cp="a" value="${c.a ?? ''}" placeholder="${((Math.round(e * 10) / 10) % 360)}" step="15" style="width:52px" title="Direction, degrees counter-clockwise from east (blank = along a building's first side)"><span>°</span><button type="button" data-k="cpGo" title="Make the copies">+</button></div>`
-      + (line ? `<div class="skc-row"><span title="A parallel line this far from this one's centre, on its left (L) or right (R) looking from the start">Offset</span><input type="text" data-cp="o" value="${escapeHtml(c.o || '')}" placeholder="10'" style="width:52px"><select data-cp="as">${[['', 'same'], ['walk', 'Sidewalk'], ['drive', 'Road'], ...UTILS.map(u => [`u:${u.id}`, u.label])].map(([v, l]) => `<option value="${v}"${(c.as || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><button type="button" data-k="offL">L</button><button type="button" data-k="offR">R</button></div>` : ''))
+      + (line ? `<div class="skc-row"><span title="A parallel line this far from this one's centre, on its left (L) or right (R) looking from the start. For a structure (FH, LP…): one every @ spacing along this line, or beside it at this offset (blank = on the line); the first at half a spacing from the start">Offset</span><input type="text" data-cp="o" value="${escapeHtml(c.o || '')}" placeholder="10'" style="width:52px"><select data-cp="as">${[['', 'same'], ['walk', 'Sidewalk'], ['drive', 'Road'], ...UTILS.map(u => [`u:${u.id}`, u.label]), ...STRUCTS.map(x => [`s:${x.id}`, `${x.code} every @`])].map(([v, l]) => `<option value="${v}"${(c.as || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><button type="button" data-k="offL">L</button><button type="button" data-k="offR">R</button></div>` : ''))
       .replace('<summary>More</summary>', `<summary>Copy${line ? ' · offset' : ''}</summary>`);
   }
   const cpVal = k => cardEl.querySelector(`[data-cp="${k}"]`)?.value ?? '';
@@ -1365,6 +1381,16 @@ export function createSketch(ctx) {
   }
   function offsetCopy(side) {
     const o = findSel(), kind = sk.sel?.kind, d = parseLen(cpVal('o')), as = cpVal('as'); if (!o || !isLine(kind)) return;
+    if (as.startsWith('s:')) {           // structures along the line (or beside it at the offset), one every "@" spacing, the first at half a spacing
+      const sp = parseLen(cpVal('d')); if (!(sp > 0)) { flash('Type the spacing in @, e.g. 300\''); return; }
+      const P = d > 0 ? offsetLine(o.pts, d * side) : o.pts.map(p => [...p]), L = lenOf(P), step = sp;
+      if (!(L > 0)) return;
+      before();
+      const at = t => { for (let i = 1; i < P.length; i++) { const l = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (t <= l || i === P.length - 1) { const f = l ? Math.min(1, t / l) : 0; return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * f, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * f]; } t -= l; } return P.at(-1); };
+      let n = 0; for (let t = step / 2; t <= L + 1e-6; t += step) { (sk.model.upts ||= []).push({ id: uid(), st: as.slice(2), pts: [at(t)] }); n++; }
+      if (!n) { unBefore(); return; }
+      sk.utilPt0 = as.slice(2); changed(); flash(`${n} placed`); return;
+    }
     if (!(d > 0)) { flash('Type the offset, e.g. 10\''); return; }
     const k = as === '' ? kind : as.startsWith('u:') ? 'util' : as;
     before();
@@ -1788,7 +1814,7 @@ export function createSketch(ctx) {
         <div class="skc-row"><span title="Centerline radius for every bend (blank = sharp corners); a bend below can have its own. Dragging a point afterwards keeps the shape as it is">Bends R</span>${num('bendR', bendOf(o) ?? '', 0, 5000, 5, 46)}<span title="Cul-de-sac at the end (E): pavement radius, blank = none">Cul-de-sac R</span>${num('culR', o.culR ?? '', 0, 200, 1, 46)}<span>ft</span></div>
         ${(() => { const r = o.rows?.L || o.rows?.R, t = r?.t || sk.homeType, T = homeTypeOf(t); return `<div class="skc-row skc-home"><span title="A row of homes along either side. The row follows the road: move it, bend it, widen it and the homes go along; other roads and lots are kept clear">Homes</span>${homeTypes().map(q => `<button type="button" class="hm-t${q.id === t ? ' on' : ''}" data-k="rowT" data-ht="${q.id}" title="${q.name} · ${q.w} × ${q.d} ft">${q.id}</button>`).join('')}<button type="button" data-k="along" data-side="L" class="${o.rows?.L ? 'on' : ''}" title="Left side">L</button><button type="button" data-k="along" data-side="R" class="${o.rows?.R ? 'on' : ''}" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button></div>
         <div class="skc-row"><span title="Spacing on centre (blank = width + 10 ft)">@</span>${num('rowOC', (r ? r.oc : sk.homeOC) ?? '', 0, 300, 1, 44).replace('>', ` placeholder="${T.w + 10}">`)}<span>ft o.c.</span>${num('setback', (r ? r.sb : sk.homeSetback) ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">ft back</span></div>`; })()}
-        <div class="skc-row"><span title="Stalls along the straight runs of each side (left / right looking from the start, S), clear of corners, other roads and lots; the curb, walk and homes move back behind them">Park</span>${['L', 'R'].map(q => `<select data-k="pk${q}">${[['', '—'], ['90', '90°'], ['0', 'Parallel']].map(([v, l]) => `<option value="${v}"${String(o.pk?.[q] ?? '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
+        <div class="skc-row"><span title="Stalls along the straight runs of each side (left / right looking from the start, S), clear of corners, other roads and lots; the curb, walk and homes move back behind them">Park</span>${['L', 'R'].map(q => `<select data-k="pk${q}">${[['', '—'], ['90', '90°'], ['60', '60°'], ['45', '45°'], ['0', 'Parallel']].map(([v, l]) => `<option value="${v}"${String(o.pk?.[q] ?? '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
         <div class="skc-row"><span title="Sidewalk along each side (0 = none)">Walk</span>${num('walkL', o.walkL || 0, 0, 30, 1, 38)}${num('walkR', o.walkR || 0, 0, 30, 1, 38)}<span>ft wide</span></div>
         <div class="skc-row skc-read" data-o="read"></div>
         ${more('drive', `${o.pk ? `<div class="skc-row"><span title="Stall width × length along this road (blank = 9 × 18 at 90°, 8 × 22 parallel: usual starting sizes, not a code)">Stall</span>${num('pkW', o.pk.W ?? '', 5, 40, 0.5, 40).replace('>', ' placeholder="width">')}<span>×</span>${num('pkD', o.pk.D ?? '', 8, 60, 0.5, 40).replace('>', ' placeholder="length">')}<span>ft</span></div>` : ''}<div class="skc-row"><span title="Curb return where it meets a lot or another aisle, and at curb cuts">Turn radius</span>${num('r', o.r ?? 15, 0, 60, 1, 42)}<span>ft</span>
@@ -1806,7 +1832,7 @@ export function createSketch(ctx) {
         <div class="skc-row"><span>Use</span><select data-k="use">${scheme().uses.map(u => `<option value="${u.key}"${u.key === o.use ? ' selected' : ''}>${escapeHtml(u.label)}</option>`).join('')}</select>
           <span>floor area</span>${num('gfa', o.gfa || 0, 0, 1e7, 100, 80)}<span>sf</span></div>
         <div class="skc-row skc-note">${o.gfa ? `${o.floors || '?'} floor levels with ${Math.round(o.gfa).toLocaleString()} sf of floors in Revit.` : 'No floors in what was sent — type the floor area for parking.'} Placed where Revit puts it, relative to the site's placement in that model.</div>${rvWhere(o)}`;
-    if (kind === 'util') return `<div class="skc-row"><select data-k="ut">${UTILS.map(u => `<option value="${u.id}"${utilOf(o.ut).id === u.id ? ' selected' : ''}>${u.label}</option>`).join('')}</select>${num('size', o.size ?? '', 0, 96, 1, 42)}<span>in</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>${['sewer', 'storm'].includes(utilOf(o.ut).id) ? (() => { const G = gravity(o), i = (k, v, ph, w, t) => num(k, v ?? '', -2000, 30000, 0.01, w).replace('>', ` placeholder="${ph}" title="${t}">`);
+    if (kind === 'util') return `<div class="skc-row"><select data-k="ut">${UTILS.map(u => `<option value="${u.id}"${utilOf(o.ut).id === u.id ? ' selected' : ''}>${u.label}</option>`).join('')}</select>${num('size', o.size ?? '', 0, 96, 1, 42)}<span>in</span>${SVC.includes(utilOf(o.ut).id) ? `<label class="skc-chk" data-tip="services"><input type="checkbox" data-k="svc"${o.svc ? ' checked' : ''}> Services</label>` : ''}<button type="button" data-k="del" title="Delete (Del)">🗑</button></div>${['sewer', 'storm'].includes(utilOf(o.ut).id) ? (() => { const G = gravity(o), i = (k, v, ph, w, t) => num(k, v ?? '', -2000, 30000, 0.01, w).replace('>', ` placeholder="${ph}" title="${t}">`);
         return `<div class="skc-row skc-nw"><span title="Invert elevations at the start (S) and end (E)">Inv.</span>${i('inv0', o.inv0, 'S', 60, 'Invert at the start')}${i('sl', o.sl, G ? G.slope.toFixed(2) : '%', 48, 'Slope, falling from the start')}<span>%</span>${i('inv1', Number.isFinite(o.sl) ? null : o.inv1, G ? G.i1.toFixed(2) : 'E', 60, 'Invert at the end')}</div>
         <div class="skc-row skc-nw"><span title="Your minimum slope and cover, for every gravity line; a line below either shows red">Min.</span>${i('minSlope', sk.model.minSlope, '—', 48, 'Minimum slope, your figure')}<span>%</span>${i('minCover', sk.model.minCover, '—', 48, 'Minimum cover over the pipe, your figure')}<span>${uLen()} cover</span></div>`; })() : ''}<div class="skc-row skc-read" data-o="read"></div>`;
     if (kind === 'walk') {
@@ -1832,7 +1858,7 @@ export function createSketch(ctx) {
   function measure(kind, o) {
     if (kind === 'dim') return null;
     const sf2 = sfPerNative2(), ft = 1 / perFt();
-    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; return { cat: o.home ? 'home' : o.shared || 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0, pad: o.pad ? area(padPoly(o)) * sf2 : 0 } }; }
+    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; const sv = services().by.get(o.id) || {}; return { cat: o.home ? 'home' : o.shared || 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0, pad: o.pad ? area(padPoly(o)) * sf2 : 0, svcW: sv.water || 0, svcS: sv.sewer || 0, svcE: sv.power || 0, svcG: sv.gas || 0, svcT: sv.telecom || 0 } }; }
     if (kind === 'lot') { const L = lotLayout(o), P = shapeOf(o); return { cat: 'lot', m: { sf: area(P) * sf2, lf: ringLen(P) * ft, stalls: L.total, acc: L.acc } }; }
     if (kind === 'drive') {
       const L = lenOf(o.pts) * ft, w = o.w || 24, side = t => ['curbL', 'curbR'].filter(k => (o[k] || 'cg') === t).length * L;
@@ -1848,6 +1874,32 @@ export function createSketch(ctx) {
     if (kind === 'upt') return { cat: structOf(o.st).id, m: { ea: 1 } };
     return null;
   }
+  // Services: a main with "Services" on feeds every home and shared building for which it is the nearest main of its kind
+  // with services on — a straight run from the point on the main nearest the building's centre to the nearest point of its wall.
+  const SVC = ['water', 'sewer', 'power', 'gas', 'telecom'];
+  const nearOn = (P, q) => { let best = null; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2)) : 0, p = [a[0] + dx * t, a[1] + dy * t], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (!best || d < best.d) best = { p, d }; } return best; };
+  function services() {
+    if (sk.svcC?.ver === sk.ver) return sk.svcC;
+    const out = { ver: sk.ver, runs: [], by: new Map(), n: new Map() };
+    const mains = (sk.model.utils || []).filter(u => u.svc && SVC.includes(utilOf(u.ut).id) && u.pts.length > 1);
+    if (mains.length) for (const m of sk.model.masses) {
+      if (!m.home && !m.shared) continue;
+      const R = m.prm?.pts?.length > 2 ? m.prm.pts.map(p => [p[0], p[1]]) : m.v.filter(p => p[2] < 1e-6).map(p => [p[0], p[1]]);
+      if (R.length < 3) continue;
+      const c = [R.reduce((t, p) => t + p[0], 0) / R.length, R.reduce((t, p) => t + p[1], 0) / R.length], ring = [...R, R[0]];
+      const best = {};
+      for (const u of mains) { const ut = utilOf(u.ut).id, q = nearOn(u.pts, c); if (q && (!best[ut] || q.d < best[ut].q.d)) best[ut] = { u, q }; }
+      const rec = {};
+      for (const [ut, { u, q }] of Object.entries(best)) {
+        const w = nearOn(ring, q.p), len = w.d / perFt();
+        out.runs.push({ ut, a: q.p, b: w.p, mid: m.id, uid: u.id }); rec[ut] = len;
+        const t = out.n.get(u.id) || { n: 0, lf: 0 }; t.n++; t.lf += len; out.n.set(u.id, t);
+      }
+      out.by.set(m.id, rec);
+    }
+    sk.svcC = out;
+    return out;
+  }
   /** Every item with its measures, for the take-off. */
   /** Hard surface drawn in the Sketch (sf): roofs (footprints), lots, roads + their walks, sidewalks, patios. Overlaps are not netted out. */
   function imperviousSf() {
@@ -1861,9 +1913,16 @@ export function createSketch(ctx) {
     sk.impC = { ver: sk.ver, t };
     return t;
   }
+  // Phase of an item: its own, else its road's (rows of homes, parking along) or its source line's (offset mains), else 1.
+  function phaseOf(o) {
+    if (o.ph) return o.ph;
+    const src = o.rd ? sk.model.drives.find(d => d.id === o.rd) : o.from?.id ? [...sk.model.drives, ...sk.model.walks, ...(sk.model.utils || [])].find(d => d.id === o.from.id) : null;
+    return src && src !== o ? phaseOf(src) : 1;
+  }
+  function phases() { const S = new Set([1]); for (const k of ['masses', 'lots', 'drives', 'walks', 'utils', 'upts', 'islands', 'plants', 'trees']) for (const o of sk.model[k] || []) S.add(phaseOf(o)); return [...S].sort((a, b) => a - b); }
   function quantities() {
     const items = [];
-    const add = (kind, arr) => { for (const o of arr) { const r = measure(kind, o); if (r) items.push({ cat: r.cat, o, m: r.m }); } };
+    const add = (kind, arr) => { for (const o of arr) { const r = measure(kind, o); if (r) items.push({ cat: r.cat, o, m: r.m, ph: phaseOf(o) }); } };
     add('mass', sk.model.masses); add('lot', sk.model.lots); add('drive', sk.model.drives); add('walk', sk.model.walks); add('util', sk.model.utils || []); add('upt', sk.model.upts || []);
     add('island', sk.model.islands); add('plant', sk.model.plants); add('tree', sk.model.trees);
     return takeoff(items);
@@ -1876,7 +1935,8 @@ export function createSketch(ctx) {
     // Every component: tick it in or out, and type its quantity to replace the measured one (blank = measured).
     // Components that measure 0 here (and have no typed quantity) wait behind "+ n more", so they can still be added.
     const zero = C.filter(c => !(c.auto(r.m) > 0) && !c.typed).length;
-    return `<details class="skc-comp"${sk.compOpen ? ' open' : ''}><summary data-tip="components">Components</summary>${C.filter(c => sk.compAll || c.auto(r.m) > 0 || c.typed).map(c => {
+    const ph = phaseOf(o), np = Math.min(9, Math.max(...phases()) + 1);
+    return `<details class="skc-comp"${sk.compOpen ? ' open' : ''}><summary data-tip="components">Components<span class="skc-ph" data-tip="phase">${Array.from({ length: np }, (_, i) => `<button type="button" data-k="ph" data-ph="${i + 1}" class="${ph === i + 1 ? 'on' : ''}${o.ph ? '' : ' inh'}">${i + 1}</button>`).join('')}</span></summary>${C.filter(c => sk.compAll || c.auto(r.m) > 0 || c.typed).map(c => {
       const a = c.auto(r.m) || 0;
       return `<div class="skc-chk skc-c${!a && !c.typed ? ' skc-zero' : ''}${c.typed ? ' skc-typed' : ''}"><label><input type="checkbox" data-comp="${c.id}"${c.checked ? ' checked' : ''}><span>${c.label}</span></label><input type="text" inputmode="decimal" data-cq="${c.id}" value="${c.typed ? c.qty(r.m) : ''}" placeholder="${q(a)}" title="Measured: ${fmtQ(a, c.unit)}. Type a quantity to use yours instead; blank goes back to the measured one."><em>${c.unit}</em></div>`;
     }).join('')}${zero ? `<button type="button" class="skc-more" data-k="compAll">${sk.compAll ? 'fewer' : `+ ${zero} more`}</button>` : ''}</details>`;
@@ -1922,7 +1982,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + copyHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -1934,7 +1994,7 @@ export function createSketch(ctx) {
       read.textContent = `${Lr.total} spaces (${Lr.acc} accessible${Lr.van ? `, ${Lr.van} van` : ''}) · ${Math.round(area(o.pts) * sfPerNative2() / Math.max(1, Lr.total))} sf per space${o.gr && ctx.autoOut?.(o.id) ? ` · ${(ctx.autoOut(o.id).slope * 100).toFixed(1)}%` : ''}`;
     } else if (kind === 'tree' || kind === 'upt' || kind === 'revit' || kind === 'dim') { /* nothing to read out */
     } else if (kind === 'util') {
-      const G = gravity(o); read.textContent = `${fmtLen(lenOf(o.pts))} long${G ? ` · ${G.i0.toFixed(2)} → ${G.i1.toFixed(2)} at ${G.slope.toFixed(2)}% · cover ${G.cov[0].toFixed(1)} to ${G.cov[1].toFixed(1)} ${uLen()}` : ''}`; read.style.color = G && (G.low || G.shallow) ? '#ff8a8a' : '';
+      const G = gravity(o); const SV = o.svc && services().n.get(o.id); read.textContent = `${fmtLen(lenOf(o.pts))} long${SV ? ` · ${SV.n} services, ${fmtLen(SV.lf * perFt())}` : ''}${G ? ` · ${G.i0.toFixed(2)} → ${G.i1.toFixed(2)} at ${G.slope.toFixed(2)}% · cover ${G.cov[0].toFixed(1)} to ${G.cov[1].toFixed(1)} ${uLen()}` : ''}`; read.style.color = G && (G.low || G.shallow) ? '#ff8a8a' : '';
     } else if (kind === 'drive' || kind === 'walk') {
       let Ln = 0; for (let i = 1; i < o.pts.length; i++) Ln += Math.hypot(o.pts[i][0] - o.pts[i - 1][0], o.pts[i][1] - o.pts[i - 1][1]);
       read.textContent = kind === 'walk' ? `${fmtLen(Ln)} long · ${fmtArea(Ln * (o.w || 5) * perFt() * sfPerNative2())}` : `${fmtLen(Ln)} long · steepest ${steepest(o.pts).toFixed(1)}%${o.pk ? ` · ${roadStalls(o).stalls.length} spaces` : ''}`;
@@ -1979,6 +2039,12 @@ export function createSketch(ctx) {
     }
     if (k === 'cpGo') { arrayCopy(); return; }
     if (k === 'offL' || k === 'offR') { offsetCopy(k === 'offL' ? 1 : -1); return; }
+    if (k === 'ph') {
+      e.preventDefault(); before();
+      const n = Number(b.dataset.ph), list = o.home && sk.homeAll ? sk.model.masses.filter(m => m.home === o.home) : [o];
+      for (const m of list) m.ph = n;
+      sk.lastPh = n; cardEl.dataset.sig = ''; changed(); return;
+    }
     if (k === 'compAll') { sk.compAll = !sk.compAll; cardEl.dataset.sig = ''; card(); return; }
     if (k === 'del') { removeSel(); return; }
     if (k.startsWith('bool-')) { combine(k.slice(5)); return; }
@@ -2082,6 +2148,7 @@ export function createSketch(ctx) {
     if (k === 'r') o.r = Math.max(0, Number.isFinite(v) ? v : 0);
     if (k === 'cut0' || k === 'cut1') { const c = cutsOf(o); c[k === 'cut0' ? 0 : 1] = t.checked; o.cut = c; }
     if (k === 'oneWay') { o.oneWay = t.checked; t.blur(); }
+    if (k === 'svc' && sk.sel.kind === 'util') { if (t.checked) o.svc = true; else delete o.svc; sk.utilSvc = t.checked; t.blur(); }
     if (k === 'curbL' || k === 'curbR') o[k] = t.value;
     if (k === 'ut' && sk.sel.kind === 'util') { o.ut = t.value; sk.utilType = t.value; }
     if (k === 'size' && sk.sel.kind === 'util') { if (t.value === '') delete o.size; else o.size = Math.max(0, Number.isFinite(v) ? v : 0); }
@@ -2492,7 +2559,7 @@ export function createSketch(ctx) {
       if (kind === 'lot') Object.assign(o, { stall: sk.lastStall || 90, shift: 0, angle: null, setback: 0, endIslands: false, islandEvery: 0 });
       else if (kind === 'drive') o.w = 24;
       else if (kind === 'walk') o.w = sk.walkW;
-      else if (kind === 'util') { o.ut = sk.utilType || 'water'; if (sk.utilSize) o.size = sk.utilSize; }
+      else if (kind === 'util') { o.ut = sk.utilType || 'water'; if (sk.utilSize) o.size = sk.utilSize; if (sk.utilSvc && SVC.includes(o.ut)) o.svc = true; }
       else if (kind === 'plant' && sk.lsType && sk.lsType !== 'bed') o.ls = sk.lsType;
       list(kind).push(o);
       sk.sel = { kind, id: o.id };
@@ -3696,6 +3763,7 @@ export function createSketch(ctx) {
     // Utilities: a coloured band on the ground along each line, a simple marker for each structure (symbols, not sizes).
     const byU = new Map(), uArr = id => { if (!byU.has(id)) { const a = []; byU.set(id, a); extra.push({ tris: a, color: utilOf(id).color, role: 'util' }); } return byU.get(id); };
     for (const l of sk.model.utils || []) for (let i = 0; i < l.pts.length - 1; i++) drape(...[l.pts[i], l.pts[i + 1]], 1.4 * perFt(), uArr(l.ut), false, 0.3);
+    for (const r of services().runs) drape(r.a, r.b, 0.7 * perFt(), uArr(r.ut), false, 0.3);
     const prism = (c, r, h, n, arr, z0 = 0, rot = 0) => {
       const g0 = zGround(c) + z0 * outPerFt(), top = g0 + h * outPerFt(), P = Array.from({ length: n }, (_, i) => [c[0] + r * perFt() * Math.cos(rot + i / n * 2 * Math.PI), c[1] + r * perFt() * Math.sin(rot + i / n * 2 * Math.PI)]);
       for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; arr.push(...c.slice(0, 2), top, ...a, top, ...b, top, ...a, g0 - 0.5, ...b, g0 - 0.5, ...b, top, ...a, g0 - 0.5, ...b, top, ...a, top); }
@@ -3768,6 +3836,7 @@ export function createSketch(ctx) {
     for (const t of sk.model.trees) { const c = t.pts[0], r = t.d / 2 * perFt(); add('L-PLNT-TREE', 3, Array.from({ length: 24 }, (_, k) => [c[0] + r * Math.cos(k * Math.PI / 12), c[1] + r * Math.sin(k * Math.PI / 12)]), true); }
     const UL = { water: 'C-UTIL-WATR', sewer: 'C-UTIL-SSWR', storm: 'C-UTIL-STRM', power: 'C-UTIL-POWR', gas: 'C-UTIL-NGAS', telecom: 'C-UTIL-COMM' }, UC = { water: 5, sewer: 3, storm: 94, power: 1, gas: 2, telecom: 30 };
     for (const u of sk.model.utils || []) { const U = utilOf(u.ut); add(UL[U.id], UC[U.id], u.pts); const i = Math.floor((u.pts.length - 1) / 2), a = u.pts[i], b = u.pts[i + 1]; if (a && b) add(UL[U.id] + '-TEXT', UC[U.id], [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]], false, `${U.code}${u.size ? ` ${u.size}"` : ''}${gravity(u) ? ` ${gravity(u).slope.toFixed(2)}%  INV ${gravity(u).i0.toFixed(2)} TO ${gravity(u).i1.toFixed(2)}` : ''}`); }
+    for (const r of services().runs) add(UL[r.ut] + '-SVC', UC[r.ut], [r.a, r.b]);
     for (const st of sk.model.upts || []) {
       const S = structOf(st.st), c = st.pts[0], r = 1.5 * perFt(), L = UL[S.ut];
       add(L, UC[S.ut], Array.from({ length: 12 }, (_, k) => [c[0] + r * Math.cos(k * Math.PI / 6), c[1] + r * Math.sin(k * Math.PI / 6)]), true);
@@ -3804,7 +3873,8 @@ export function createSketch(ctx) {
     },
     /** Select an item ({ kind, id }) or nothing (null). */
     select(s) { sk.sel = s; draw(); panel(); card(); },
-    autoGrades, trees3d, exportShapes, revit3d, pavedAreas, quantities, dxfItems, imperviousSf,
+    autoGrades, trees3d, exportShapes, revit3d, pavedAreas, quantities, dxfItems, imperviousSf, phases, phaseOf,
+    get phaseView() { return !!sk.phView; }, set phaseView(v) { sk.phView = !!v; draw(); },
     /** Rational Method inputs (the user's own): { ci, cp, i } — C for hard surface, C for the rest, intensity in/hr. */
     get runoff() { return sk.model.runoff || {}; },
     setRunoff(r) { sk.model.runoff = r; save(); ctx.onChange?.(); },
@@ -3862,6 +3932,6 @@ export function createSketch(ctx) {
     overlay: () => { draw(); return canvas; },
     hasContent: () => sk.model.masses.length + sk.model.lots.length + sk.model.islands.length + sk.model.drives.length > 0,
     refreshVisibility() { canvas.hidden = !visible(); draw(); },
-    _sk: sk, _perFt: () => perFt(),
+    _sk: sk, _perFt: () => perFt(), _measure: measure,
   };
 }

@@ -15,6 +15,11 @@ export const CATALOG = {
     C('water', 'Water service + meter', 'EA', m => 1),
     C('sewer', 'Sewer service', 'EA', m => 1),
     C('power', 'Electric service', 'EA', m => 1),
+    C('wsvc', 'Water service line', 'LF', m => m.svcW || 0),
+    C('ssvc', 'Sewer service line', 'LF', m => m.svcS || 0),
+    C('esvc', 'Electric service line', 'LF', m => m.svcE || 0),
+    C('gsvc', 'Gas service line', 'LF', m => m.svcG || 0),
+    C('tsvc', 'Telecom service line', 'LF', m => m.svcT || 0),
     C('walkup', 'Walk to door', 'EA', m => 1, false),
     C('drive', 'Driveway (curb to house, along a road)', 'LF', m => m.drv || 0, false),
     C('curbcut', 'Curb cut (along a road)', 'EA', m => (m.drv ? 1 : 0), false),
@@ -31,6 +36,11 @@ export const CATALOG = {
     C('water', 'Water service', 'EA', () => 1, false),
     C('sewer', 'Sewer service', 'EA', () => 1, false),
     C('power', 'Electric service', 'EA', () => 1, false),
+    C('wsvc', 'Water service line', 'LF', m => m.svcW || 0),
+    C('ssvc', 'Sewer service line', 'LF', m => m.svcS || 0),
+    C('esvc', 'Electric service line', 'LF', m => m.svcE || 0),
+    C('gsvc', 'Gas service line', 'LF', m => m.svcG || 0),
+    C('tsvc', 'Telecom service line', 'LF', m => m.svcT || 0),
   ]])),
   lot: [
     C('surface', 'Asphalt surface', 'SF', m => m.sf),
@@ -129,14 +139,14 @@ export function componentsOf(cat, o) {
 /** Totals by cost key `${cat}.${id}` over items [{ cat, o, m }]: { key → { cat, id, label, unit, qty } }. */
 export function takeoff(items) {
   const out = new Map();
-  for (const { cat, o, m } of items) {
+  for (const { cat, o, m, ph = 1 } of items) {
     for (const c of componentsOf(cat, o)) {
       if (!c.checked) continue;
       const q = Number(c.qty(m)) || 0;
       if (!q) continue;
       const key = `${cat}.${c.id}`;
-      const row = out.get(key) || { key, cat, id: c.id, label: c.label, unit: c.unit, qty: 0 };
-      row.qty += q;
+      const row = out.get(key) || { key, cat, id: c.id, label: c.label, unit: c.unit, qty: 0, ph: {} };
+      row.qty += q; row.ph[ph] = (row.ph[ph] || 0) + q;
       out.set(key, row);
     }
   }
@@ -154,7 +164,11 @@ export function budget(rows, costs = {}, contingencyPct = null) {
     return { ...r, unitCost: has ? u : null, total };
   });
   const cont = Number.isFinite(contingencyPct) ? sub * contingencyPct / 100 : 0;
-  return { lines, subtotal: sub, contingency: cont, total: sub + cont, priced, unpriced: lines.length - priced };
+  // By phase: each priced line split by the quantity in each phase; contingency at the same % of each phase.
+  const byPh = {};
+  for (const l of lines) for (const [p, q] of Object.entries(l.ph || {})) { const t = byPh[p] ||= { qty: 0, subtotal: 0 }; if (l.unitCost != null) t.subtotal += q * l.unitCost; }
+  for (const t of Object.values(byPh)) { t.contingency = Number.isFinite(contingencyPct) ? t.subtotal * contingencyPct / 100 : 0; t.total = t.subtotal + t.contingency; delete t.qty; }
+  return { lines, subtotal: sub, contingency: cont, total: sub + cont, priced, unpriced: lines.length - priced, byPh };
 }
 
 const csvCell = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -166,6 +180,8 @@ export function budgetCsv(b, contingencyPct) {
   rows.push(['subtotal', '', '', '', '', Math.round(b.subtotal * 100) / 100, '']);
   if (Number.isFinite(contingencyPct)) rows.push(['contingency', `Contingency ${contingencyPct}%`, '', '', '', Math.round(b.contingency * 100) / 100, 'yours']);
   rows.push(['total', '', '', '', '', Math.round(b.total * 100) / 100, '']);
+  const P = Object.keys(b.byPh || {}).sort((x, y) => x - y);
+  if (P.length > 1) for (const p of P) rows.push([`phase.${p}`, `Phase ${p} total${Number.isFinite(contingencyPct) ? ' with contingency' : ''}`, '', '', '', Math.round(b.byPh[p].total * 100) / 100, '']);
   return rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 

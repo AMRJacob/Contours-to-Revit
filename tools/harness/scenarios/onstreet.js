@@ -22,4 +22,15 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   if (Math.abs(d[0] - 45.5) > 0.05 || Math.abs(d[1] - 30.5) > 0.05) fail('homes should stand behind the parking');
   await shot('97-onstreet'); await page.keyboard.press('Escape');
   await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1300); await page.evaluate(() => { const v = window.__c2r.v3(), S = window.__c2r.sketch, b = S.extent(); v.aim([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, window.__c2r.dz.design.proposedAt((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)], (b[2] - b[0]) / 3, -30, 35); }); await page.waitForTimeout(400); await shot('98-onstreet-3d');
+  // 60° and 45° on the left: depth 18·sin a + 9·cos a from the curb, 9 / sin a along it; the homes move back to suit.
+  await page.click('.tab[data-view="plan"]').catch(() => {}); await page.waitForTimeout(300);
+  await page.evaluate(() => window.__c2r.sketch.select({ kind: 'drive', id: window.__c2r.sketch._sk.model.drives[0].id })); await page.waitForSelector('.sk-card [data-k="pkL"]');
+  for (const a of [60, 45]) {
+    await page.selectOption('.sk-card [data-k="pkL"]', String(a)); await page.waitForTimeout(120);
+    const g = await page.evaluate(() => { const S = window.__c2r.sketch, M = S._sk.model, f = S._perFt(), d = M.drives[0], y0 = d.pts[0][1], m = M.masses.find(q => q.id === d.rows.L.ids[0]); return { n: S.stats().street, wall: Math.min(...m.prm.pts.map(p => Math.abs(p[1] - y0) / f)) }; });
+    const r = a * Math.PI / 180, dep = 18 * Math.sin(r) + 9 * Math.cos(r);
+    log(`${a}°: ${JSON.stringify(g)} (depth ${dep.toFixed(2)})`);
+    if (Math.abs(g.wall - (12 + dep + 0.5 + 5 + 10)) > 0.1) fail(`${a}°: homes behind angled parking`);
+  }
+  await shot('97b-onstreet-angled');
 };
