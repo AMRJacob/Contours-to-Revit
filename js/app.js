@@ -3419,6 +3419,7 @@ function dzPopClose() { dz.sel = null; dzApplyTool(); dzFeatureList(); dzPopBuil
 function dzPopBuild() {
   const f = dz.sel && dz.design?.feature(dz.sel);
   dzPopId = f ? f.id : null;
+  dzOpts?.classList.toggle('sel-hidden', !!f && dz.mode === 'design');      // the selected feature's own editor stands in for the tool's options
   if (!f || dz.mode !== 'design') { dzPop.hidden = true; return; }
   const u = dz.site.units;
   const num = (k, label) => `<label>${label}<input type="number" step="0.01" data-k="${k}" inputmode="decimal"></label>`;
@@ -4749,7 +4750,7 @@ function dzFinishPoly() {
   dzPondDepth(f);
   dzSelect(f.id);
   dzAfterChange();
-  if (!Number.isFinite(f.p.elev)) { setStatus(`Pad ${f.out?.elev?.toFixed(2)} (ground at its centre)`); $('dz-pelev').focus(); }
+  if (!Number.isFinite(f.p.elev)) { setStatus(`Pad ${f.out?.elev?.toFixed(2)} (ground at its centre)`); { const el = dzPop.hidden ? $('dz-pelev') : dzPop.querySelector('[data-k="elev"]'); el?.focus(); el?.select?.(); } }
 }
 map.on('dblclick', () => { if (dz.mode === 'design' && dz.poly) dzFinishPoly(); });
 
@@ -4782,7 +4783,7 @@ function dzUp(xy, shift) {
     if (d.kind === 'pad') dzPondDepth(f);
     dzSelect(f.id);
     dzAfterChange();
-    if (d.kind === 'pad' && !Number.isFinite(f.p.elev)) { setStatus(`Pad ${f.out?.elev?.toFixed(2)} (ground at its centre)`); $('dz-pelev').focus(); }
+    if (d.kind === 'pad' && !Number.isFinite(f.p.elev)) { setStatus(`Pad ${f.out?.elev?.toFixed(2)} (ground at its centre)`); { const el = dzPop.hidden ? $('dz-pelev') : dzPop.querySelector('[data-k="elev"]'); el?.focus(); el?.select?.(); } }
   } else if (dz.edit) {
     const moved = dz.edit.moved;
     dz.edit = null;

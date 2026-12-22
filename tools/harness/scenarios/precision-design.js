@@ -25,4 +25,9 @@ module.exports = async ({ page, log, errors, shot }) => {
   const g = await page.evaluate(() => { const f = window.__c2r.dz.design.features.at(-1), S = window.__c2r.sketch, s = 10 * S._perFt(), P = window.__c2r.Design ? null : null; const o = f.out || {}; return { w: o.w, h: o.h, shape: f.geom.shape, geom: f.geom, rot: f.p.rot, s: s }; });
   log('grid pad: ' + JSON.stringify(g)); if (!(Math.abs(g.w / 10 - Math.round(g.w / 10)) < 0.01 && Math.abs(g.h / 10 - Math.round(g.h / 10)) < 0.01)) fail('pad sides should be whole grid steps');
   await shot('42-design-grid'); await page.keyboard.press('Escape'); await page.keyboard.press('z');
+  // Typing straight after drawing a pad sets its elevation (the pad's own editor has the focus).
+  await page.locator('[data-tool="pad"]:visible').first().click();
+  await page.mouse.move(cx - 200, cy + 60); await page.mouse.down(); await page.mouse.move(cx - 160, cy + 90, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(300);
+  for (const ch of '560') await page.keyboard.press(ch); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  const pe = await page.evaluate(() => window.__c2r.dz.design.features.at(-1).p.elev); log('pad elevation typed after drawing: ' + pe); if (pe !== 560) fail('typing after drawing a pad should set its elevation');
 };
