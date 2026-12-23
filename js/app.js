@@ -3380,25 +3380,31 @@ function pondOf(f) {
 }
 /** Ground inside the site that drains to the ponds (native area → acres by the caller): follows the proposed surface
  *  downhill, pits filling and spilling. Worked out when the page is idle after a change; null until then. */
-var drainC = { key: '', area: null, t: 0 };
+var drainC = { key: '', area: null, t: 0, memo: new Map() };
 function drainToPonds() {
   const des = dz.design, site = dz.site; if (!des || !site) return null;
   const ponds = des.features.filter(f => f.type === 'pad' && f.p.pond && f.out); if (!ponds.length) return null;
   const key = `${v3SiteId(site)}|${des.version}`; if (drainC.key === key) return drainC.area;
+  // The same ground and ponds as before (an option switched back, an undo): the figure is known — no wait, no stale number.
+  const g0 = des.g, st = Math.max(1, Math.ceil(Math.sqrt(g0.nx * g0.ny / 120000))), nx = Math.floor((g0.nx - 1) / st) + 1, ny = Math.floor((g0.ny - 1) / st) + 1, z = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = des.z[j * st * g0.nx + i * st];
+  const Q = ponds.map(f => Design.padOutline(f.geom, f.p.rot));
+  let h = 2166136261; const zi = new Int32Array(z.buffer); for (let k = 0; k < zi.length; k++) h = Math.imul(h ^ zi[k], 16777619);
+  const sig = `${v3SiteId(site)}|${h >>> 0}|${JSON.stringify(Q.map(P => P.map(p => p.map(v => Math.round(v * 100)))))}`;
+  if (drainC.memo.has(sig)) { drainC.key = key; drainC.area = drainC.memo.get(sig); return drainC.area; }
   clearTimeout(drainC.t);
   drainC.t = setTimeout(() => {
     if (dz.design !== des) return;
     if (`${v3SiteId(site)}|${des.version}` !== key) { drainToPonds(); return; }      // changed again meanwhile: wait for it to settle
-    const g0 = des.g, st = Math.max(1, Math.ceil(Math.sqrt(g0.nx * g0.ny / 120000))), nx = Math.floor((g0.nx - 1) / st) + 1, ny = Math.floor((g0.ny - 1) / st) + 1, z = new Float32Array(nx * ny);
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = des.z[j * st * g0.nx + i * st];
     const F = new Flow({ x0: g0.x0, y0: g0.y0, s: g0.s * st, nx, ny }, z, site.toOut || 1), hit = new Uint8Array(nx * ny), inP = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
-    const Q = ponds.map(f => Design.padOutline(f.geom, f.p.rot));
     let n = 0;
     for (const q of F.order) {                             // downstream nodes come first
       if (z[q] !== z[q]) continue;
       const to = F.to[q]; hit[q] = (to >= 0 && hit[to]) || Q.some(P => inP(P, g0.x0 + (q % nx) * g0.s * st, g0.y0 + Math.floor(q / nx) * g0.s * st)) ? 1 : 0; n += hit[q];
     }
-    drainC.key = key; drainC.area = n * (g0.s * st * (site.toOut || 1)) ** 2; optRenderNums(); pondNote();
+    drainC.key = key; drainC.area = n * (g0.s * st * (site.toOut || 1)) ** 2;
+    drainC.memo.set(sig, drainC.area); if (drainC.memo.size > 40) drainC.memo.delete(drainC.memo.keys().next().value);
+    optRenderNums(); pondNote();
   }, 350);
   return drainC.area;                                      // the last figure until the new one is ready
 }
