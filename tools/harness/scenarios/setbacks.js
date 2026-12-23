@@ -17,6 +17,12 @@ module.exports = async ({ page, shot, log, errors }) => {
   if (!b || b.n !== 4 || Math.abs(b.sf - 120000) > 5) fail('property line 400 × 300 = 120,000 sf');
   await page.waitForSelector('.sk-card [data-k="sb"]');
   await set('.sk-card [data-k="sb"]', '25');
+  // Typed side: Tab to the first edge's dimension, 450 ft.
+  await page.evaluate(() => { document.activeElement?.blur(); const S = window.__c2r.sketch; S.select({ kind: 'bound', id: S.model.bounds[0].id }); });
+  await page.keyboard.press('Tab'); await page.waitForTimeout(60); await page.keyboard.press('Control+a'); await typ('450'); await page.waitForTimeout(100);
+  const sf2 = await page.evaluate(() => window.__c2r.sketch.boundSf()); log('after typing the first side 450: ' + Math.round(sf2) + ' sf');
+  if (Math.abs(sf2 - 135000) > 5) fail('typed property line side (450 × 300)');
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(100);
   // A road through the middle that runs 100 ft past the east line, homes both sides.
   await page.keyboard.press('d');
   await page.mouse.click(cx - 175, cy - 150 + 45, { modifiers: ['Alt'] });
