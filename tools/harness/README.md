@@ -28,15 +28,16 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: â
 | structures | hydrants / manholes from the Utility tool, take-off counts, retype, move, delete / undo, hydrant reach check, Sketch layers in the proposed DXF |
 | dims | typed rectangle size, edge dimensions by click / Tab, placed dimensions, copy, offset, grid, spacing on a curve, stall sizes |
 | street | crossing roads with curbs, cul-de-sac and its walk, curb ramps, utilities and structures in plan and 3D |
-| grading | road held to 8 %, lot to 3 %, pads under a whole row: slope, level, tie-in, take-off, undo, rebuild time |
+| grading | road held to 8 %, typed start / end elevations, lot to 3 %, pads under a whole row: slope, level, tie-in, take-off, undo, rebuild time |
 | rows | homes and an offset main follow their road; gaps; type change; a road drawn through; live-drag frame time |
 | onstreet | 90Â° and parallel parking along a road: count, bays, homes behind it |
 | shared | extra home type, shared buildings |
 | sheet | summary sheet download, Fly |
-| meeting | the owner meeting by mouse and keys only, with action counts and times |
+| meeting | the owner meeting by mouse and keys only, with action counts and times (starts with a property line; To pond checked right after switching back; Compare differences) |
 | services | services from mains to homes (lengths, nearest main, undo, DXF), hydrants / light poles every n ft along a line, rain garden |
 | phases | phase from a road's card carries its rows; one home on its own; strip and phase view; cost table and CSV by phase; typed site area |
 | padwall | pads with 0 : 1 sides: retaining wall length / face area, less earthwork, 3D, back to slopes |
+| setbacks | property line (Y) by typed sides, typed side by Tab, setback, rows kept inside / let past, buildings over the setback line counted independently, per-edge setback, site area, DXF layers, undo, from a parcel, 3D dashes |
 
 The terrain is synthetic, the lidar point cloud is absent (that error is expected and filtered), and imagery
 is a stand-in, so screenshots show layout and behaviour, not real site data.

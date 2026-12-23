@@ -46,7 +46,9 @@ Read this whole file at the start of every nightly session, then `docs/NIGHTLY-L
 The Hot Springs site he has been working on: ~1,550 ft box between the US-270 bypass interchange and the Albert Pike Walmart. Plan a micro-home village on it (or the nearest workable open ground in that box): ~40–80 small homes in 2–4 house types, community building, parking, entry road with curbs, internal lanes, sidewalks/trails, landscape beds, stormwater detention, utilities. Keep this one design in the harness as the running "owner meeting" scenario and grow it each night.
 
 ## Target feature set (build toward, roughly in this order)
-Status after night 4 (v0.92.0): done — options/iterations + compare (with a picture of each option), live numbers strip
+Status after night 5 (v0.93.0): done — **property lines (Y, drawn, typed or taken from a parcel) with setbacks per edge, buildings over the
+setback line red and counted, rows of homes kept inside, property area as the site area, in plan / 3D / DXF**; **typed start / end elevations and a
+profile on a graded road**; **Compare shows each option's difference from the one on screen**; options/iterations + compare (with a picture of each option), live numbers strip
 (right-click to choose which show; typed site area), project file save/open (brush layer packed: 2.8 MB → 8 KB on the test
 project), right-click components with typed quantities, cost table (his costs only, CSV in/out, grouped by kind with subtotals,
 **by phase**), **phases** on every item (roads carry their rows, parking and offset mains; phase view on the plan), Present
@@ -59,8 +61,8 @@ home and shared building** (lengths in the take-off, plan, 3D, DXF), **structure
 light poles beside a road) that follow the line; landscape area types; **precision**: typed lengths / rectangle sizes, live edge
 dimensions, placed dimensions, copy at a spacing, offset by a distance, snap grid — **now also for the Site design tools**; one
 grouped toolbar (four columns on short screens), one key map, **one Select for Sketch and Site design**, one undo history.
-Open — accessible spaces along a road, swale ↔ pond sizing beyond the drainage area, editable road profile / vertical curves,
-plugin round-trip of curbs / pads, setbacks from a parcel line.
+Open — accessible spaces along a road, swale ↔ pond sizing beyond the drainage area, road profile points between the ends / vertical
+curves, plugin round-trip of curbs / pads, building separation from the property line by building type.
 
 1. **Interface overhaul (first, and revisited every night).**
    - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.

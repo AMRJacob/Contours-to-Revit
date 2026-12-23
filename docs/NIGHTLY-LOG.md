@@ -452,3 +452,62 @@ the current selection's handles; services are straight runs (no routing round ot
 - New cost keys: home.wsvc / ssvc / esvc / gsvc / tsvc, home.rwall / rwlf (and the same on shared buildings), earth.cut / fill / export / import,
   pond.each / outlet / seed / fence, dwall.face / lf, swale.lf, rain.media / mediasf / fabric / mulch / plants / overflow / underdrain, headwall.each.
 - His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).
+
+## 2026-12-22/23 — night 5 (v0.92.0 → v0.93.0)
+Run started 22:41 CST Dec 22 (04:41 UTC). Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated.
+
+### What changed
+- **Property line (`Y`, Site group of the toolbar, beside Demolish).** Drag a rectangle or click the corners; typed lengths / angles, Tab-typed
+  sides and snaps work as for lots (snaps include the Existing site's parcel lines). **Parcel** in the tool's options, then a click inside a parcel,
+  takes that parcel's whole outline. The card opens on its own with the **setback** focused; each edge can take its own under More (blank = the
+  line's). The setback line shows dashed inside it. Buildings (homes, shared buildings, blocks) past the setback line, or outside every property line,
+  turn red and count on the strip (**Setbacks n over / ok**, also in Compare and the summary sheet). **Rows of homes keep inside** the setback line
+  (a home that would cross it is left out and the row fills back in when the road, line or setback moves); untick *rows inside* to let them run past.
+  Its area becomes the **site area** behind Homes / ac, FAR, impervious % and Peak Q unless one is typed. Drawn in 3D (dashes on the ground) and in
+  the proposed DXF (`C-PROP`, `C-PROP-SBCK`). No setback values ship.
+- **Graded road: typed start / end elevations** (`EL S … E …` under Grade ≤). The profile reaches them as nearly as the grade limit allows; where it
+  can't, the elevations used show in amber beside them. Blank = the profile's own (shown as the placeholder).
+- **Road profile** in a graded road's card: existing ground (grey) and the road as graded (orange) from S to E, high / low elevations at the left.
+- **Compare**: under each option's figures, its difference from the option on screen (+9, −73,228 …); rows that are the same in every option fade.
+- **To pond** shows the right figure straight after switching options or undoing (it is remembered per ground and ponds); before, the previous
+  option's acreage showed for ~0.5 s.
+- **Compare pictures**: no selection handles, and the Site design layer is in every option's picture (Option A's used to differ by the mode it was
+  taken in).
+- **Toolbars** pick their columns from where they actually sit, Site design's bar included, and again when switching to 3D (in 3D the Site row was
+  under the numbers strip at 1600 × 950).
+
+### Controls moved / added (all existing functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| Demolish | toolbar group "Existing" | toolbar group "Site" (with Property) |
+| Property line | — | `Y`, Site group; card: setback, rows inside, per-edge setbacks under More |
+| Road end elevations, profile | — | road card under Grade ≤ (only when graded) |
+
+### Ease-of-use run (scenario `meeting`, mouse and keys only, software GL; actions / scripted time)
+**Property line 1,400 × 700 by typed sides + 20 ft setback 8 / 0.40 s (new)** · road with bend, cul-de-sac, walk, 8 % 9 / 0.72 s · homes both sides (64)
+2 / 0.34 s · parking along 1 / 0.28 s · water main 5 / 0.37 s · services + hydrants 7 / 0.58 s · community building + lot 6 / 0.96 s · pond 3 / 1.81 s ·
+Option B, swing the road 4 / 1.47 s (**63 homes now, was 72: the swung end runs past the property line and its homes stay inside**) · Option C, swap
+the homes 2 / 0.42 s · Option D, bigger pond 4 / 1.07 s · compare 1 / 0.39 s · back to A 1 / 0.66 s (To pond right at once). Same run at 1366 × 768: same
+counts, all steps pass.
+Friction found and fixed: no property line, so density and FAR ran over the whole 1,550 ft survey box (Homes / ac 1.2; 2.8 over the drawn 22.5 ac);
+B's homes beyond any likely property counted as units; To pond showed the previous option's figure; Compare made you subtract by eye; a
+selected road's handles in the Compare pictures; the 3D toolbar's last row under the strip.
+Still open: the numbers strip wraps to a second row at 1600 px with four options and every number on (right-click to hide some); a road's profile
+can't yet be set between its ends; homes can't be told apart from shared buildings in the setback count.
+
+### Checks
+- All 25 harness scenarios pass with no console errors (new: setbacks; added to: meeting, grading); meeting also at 1366 × 768. The scenarios touched
+  after the full run (meeting, exports, setbacks, toolbar) were run again after the version bump.
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to v0.92.0 on the synthetic site with an empty Sketch
+  (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c / 9098e3c68bbf).
+- Numbers checked in the scenarios: property line 400 × 300 = 120,000 sf (2.75 ac on the strip), typed side 450 → 135,000 sf; buildings over a 25 ft
+  setback counted independently (16 of 38) = the app's count; east edge at 0 → 14; parcel outline 200 × 150 = 150,000 sf; typed road start EL held
+  exactly at 8.00 %; blank goes back to the profile's elevation.
+- In-page medians, v0.93.0 vs v0.92.0 alternated on this machine (ms): metrics 6.1–8.7 vs 4.9–7.7, take-off 1.0–1.5 vs 0.8–1.5, option switch 57–95
+  vs 56–106, undo + redo 27–47 vs 28–42, frame 18–25 vs 23–25. A split timing of metrics showed the same spread for both builds (5.2–8.7 vs 5.4–7.7):
+  machine noise, no measured slowdown.
+- Screenshots looked at: property line and setback line in plan and 3D, red buildings over it, card, parcel pick, meeting Options A–D with the property,
+  Compare with differences and cleaned pictures, road card with EL and profile (typed end out of reach → amber), 3D toolbar columns, toolbars at 1600 and
+  1366 wide.
+- Not verified: the live site with real USGS / imagery / parcels (the parcel pick ran on a stand-in parcel), a real GPU, mobile, Revit plugin round-trip,
+  the new DXF layers in AutoCAD / Revit (read back only by the harness).
