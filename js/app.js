@@ -2753,6 +2753,7 @@ const sketch = createSketch({
     if (dz.site === site && designChanged()) { const z = dz.design.proposedAt(x, y); if (Number.isFinite(z)) return z; }
     return siteGroundAt(site, x, y);
   },
+  zExist: (x, y) => (state.result ? siteGroundAt(state.result, x, y) : NaN),
   /** Grading that follows a Sketch item, as built (null when it has none): { el, slope, z0, z1 }. */
   autoOut: id => (dz.site === state.result && dz.design?.autoOut.get(id)) || null,
   sideRatio: () => dz.params?.ratio || 3,
