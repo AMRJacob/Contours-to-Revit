@@ -5349,8 +5349,9 @@ const OPTS = createOptions({
   metrics: planMetrics,
   /** The plan as it looks on the map now (grading + sketch overlays), 220 px wide, for Compare. */
   thumb() {
-    const a = dzShown() && !dzCanvas.hidden ? dzCanvas : null, b = sketch.overlay(), W = b.width, H = b.height; if (!W || !H) return null;
+    let a = dzShown() && !dzCanvas.hidden ? dzCanvas : null; const b = sketch.overlayClean(), W = b.width, H = b.height; if (!W || !H) return null;
     // Cropped to what's drawn (sketch extent and the site design's features), on the overlays' own pixel grid.
+    if (a && dz.sel) { const keep = dz.sel; dz.sel = null; dzDraw(); const c2 = document.createElement('canvas'); c2.width = a.width; c2.height = a.height; c2.getContext('2d').drawImage(a, 0, 0); dz.sel = keep; dzDraw(); a = c2; }   // no selection handles in the picture
     const P = [], e = sketch.extent?.(), cw = map.getContainer().clientWidth || W, k = W / cw, S = (x, y) => { try { const q = dzScr(x, y); return q.every(Number.isFinite) ? q : null; } catch { return null; } };
     if (e) P.push(S(e[0], e[1]), S(e[2], e[3]));
     if (dz.design && dz.site === state.result) for (const f of dz.design.features) for (const q of f.type === 'pad' ? Design.padOutline(f.geom, f.p.rot) : f.geom.pts || []) P.push(S(q[0], q[1]));

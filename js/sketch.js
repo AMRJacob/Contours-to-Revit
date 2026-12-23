@@ -4063,6 +4063,13 @@ export function createSketch(ctx) {
     setShowLabels(on) { sk.showLabels = on; draw(); },
     /** The overlay canvas (labels, plan drawing) for image export. */
     overlay: () => { draw(); return canvas; },
+    /** The plan as drawn with nothing selected (for pictures): a copy, then the selection is drawn back. */
+    overlayClean() {
+      const sel = sk.sel, sel2 = sk.sel2, hov = sk.hov; if (!sel && !hov) { draw(); return canvas; }
+      sk.sel = null; sk.sel2 = null; sk.hov = null; draw();
+      const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; c.getContext('2d').drawImage(canvas, 0, 0);
+      sk.sel = sel; sk.sel2 = sel2; sk.hov = hov; draw(); return c;
+    },
     hasContent: () => sk.model.masses.length + sk.model.lots.length + sk.model.islands.length + sk.model.drives.length > 0,
     refreshVisibility() { canvas.hidden = !visible(); draw(); },
     /** The Sketch's grid, shared with the Site design tools. */
