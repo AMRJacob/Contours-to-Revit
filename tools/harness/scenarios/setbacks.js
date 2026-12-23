@@ -25,6 +25,10 @@ module.exports = async ({ page, shot, log, errors }) => {
   await page.waitForSelector('.sk-card [data-k="setback"]');
   await set('.sk-card [data-k="setback"]', '15');
   await page.click('.sk-card [data-k="along"][data-side="LR"]'); await page.waitForTimeout(200);
+  const inside = await page.evaluate(() => { const S = window.__c2r.sketch; return { homes: S.model.masses.filter(m => m.home).length, over: S.stats().sbOut }; });
+  log('rows inside (default): ' + JSON.stringify(inside)); if (!(inside.homes > 4) || inside.over !== 0) fail('rows keep inside the setback line');
+  await page.evaluate(() => { const S = window.__c2r.sketch; S.select?.({ kind: 'bound', id: S.model.bounds[0].id }); });
+  await page.waitForSelector('.sk-card [data-k="rowsIn"]'); await page.click('.sk-card [data-k="rowsIn"]'); await page.waitForTimeout(150);
   const chk = await page.evaluate(() => {
     const S = window.__c2r.sketch, M = S.model, f = S._perFt(), o = M.bounds[0], xs = o.pts.map(p => p[0]), ys = o.pts.map(p => p[1]);
     const r = [Math.min(...xs) + 25 * f, Math.min(...ys) + 25 * f, Math.max(...xs) - 25 * f, Math.max(...ys) - 25 * f];

@@ -1514,7 +1514,10 @@ export function createSketch(ctx) {
     // Other roads (with their walks) and lots are taken too.
     const ways = sk.model.drives.filter(q => q !== d).flatMap(q => { const W = ((q.w || 24) + 1) * perFt() + 2 * Math.max(q.walkL || 0, q.walkR || 0) * perFt(), L = q.pts.slice(1).map((p, i) => lanePoly(q.pts[i], p, W)), b = culBulb(q); return b ? [...L, b] : L; }).concat(sk.model.lots.map(l => l.pts), d.pts.slice(1).map((p, i) => lanePoly(d.pts[i], p, ((d.w || 24) + 0.8) * perFt())), roadStalls(d).bays);      // and this road itself, round a bend
     const hits = (P, Q) => overlap(bbox(P), bbox(Q)) && (P.some(p => inPoly(Q, ...p)) || Q.some(p => inPoly(P, ...p)) || P.some((a, i) => { const b = P[(i + 1) % P.length]; return Q.some((c, j) => { const e = Q[(j + 1) % Q.length], o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) !== o(a, b, e) && o(c, e, a) !== o(c, e, b); }); }));
-    const clash = ring => ways.some(Q => hits(ring, Q)) || taken.some(P => hits(ring, P)) || (bulb && ring.some(p => inPoly(bulb, ...p)));
+    // Property lines (unless one lets rows run past it): a home stays inside the setback line of the property it stands in.
+    const BL = (sk.model.bounds || []).map(o => ({ o, s: sbLine(o) })), keepIn = BL.length && !BL.every(q => q.o.rowsOut);
+    const outside = ring => { if (!keepIn) return false; const c = centroid(ring), q = BL.find(x => inPoly(x.o.pts, ...c)); return q ? !q.o.rowsOut && (!q.s || ring.some(p => !inPoly(q.s, ...p))) : true; };
+    const clash = ring => ways.some(Q => hits(ring, Q)) || taken.some(P => hits(ring, P)) || (bulb && ring.some(p => inPoly(bulb, ...p))) || outside(ring);
     for (const [side, sgn] of [['L', 1], ['R', -1]]) {
       if (!sides.includes(side)) continue;
       const walk = (d['walk' + side] || 0) * perFt();
@@ -1597,7 +1600,7 @@ export function createSketch(ctx) {
         if (m) delete m.rd; row.gaps.push(row.ts[i]); drop.push(i);
       });
       const T = homeTypeOf(row.t), near = sk.model.drives.filter(q => q !== d).map(q => [lineSig(q.pts), q.w, q.walkL, q.walkR, q.culR]);
-      const sig = JSON.stringify([lineSig(d.pts), d.w, d.pk || 0, d.walkL || 0, d.walkR || 0, d.culR || 0, row.t, row.oc || 0, row.sb || 0, row.gaps.length, T.w, T.d, near, M.lots.map(l => lineSig(l.pts)), M.masses.filter(free).map(m => lineSig(m.prm.pts))]);
+      const sig = JSON.stringify([lineSig(d.pts), d.w, d.pk || 0, d.walkL || 0, d.walkR || 0, d.culR || 0, row.t, row.oc || 0, row.sb || 0, row.gaps.length, T.w, T.d, near, M.lots.map(l => lineSig(l.pts)), M.masses.filter(free).map(m => lineSig(m.prm.pts)), (M.bounds || []).map(b => [lineSig(b.pts), b.sb || 0, b.sbE || 0, !!b.rowsOut])]);
       if (sig === row.sig && !drop.length) continue;
       const old = row.ids.filter((_, i) => !drop.includes(i)).map(id => byId.get(id));
       row.ids = old.map(m => m.id);
@@ -1911,7 +1914,7 @@ export function createSketch(ctx) {
     if (kind === 'bound') {
       const n = o.pts.length, sfA = area(o.pts) * sfPerNative2();
       return `<div class="skc-row"><b>Property line</b><span class="skc-read">${metric() ? `${fmt2(sfA * 0.092903 / 10000)} ha` : `${fmt2(sfA / 43560)} ac`}</span><span style="flex:1"></span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
-        <div class="skc-row"><span data-tip="setback">Setback</span>${num('sb', o.sb ?? '', 0, 500, 1, 46).replace('>', ' placeholder="0">')}<span>${uLen()}</span><span class="skc-read" data-o="sbn">${(() => { const k = overSetback().size; return k ? `<b class="bad">${k} over</b>` : ''; })()}</span></div>
+        <div class="skc-row"><span data-tip="setback">Setback</span>${num('sb', o.sb ?? '', 0, 500, 1, 46).replace('>', ' placeholder="0">')}<span>${uLen()}</span><label class="skc-chk" data-tip="rows-in"><input type="checkbox" data-k="rowsIn"${o.rowsOut ? '' : ' checked'}> rows inside</label><span class="skc-read" data-o="sbn">${(() => { const k = overSetback().size; return k ? `<b class="bad">${k} over</b>` : ''; })()}</span></div>
         ${more('bound', `<div class="skc-row skc-wrap">${Array.from({ length: n }, (_, i) => `<span title="Edge ${i + 1}: ${fmtLen(Math.hypot(o.pts[(i + 1) % n][0] - o.pts[i][0], o.pts[(i + 1) % n][1] - o.pts[i][1]))} (blank = the setback above)">${i + 1}</span>${num('sbE', o.sbE?.[i] ?? '', 0, 500, 1, 40).replace('>', ` data-i="${i}" placeholder="${o.sb ?? 0}">`)}`).join('')}</div>`)}`;
     }
     if (kind === 'plant') return `<div class="skc-row"><select data-k="ls">${LSCAPE.map(x => `<option value="${x.id}"${lsOf(o).id === x.id ? ' selected' : ''}>${x.label}</option>`).join('')}</select><button type="button" data-k="del" title="Delete (Del)">🗑</button></div><div class="skc-row skc-read" data-o="read"></div>
@@ -2071,7 +2074,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, kind === 'bound' && overSetback().size])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, o.rowsOut, kind === 'bound' && overSetback().size])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + copyHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -2243,6 +2246,7 @@ export function createSketch(ctx) {
     if (k === 'size' && sk.sel.kind === 'util') { if (t.value === '') delete o.size; else o.size = Math.max(0, Number.isFinite(v) ? v : 0); }
     if (k === 'mixIn' || k === 'plants') { if (t.value === '') delete o[k]; else o[k] = Math.max(0, Number.isFinite(v) ? v : 0); }
     if (k === 'sb' && sk.sel.kind === 'bound') { if (t.value === '' || !(v >= 0)) delete o.sb; else { o.sb = v; sk.lastSb = v; } }
+    if (k === 'rowsIn' && sk.sel.kind === 'bound') { if (t.checked) delete o.rowsOut; else o.rowsOut = true; t.blur(); }
     if (k === 'sbE' && sk.sel.kind === 'bound') { const q = { ...(o.sbE || {}) }, i = Number(t.dataset.i); if (t.value === '' || !(v >= 0)) delete q[i]; else q[i] = v; if (Object.keys(q).length) o.sbE = q; else delete o.sbE; }
     if ((k === 'setback' || k === 'rowOC') && sk.sel.kind === 'drive') {
       const V = t.value === '' ? null : Math.max(0, Number.isFinite(v) ? v : 0);
