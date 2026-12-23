@@ -511,3 +511,20 @@ can't yet be set between its ends; homes can't be told apart from shared buildin
   1366 wide.
 - Not verified: the live site with real USGS / imagery / parcels (the parcel pick ran on a stand-in parcel), a real GPU, mobile, Revit plugin round-trip,
   the new DXF layers in AutoCAD / Revit (read back only by the harness).
+
+### Ship
+- Pushed to main (checks passed), v0.93.0 at `3c10fb2` (13 commits, rebased on origin/main — nothing new there). The `nightly-2026-12-22` tag push
+  was cut off by the session's git proxy and the API route is refused (HTTP 403), same as nights 1–4. Rollback points: `6531d56` (before
+  tonight, v0.92.0) and `3c10fb2`.
+
+### Next
+- Road profile points between the ends (typed or dragged on the card's profile); vertical curves to a K value only with a cited source.
+- Accessible spaces along a road (needs a source; PROWAG / local rules), swale ↔ pond sizing.
+- Numbers strip: one row at 1600 px with four options.
+
+### Needs Jacob
+- Setbacks for the Hot Springs site (front / side / rear by zoning district) are his to enter; none ship. Parcel outlines are the Arkansas GIS Office
+  layer, for reference, not a boundary survey.
+- Home types and shared-building footprints, spacing and parking per home are still placeholders.
+- Unit costs, runoff C and i, hydrant reach and spacing, light spacing, minimum pipe slope and cover, and grade limits are his to enter; none ship.
+- His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).
