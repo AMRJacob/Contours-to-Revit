@@ -467,6 +467,7 @@ Run started 22:41 CST Dec 22 (04:41 UTC). Projects tool not available — `claud
   the proposed DXF (`C-PROP`, `C-PROP-SBCK`). No setback values ship.
 - **Graded road: typed start / end elevations** (`EL S … E …` under Grade ≤). The profile reaches them as nearly as the grade limit allows; where it
   can't, the elevations used show in amber beside them. Blank = the profile's own (shown as the placeholder).
+- **Bend elevations** (v0.93.1): a graded road's More has *Bend EL* for each bend, held the same way (placeholder = the elevation there now).
 - **Road profile** in a graded road's card: existing ground (grey) and the road as graded (orange) from S to E, high / low elevations at the left.
 - **Compare**: under each option's figures, its difference from the option on screen (+9, −73,228 …); rows that are the same in every option fade.
 - **To pond** shows the right figure straight after switching options or undoing (it is remembered per ground and ponds); before, the previous
@@ -482,6 +483,7 @@ Run started 22:41 CST Dec 22 (04:41 UTC). Projects tool not available — `claud
 | Demolish | toolbar group "Existing" | toolbar group "Site" (with Property) |
 | Property line | — | `Y`, Site group; card: setback, rows inside, per-edge setbacks under More |
 | Road end elevations, profile | — | road card under Grade ≤ (only when graded) |
+| Road bend elevations | — | road card › More › Bend EL (only when graded) |
 
 ### Ease-of-use run (scenario `meeting`, mouse and keys only, software GL; actions / scripted time)
 **Property line 1,400 × 700 by typed sides + 20 ft setback 8 / 0.40 s (new)** · road with bend, cul-de-sac, walk, 8 % 9 / 0.72 s · homes both sides (64)
@@ -492,8 +494,8 @@ counts, all steps pass.
 Friction found and fixed: no property line, so density and FAR ran over the whole 1,550 ft survey box (Homes / ac 1.2; 2.8 over the drawn 22.5 ac);
 B's homes beyond any likely property counted as units; To pond showed the previous option's figure; Compare made you subtract by eye; a
 selected road's handles in the Compare pictures; the 3D toolbar's last row under the strip.
-Still open: the numbers strip wraps to a second row at 1600 px with four options and every number on (right-click to hide some); a road's profile
-can't yet be set between its ends; homes can't be told apart from shared buildings in the setback count.
+Still open: the numbers strip wraps to a second row at 1600 px with four options and every number on (right-click to hide some); homes can't be
+told apart from shared buildings in the setback count.
 
 ### Checks
 - All 25 harness scenarios pass with no console errors (new: setbacks; added to: meeting, grading); meeting also at 1366 × 768. The scenarios touched
@@ -513,12 +515,14 @@ can't yet be set between its ends; homes can't be told apart from shared buildin
   the new DXF layers in AutoCAD / Revit (read back only by the harness).
 
 ### Ship
+- v0.93.1 (bend elevations) pushed after it: grading (typed bend 1.5 ft above the profile held within 0.07 ft at 8.00 %), meeting, roads, rows, street,
+  onstreet, exports (hashes unchanged), toolbar, setbacks, options, padwall, services, phases, budget, pond, village, tour and sheet re-run, all passing.
 - Pushed to main (checks passed), v0.93.0 at `3c10fb2` (13 commits, rebased on origin/main — nothing new there). The `nightly-2026-12-22` tag push
   was cut off by the session's git proxy and the API route is refused (HTTP 403), same as nights 1–4. Rollback points: `6531d56` (before
   tonight, v0.92.0) and `3c10fb2`.
 
 ### Next
-- Road profile points between the ends (typed or dragged on the card's profile); vertical curves to a K value only with a cited source.
+- Dragging the profile on the card; vertical curves to a K value only with a cited source.
 - Accessible spaces along a road (needs a source; PROWAG / local rules), swale ↔ pond sizing.
 - Numbers strip: one row at 1600 px with four options.
 
