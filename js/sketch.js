@@ -178,7 +178,7 @@ export function createSketch(ctx) {
   const centroid = P => { let x = 0, y = 0; for (const p of P) { x += p[0]; y += p[1]; } return [x / P.length, y / P.length]; };
   const bbox = P => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of P) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return [x0, y0, x1, y1]; };
   const overlap = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-  const list = kind => sk.model[LISTS[kind]] ?? (sk.model[LISTS[kind]] = []);
+  const list = kind => (LISTS[kind] === 'bounds' ? (sk.model.bounds ??= []) : sk.model[LISTS[kind]]);
   const ex3 = () => (sk.v3 ? ctx.ex3d?.() || 1 : 1);
   /** The two curb lines of a sidewalk, per segment: [[a, b], …]. */
   function walkEdges(w) {

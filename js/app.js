@@ -4151,7 +4151,7 @@ document.querySelectorAll('.tool').forEach(b => b.addEventListener('click', () =
 // mode + tool in one click. The four brushes share one Brush button (B cycles; the kind is picked in its options).
 const DZ_KEYS = { select: 'V', brush: 'B', slope: 'G', wall: 'W', pad: 'P', pond: 'O', swale: 'S', trees: 'X', bldgs: 'C' };
 const MAP_TOOLS = [
-  { g: '', t: [['*', 'select'], ['sketch', 'dim'], ['sketch', 'bound']] },
+  { g: '', t: [['*', 'select'], ['sketch', 'dim']] },
   { g: 'Grade', t: [['design', 'brush'], ['design', 'slope'], ['design', 'wall'], ['design', 'pad']] },
   { g: 'Roads', t: [['sketch', 'drive'], ['sketch', 'radius'], ['sketch', 'walk']] },
   { g: 'Parking', t: [['sketch', 'lot'], ['sketch', 'island']] },
@@ -4159,7 +4159,7 @@ const MAP_TOOLS = [
   { g: 'Landscape', t: [['sketch', 'plant'], ['sketch', 'tree'], ['design', 'trees']] },
   { g: 'Water', t: [['design', 'pond'], ['design', 'swale']] },
   { g: 'Utilities', t: [['sketch', 'util']] },
-  { g: 'Existing', t: [['design', 'bldgs']] },
+  { g: 'Site', t: [['sketch', 'bound'], ['design', 'bldgs']] },
 ];
 var dzBar = document.createElement('div'); dzBar.className = 'sketch-bar dz-bar m-bar'; dzBar.hidden = true;
 var dzOpts = document.createElement('div'); dzOpts.className = 'dz-opts'; dzOpts.hidden = true;
