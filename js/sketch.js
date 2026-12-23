@@ -3909,7 +3909,11 @@ export function createSketch(ctx) {
     for (const [a, b] of J.cuts) lines.push(a[0], a[1], z(...a) + 0.1, b[0], b[1], z(...b) + 0.1);
     for (const d of sk.model.drives) if (d.oneWay) for (const ar of driveArrows(d)) for (let i = 0; i < ar.length - 1; i++) { const [p, q] = [ar[i], ar[i + 1]]; lines.push(p[0], p[1], z(...p) + 0.1, q[0], q[1], z(...q) + 0.1); }
     if (lotPave.length) extra.unshift({ tris: lotPave, color: colorOf(scheme(), 'lot'), role: 'paving' });
-    return { lines, acc, islands, drives, marks, extra, stripe: colorOf(scheme(), 'stripe'), accColor: colorOf(scheme(), 'accessible'), lotColor: colorOf(scheme(), 'lot'), greenColor: colorOf(scheme(), 'green') };
+    // Property lines (and setback lines, fainter) draped on the ground as dashes, 12 ft on / 6 ft off.
+    const prop = [], propSb = [];
+    const dash = (P, arr) => { const on = 12 * perFt(), off = 6 * perFt(); for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let t = 0; t < L; t += on + off) { const t1 = Math.min(L, t + on), n = Math.max(1, Math.ceil((t1 - t) / (4 * perFt()))); for (let k = 0; k < n; k++) { const p = [a[0] + (b[0] - a[0]) * (t + (t1 - t) * k / n) / L, a[1] + (b[1] - a[1]) * (t + (t1 - t) * k / n) / L], q = [a[0] + (b[0] - a[0]) * (t + (t1 - t) * (k + 1) / n) / L, a[1] + (b[1] - a[1]) * (t + (t1 - t) * (k + 1) / n) / L]; arr.push(p[0], p[1], zGround(p) + 0.4, q[0], q[1], zGround(q) + 0.4); } } } };
+    for (const b of sk.model.bounds || []) { dash(b.pts, prop); const S = sbLine(b); if (S && S !== b.pts) dash(S, propSb); }
+    return { lines, acc, islands, drives, marks, extra, prop, propSb, stripe: colorOf(scheme(), 'stripe'), accColor: colorOf(scheme(), 'accessible'), lotColor: colorOf(scheme(), 'lot'), greenColor: colorOf(scheme(), 'green') };
   }
 
   /**

@@ -59,4 +59,9 @@ module.exports = async ({ page, shot, log, errors }) => {
   const pb = await page.evaluate(() => { const S = window.__c2r.sketch; return { n: S.model.bounds.length, sf: S.boundSf(), tool: S.tool, sel: S._sk.sel?.kind }; });
   log('from a parcel: ' + JSON.stringify(pb)); if (pb.n !== 2 || Math.abs(pb.sf - 150000) > 5 || pb.sel !== 'bound') fail('property line from a parcel');
   await shot('61-parcel');
+  const p3 = await page.evaluate(() => { const r = window.__c2r.sketch.parking3d(); return [r.prop.length / 6, r.propSb.length / 6]; });
+  log('3D property / setback dashes: ' + p3); if (!(p3[0] > 20 && p3[1] > 10)) fail('property lines in 3D');
+  await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1400);
+  await page.evaluate(() => { const S = window.__c2r.sketch, b = S.extent(), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; window.__c2r.v3().aim([...c, window.__c2r.dz.design.proposedAt(...c)], (b[2] - b[0]) / 2.2, -20, 35); });
+  await page.waitForTimeout(500); await shot('62-setbacks-3d');
 };

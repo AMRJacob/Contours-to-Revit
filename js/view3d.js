@@ -421,6 +421,13 @@ export class SiteView3D {
       const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3));
       g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: '#fde047' })));
     }
+    for (const [arr, col, op] of [[park?.prop, '#e11d48', 1], [park?.propSb, '#f43f5e', 0.55]]) {      // property / setback lines
+      if (!arr?.length) continue;
+      const lp = new Float32Array(arr.length);
+      for (let i = 0; i < arr.length; i += 3) lp.set(P(arr[i], arr[i + 1], arr[i + 2]), i);
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3));
+      g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: col, transparent: op < 1, opacity: op })));
+    }
     if (park?.acc?.length) {
       const ap = new Float32Array(park.acc.length);
       for (let i = 0; i < park.acc.length; i += 3) ap.set(P(park.acc[i], park.acc[i + 1], park.acc[i + 2]), i);
