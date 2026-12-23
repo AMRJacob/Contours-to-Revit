@@ -1150,6 +1150,8 @@ body.theme-legend .dz-opts-h b { font-family: var(--display); color: var(--brass
 .opt-cmp-pop th { cursor: pointer; border-bottom: 1px solid rgba(255,255,255,.14); }
 .opt-cmp-pop th.on { color: var(--mode, #e8913f); }
 .opt-cmp-pop td { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.opt-cmp-pop .cmp-d { display: block; font-style: normal; font-size: 10px; color: #9aa3b5; line-height: 1.1; }
+.opt-cmp-pop tr.same td { opacity: .45; }
 .opt-cmp-pop td.ok { color: #5ad19a; } .opt-cmp-pop td.warn { color: #f2c14e; } .opt-cmp-pop td.bad { color: #ff6b6b; }
 @media (max-width: 820px) { .mstrip { bottom: 6px; max-width: calc(100% - 12px); } .ms-nums { display: none; } }
 .proj-file-row { display: flex; gap: 6px; margin: 6px 0; } .proj-file-row .btn { flex: 1; }

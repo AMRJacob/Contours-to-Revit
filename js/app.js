@@ -5465,7 +5465,19 @@ function optRender() {
 function optCompare() {
   const rows = OPTS.compare();
   const keys = [], labels = new Map(), vals = rows.map(r => { const m = new Map(); for (const [k, l, t, st] of metricCells({ units: state.result?.units, ...r.m })) { if (!labels.has(k)) { labels.set(k, l); keys.push(k); } m.set(k, [t, st]); } return m; });
-  $('opt-cmp-pop').innerHTML = `<table><thead><tr><th></th>${rows.map(r => `<th class="${r.cur ? 'on' : ''}" data-oid="${r.id}">${escapeHtml(r.name)}</th>`).join('')}</tr>${rows.some(r => r.thumb) ? `<tr class="cmp-thumbs"><td></td>${rows.map(r => `<td data-oid="${r.id}">${r.thumb ? `<img src="${r.thumb}" alt="">` : ''}</td>`).join('')}</tr>` : ''}</thead><tbody>${keys.map(k => `<tr><td>${labels.get(k)}</td>${vals.map(v => { const [t, st] = v.get(k) || ['—', '']; return `<td class="${st}">${escapeHtml(t)}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
+  // Each other option's change from the one on screen, under its figure; rows where every option is the same are dimmed.
+  const num = t => { const q = String(t).replace(/,/g, '').replace(/\u2212/g, '-').match(/-?\d+(\.\d+)?/); return q ? { v: Number(q[0]), dp: (q[1] || '').length - (q[1] ? 1 : 0) } : null; };
+  const ci = Math.max(0, rows.findIndex(r => r.cur));
+  const delta = (k, i) => {
+    if (i === ci) return '';
+    const a = num(vals[i].get(k)?.[0] ?? ''), b = num(vals[ci].get(k)?.[0] ?? '');
+    if (!a || !b) return '';
+    const d = a.v - b.v, dp = Math.max(a.dp, b.dp);
+    if (Math.abs(d) < 0.5 * 10 ** -dp) return '';
+    return `<i class="cmp-d">${d > 0 ? '+' : '\u2212'}${fmt(Math.abs(d), dp)}</i>`;
+  };
+  const same = k => vals.every(v => (v.get(k)?.[0] ?? '—') === (vals[0].get(k)?.[0] ?? '—'));
+  $('opt-cmp-pop').innerHTML = `<table><thead><tr><th></th>${rows.map(r => `<th class="${r.cur ? 'on' : ''}" data-oid="${r.id}">${escapeHtml(r.name)}</th>`).join('')}</tr>${rows.some(r => r.thumb) ? `<tr class="cmp-thumbs"><td></td>${rows.map(r => `<td data-oid="${r.id}">${r.thumb ? `<img src="${r.thumb}" alt="">` : ''}</td>`).join('')}</tr>` : ''}</thead><tbody>${keys.map(k => `<tr class="${rows.length > 1 && same(k) ? 'same' : ''}"><td>${labels.get(k)}</td>${vals.map((v, i) => { const [t, st] = v.get(k) || ['—', '']; return `<td class="${st}">${escapeHtml(t)}${delta(k, i)}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
   if (!rows.length) $('opt-cmp-pop').hidden = true;
 }
 function optRenameInline(id) {
