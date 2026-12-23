@@ -1518,6 +1518,7 @@ document.querySelectorAll('.tab[data-view]').forEach(t => t.addEventListener('cl
     else if (lp.classList.contains('lp-3d')) { lp.classList.remove('lp-3d'); map._controlCorners.topright.appendChild(lp); }
   }
   flowKick();
+  requestAnimationFrame(() => { sketch.fitBar(); if (!dzBar.hidden) dzBarShow(); });   // the bars sit lower in 3D: columns again
 }));
 document.querySelectorAll('input[name="pv"]').forEach(r => r.addEventListener('change', renderPreview));
 window.addEventListener('resize', () => { if (!$('preview').hidden) renderPreview(); });
@@ -4286,8 +4287,8 @@ function dzBarShow() {
   const on = dz.mode === 'design' && !!dz.design;
   dzBar.hidden = dzOpts.hidden = !on;
   if (!on) return;
-  const host = dzBar.parentElement, H = host.clientHeight - 150;
-  dzBar.classList.remove('two'); if (dzBar.offsetHeight > H) dzBar.classList.add('two');
+  const host = dzBar.parentElement;
+  sketch.fitBar(dzBar);                                    // same columns rule as the Sketch's bar (clear of the numbers strip)
   const br = dzBar.getBoundingClientRect(), hr = host.getBoundingClientRect();
   dzOpts.style.left = `${Math.round(br.right - hr.left + 8)}px`;
   dzOpts.style.top = `${Math.round(Math.max(8, br.top - hr.top))}px`;
@@ -5446,7 +5447,7 @@ function optRenderNums() {
   box.classList.remove('tight', 'wrap');
   if (box.scrollWidth > box.clientWidth + 1) box.classList.add('tight');
   if (box.scrollWidth > box.clientWidth + 1) box.classList.add('wrap');
-  const sh = $('mstrip')?.offsetHeight; if (sh !== optRenderNums.h) { optRenderNums.h = sh; sketch.fitBar(); }     // the toolbar keeps clear of a taller strip
+  const sh = $('mstrip')?.offsetHeight; if (sh !== optRenderNums.h) { optRenderNums.h = sh; sketch.fitBar(); if (!dzBar.hidden) dzBarShow(); }     // the toolbar keeps clear of a taller strip
   for (const [k, , t] of cells) {               // a brief flash on each number that changed
     if (optPrev.has(k) && optPrev.get(k) !== t) { const c = box.querySelector(`[data-k="${k}"]`); c?.classList.add('flash'); }
     optPrev.set(k, t);
