@@ -56,4 +56,15 @@ module.exports = async ({ page, shot, time, log, errors, timings }) => {
   await page.keyboard.press('Escape'); await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1500);
   await page.mouse.move(cx, cy + 60); for (let i = 0; i < 7; i++) { await page.mouse.wheel(0, -240); await page.waitForTimeout(40); }
   await page.waitForTimeout(800); await shot('82-graded-3d');
+  // A bent road held to 8 %: type its bend's elevation 1.5 ft above the profile's.
+  await page.click('.tab[data-view="map"]'); await page.waitForTimeout(400);
+  await page.evaluate(() => { const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box, X = (b.xmin + b.xmax) / 2, Y = (b.ymin + b.ymax) / 2, p = (x, y) => [X + x * f, Y + y * f]; const m = JSON.parse(S.getPlan()); m.drives.push({ id: 'r3', w: 24, r: 20, pts: [p(200, 200), p(450, 230), p(520, 420)], gr: { max: 8 } }); S.setPlan(JSON.stringify(m)); S.select({ kind: 'drive', id: 'r3' }); });
+  await page.waitForTimeout(600);
+  if (!(await page.$('.sk-card .skc-more[data-more="drive"][open]'))) await page.click('.sk-card .skc-more[data-more="drive"] summary');
+  const ph = Number(await page.getAttribute('.sk-card [data-k="grElB"][data-i="1"]', 'placeholder'));
+  await page.fill('.sk-card [data-k="grElB"][data-i="1"]', (ph + 1.5).toFixed(1)); await page.keyboard.press('Enter'); await page.waitForTimeout(500);
+  const bz = await page.evaluate(() => { const S = window.__c2r.sketch, d = S.model.drives.find(q => q.id === 'r3'); return { z: window.__c2r.dz.design.proposedAt(...d.pts[1]), slope: window.__c2r.dz.design.autoOut.get('r3').slope }; });
+  log(`bend EL typed ${(ph + 1.5).toFixed(1)} (profile ${ph}): ${JSON.stringify(bz)}`);
+  if (Math.abs(bz.z - (ph + 1.5)) > 0.15 || bz.slope > 0.0801) fail('typed bend elevation');
+  await shot('83-bend-el');
 };

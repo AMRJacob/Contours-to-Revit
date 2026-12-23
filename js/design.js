@@ -332,6 +332,7 @@ export class Design {
     for (let r = 0; r < 2; r++) { const q = new Float64Array(n + 1); for (let i = 0; i <= n; i++) { const w = Math.min(h, i, n - i); let a = 0; for (let j = i - w; j <= i + w; j++) a += p[j]; q[i] = a / (2 * w + 1); } p = q; }
     if (Number.isFinite(o.el0)) pin.push([0, o.el0]);       // typed end elevations hold (as near as the slope limit allows)
     if (Number.isFinite(o.el1)) pin.push([n, o.el1]);
+    for (const [x, y, v] of o.elMid || []) if (Number.isFinite(v)) pin.push([Math.max(0, Math.min(n, Math.round(P.at(x, y).s / st))), v]);   // typed at a bend
     if (o.bulb) {                                           // a cul-de-sac is level: the road reaches its rim at that level
       const i0 = Math.max(0, Math.ceil(n - o.bulb / st)), was = pin.filter(q => q[0] >= i0); let v = 0;
       if (was.length) v = was[0][1]; else { for (let i = i0; i <= n; i++) v += p[i]; v /= n - i0 + 1; }

@@ -370,7 +370,7 @@ export function createSketch(ctx) {
   function autoGrades() {
     const out = [], f = perFt(), r4 = P => P.map(p => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4]);
     for (const l of sk.model.lots) if (l.gr?.max > 0) out.push({ id: l.id, type: 'lot', poly: r4(shapeOf(l)), max: l.gr.max / 100, ratio: sideR(l.gr.ratio) });
-    for (const d of sk.model.drives) if (d.gr?.max > 0) { const w = Math.max(...['L', 'R'].map(q => (d['walk' + q] || 0) + (pkOf(d, q)?.dep || 0))); out.push({ id: d.id, type: 'road', pts: r4(d.pts), half: ((d.w || 24) / 2 + 0.5 + w) * f, bulb: d.culR > 0 ? (d.culR + 0.5 + w) * f : 0, max: d.gr.max / 100, ease: 20 * f, ratio: sideR(d.gr.ratio), el0: Number.isFinite(d.gr.el0) ? d.gr.el0 : null, el1: Number.isFinite(d.gr.el1) ? d.gr.el1 : null }); }
+    for (const d of sk.model.drives) if (d.gr?.max > 0) { const w = Math.max(...['L', 'R'].map(q => (d['walk' + q] || 0) + (pkOf(d, q)?.dep || 0))); out.push({ id: d.id, type: 'road', pts: r4(d.pts), half: ((d.w || 24) / 2 + 0.5 + w) * f, bulb: d.culR > 0 ? (d.culR + 0.5 + w) * f : 0, max: d.gr.max / 100, ease: 20 * f, ratio: sideR(d.gr.ratio), el0: Number.isFinite(d.gr.el0) ? d.gr.el0 : null, el1: Number.isFinite(d.gr.el1) ? d.gr.el1 : null, elMid: Object.entries(d.gr.elB || {}).map(([i, v]) => { const C = rounded(d) ? d.ctl : d.pts, q = C[Number(i)]; return q && Number.isFinite(v) ? [...r4([q])[0], v] : null; }).filter(Boolean) }); }
     for (const m of sk.model.masses) if (m.pad && (m.prm || info(m).foot.length >= 3)) out.push({ id: m.id, type: 'pad', poly: r4(padPoly(m)), el: Number.isFinite(m.pad.el) ? m.pad.el : null, ratio: m.pad.ratio === 0 ? 0.02 : sideR(m.pad.ratio) });     // 0 : 1 = a retaining wall at the pad's edge
     return out;
   }
@@ -1909,6 +1909,9 @@ export function createSketch(ctx) {
         ${(() => { const C = rounded(o) ? o.ctl : o.pts, n = C.length - 2; if (n < 1 || n > 12) return '';
           return `<div class="skc-row skc-bends"><span title="Each bend's own radius, numbered from the start (S)">Each bend</span>${Array.from({ length: n }, (_, k) => { const i = k + 1, own = o.bendRs?.[i], ask = own ?? o.bendR, got = rounded(o) ? o.bendEff?.[i] : null, short = ask > 0 && got != null && got < ask - 0.05;
             return `<label title="Bend ${i} (counting from the start, S): its own centerline radius — blank = the road's, 0 = sharp${short ? `. Only ${got} ft fits between the neighbouring bends` : ''}"${short ? ' class="skc-short"' : ''}><span>${i}</span><input type="number" data-k="bendRi" data-i="${i}" min="0" max="5000" step="5" value="${own ?? ''}" placeholder="${o.bendR ?? ''}" style="width:46px">${short ? `<i>${got}</i>` : ''}</label>`; }).join('')}<span>ft</span></div>`; })()}
+        ${o.gr ? (() => { const C = rounded(o) ? o.ctl : o.pts, n = C.length - 2; if (n < 1 || n > 12) return '';
+          const near = q => { let b = null, bd = Infinity; for (let i = 1; i < o.pts.length; i++) { const a = o.pts[i - 1], c = o.pts[i], dx = c[0] - a[0], dy = c[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2)), p = [a[0] + dx * t, a[1] + dy * t], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < bd) { bd = d; b = p; } } return b; };
+          return `<div class="skc-row skc-bends" data-tip="road-els"><span>Bend EL</span>${Array.from({ length: n }, (_, k) => { const i = k + 1, own = o.gr.elB?.[i], z = ctx.zAt(...near(C[i])); return `<label><span>${i}</span><input type="number" data-k="grElB" data-i="${i}" min="-2000" max="30000" step="0.1" value="${own ?? ''}" placeholder="${Number.isFinite(z) ? z.toFixed(1) : ''}" style="width:58px"></label>`; }).join('')}</div>`; })() : ''}
         <div class="skc-row"><label class="skc-chk" title="Traffic one way — arrows on the aisle"><input type="checkbox" data-k="oneWay"${o.oneWay ? ' checked' : ''}> One way</label>
           ${o.oneWay ? '<button type="button" data-k="flipDir" title="Turn the arrows around">⇄ reverse</button>' : ''}</div>`)}`;
     }
@@ -2228,6 +2231,7 @@ export function createSketch(ctx) {
     if (['inv0', 'inv1', 'sl'].includes(k) && sk.sel.kind === 'util') { if (t.value === '' || !Number.isFinite(v)) delete o[k]; else { o[k] = v; if (k === 'inv1') delete o.sl; if (k === 'sl') delete o.inv1; } }
     if (k === 'minSlope' || k === 'minCover') { if (t.value === '' || !(v > 0)) delete sk.model[k]; else sk.model[k] = v; }
     if (k === 'grMax') { if (t.value === '' || !(v > 0)) delete o.gr; else o.gr = { ...(o.gr || {}), max: Math.min(30, v) }; }
+    if (k === 'grElB' && o.gr) { const q = { ...(o.gr.elB || {}) }, i = Number(t.dataset.i); if (t.value === '' || !Number.isFinite(v)) delete q[i]; else q[i] = v; o.gr = { ...o.gr }; if (Object.keys(q).length) o.gr.elB = q; else delete o.gr.elB; }
     if ((k === 'grEl0' || k === 'grEl1') && o.gr) { const f = k === 'grEl0' ? 'el0' : 'el1'; if (t.value === '' || !Number.isFinite(v)) delete o.gr[f]; else o.gr = { ...o.gr, [f]: v }; }
     if (k === 'sideR' && (sk.sel.kind === 'drive' || sk.sel.kind === 'lot') && o.gr) { if (t.value === '' || !(v > 0)) delete o.gr.ratio; else o.gr = { ...o.gr, ratio: Math.max(0.5, v) }; }
     if (k === 'use') o.use = t.value;
