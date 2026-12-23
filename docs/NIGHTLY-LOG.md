@@ -519,7 +519,7 @@ told apart from shared buildings in the setback count.
   onstreet, exports (hashes unchanged), toolbar, setbacks, options, padwall, services, phases, budget, pond, village, tour and sheet re-run, all passing.
 - Pushed to main (checks passed), v0.93.0 at `3c10fb2` (13 commits, rebased on origin/main — nothing new there). The `nightly-2026-12-22` tag push
   was cut off by the session's git proxy and the API route is refused (HTTP 403), same as nights 1–4. Rollback points: `6531d56` (before
-  tonight, v0.92.0) and `3c10fb2`.
+  tonight, v0.92.0), `3c10fb2` (v0.93.0) and `8b51ed8` (v0.93.1).
 
 ### Next
 - Dragging the profile on the card; vertical curves to a K value only with a cited source.
