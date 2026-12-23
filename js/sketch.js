@@ -1669,6 +1669,7 @@ export function createSketch(ctx) {
           + `<div class="sk-fly sk-num sk-home" data-for="util" hidden><span class="hm-types">${UTILS.map(u => `<button type="button" class="hm-t${(sk.utilType || 'water') === u.id ? ' on' : ''}" data-utl="${u.id}" title="${u.label}" style="color:${u.color}">${u.code}</button>`).join('')}</span><input type="number" min="0" max="96" step="1" value="${sk.utilSize || ''}" placeholder="size" data-fly="utilSize" title="Pipe or conduit size (in)"><span>in</span><span class="hm-types sk-upts">${STRUCTS.map(x => `<button type="button" class="hm-t${sk.utilPt === x.id ? ' on' : ''}" data-upt="${x.id}" title="${x.label} — click to place" style="color:${utilOf(x.ut).color}">${x.code}</button>`).join('')}</span><span title="Hydrant reach: homes whose centre is farther than this (straight line) from every hydrant show red. Blank = no check">FH reach</span><input type="number" min="0" max="2000" step="5" value="${sk.model.fhReach || ''}" placeholder="reach" data-fly="fhReach"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num sk-home" data-for="plant" hidden><span class="hm-types">${LSCAPE.map(x => `<button type="button" class="hm-t${(sk.lsType || 'bed') === x.id ? ' on' : ''}" data-ls="${x.id}" title="${x.label}">${x.code}</button>`).join('')}</span></div>`
           + `<div class="sk-fly sk-num" data-for="dim" hidden><label class="skc-chk" title="Show the placed dimensions on the plan, in 3D, in images and in the proposed DXF"><input type="checkbox" data-fly="dimShow"${sk.model.dimHide ? '' : ' checked'}> Shown</label><label class="skc-chk" title="Snap to a grid (Z)"><input type="checkbox" data-fly="gridOn"${sk.grid ? ' checked' : ''}> Grid</label><input type="number" step="1" min="0.5" max="500" value="${sk.gridS}" data-fly="gridS" title="Grid spacing"><span class="sk-u"></span></div>`
+          + `<div class="sk-fly sk-num sk-home" data-for="bound" hidden><button type="button" class="hm-t${sk.parcelPick ? ' on' : ''}" data-act="parcelPick" data-tip="parcel-pick">Parcel</button><span>Setback</span><input type="number" step="1" min="0" max="500" value="${sk.lastSb || ''}" placeholder="0" data-fly="sbDef" title="Setback for the next property line"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num" data-for="tree" hidden><span>Crown ⌀</span><input type="number" step="1" min="3" max="120" value="${sk.treeD}" data-fly="treeD" title="Crown diameter for a click (drag to size it instead)"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num" data-for="radius" hidden><span>Radius</span><input type="number" step="1" min="0" max="500" value="${sk.radius}" data-fly="radius" title="Radius for the next corner you click"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num" data-for="slope" hidden><span>Pitch</span><input type="number" step="0.5" min="0" max="48" value="${sk.pitch}" data-fly="pitch" title="Rise per 12 of run"><span>: 12</span></div>`);
@@ -1687,6 +1688,7 @@ export function createSketch(ctx) {
     if (b.dataset.upt) { sk.utilPt = sk.utilPt === b.dataset.upt ? null : b.dataset.upt; sk.draw = null; draw(); }
     if (b.dataset.utl || b.dataset.upt) { bar.querySelectorAll('[data-utl]').forEach(x => x.classList.toggle('on', !sk.utilPt && x.dataset.utl === sk.utilType)); bar.querySelectorAll('[data-upt]').forEach(x => x.classList.toggle('on', x.dataset.upt === sk.utilPt)); }
     if (b.dataset.act === 'homeMore') { sk.homeMore = !sk.homeMore; homeFlyRefresh(); }
+    if (b.dataset.act === 'parcelPick') { sk.parcelPick = !sk.parcelPick; b.classList.toggle('on', sk.parcelPick); sk.draw = null; draw(); }
     if (b.dataset.act === 'undo') doUndo();
     if (b.dataset.act === 'redo') doRedo();
     if (b.dataset.col) setStyle({ color: b.dataset.col });
@@ -1705,6 +1707,7 @@ export function createSketch(ctx) {
     if (t.dataset.fly === 'homeOC') { sk.homeOC = Number.isFinite(v) && v > 0 ? v : null; draw(); }
     if (t.dataset.fly === 'homeRot') { sk.homeRot = Number.isFinite(v) ? ((v % 360) + 360) % 360 : 0; draw(); }
     if (t.dataset.fly === 'homeW' || t.dataset.fly === 'homeD') { const T = placeT(); if (Number.isFinite(v) && v >= 4) { T[t.dataset.fly === 'homeW' ? 'w' : 'd'] = v; changed(true); } homeFlyRefresh(); }
+    if (t.dataset.fly === 'sbDef') sk.lastSb = Number.isFinite(v) && v > 0 ? v : 0;
     if (t.dataset.fly === 'treeD') sk.treeD = Math.max(3, Number.isFinite(v) ? v : 25);
     if (t.dataset.fly === 'radius') sk.radius = Math.max(0, Number.isFinite(v) ? v : 10);
     if (t.dataset.fly === 'pitch') { sk.pitch = Math.max(0, Math.min(48, Number.isFinite(v) ? v : 6)); redoLast('slope'); }
@@ -3157,6 +3160,15 @@ export function createSketch(ctx) {
     if (t === 'point') { addPoint(ev); return true; }
     if (t === 'radius') { applyRadius(ev); return true; }
     if (t === 'home') { const xy = groundSnap(ev, null); if (xy) { sk.draw = { homeDraw: true, a: xy, b: xy, cp: [ev.sx, ev.sy] }; draw(); } return true; }
+    if (t === 'bound' && sk.parcelPick && !sk.draw) {         // the parcel under the click becomes the property line
+      const xy = ev.xy; if (!xy) return true;
+      const R = (ctx.parcelRings?.() || []).filter(r => r.length > 2 && inPoly(r, ...xy)).sort((a, b) => area(a) - area(b))[0];
+      if (!R) { flash('No parcel there'); return true; }
+      sk.parcelPick = false; bar.querySelector('[data-act="parcelPick"]')?.classList.remove('on');
+      before(); const o = { id: uid(), pts: R.map(p => [p[0], p[1]]) }; if (sk.lastSb > 0) o.sb = sk.lastSb;
+      sk.model.bounds.push(o); sk.sel = { kind: 'bound', id: o.id }; changed(); setTool('select');
+      return true;
+    }
     if (t === 'util' && sk.utilPt) { const xy = groundSnap(ev, null); if (!xy) return true; before(); const o = { id: uid(), st: sk.utilPt, pts: [xy] }; (sk.model.upts ||= []).push(o); changed(); return true; }
     if (t === 'tree') { const xy = groundSnap(ev, null); if (!xy) return true; sk.draw = { treeDraw: true, c: xy, r: sk.treeD / 2 * perFt(), cp: [ev.sx, ev.sy] }; draw(); return true; }
     if (t === 'pen') {

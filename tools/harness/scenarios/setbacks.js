@@ -49,4 +49,10 @@ module.exports = async ({ page, shot, log, errors }) => {
   log('DXF: ' + dx.join(', ')); if (!dx.includes('C-PROP') || !dx.includes('C-PROP-SBCK')) fail('property line in the DXF');
   await page.keyboard.press('Escape'); await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
   const n3 = await page.evaluate(() => window.__c2r.sketch.stats().sbOut); log('after undo: ' + n3); if (n3 !== chk.app) fail('undo the edge setback');
+  // From a parcel: a stand-in parcel (the mock serves none) 200 × 150 ft south-west of the first line.
+  const pr = await page.evaluate(() => { const S = window.__c2r.sketch, f = S._perFt(), o = S.model.bounds[0], x0 = Math.min(...o.pts.map(p => p[0])), y0 = Math.min(...o.pts.map(p => p[1])) - 400 * f, R = [[x0, y0], [x0 + 200 * f, y0], [x0 + 200 * f, y0 + 150 * f], [x0, y0 + 150 * f]]; const c = window.__c2r.state.result.context; c.parcels = [...(c.parcels || []), { rings: [R], lines: [] }]; return window.__c2r.toScreen([x0 + 100 * f, y0 + 75 * f]); });
+  await page.keyboard.press('y'); await page.click('.sk-fly[data-for="bound"] [data-act="parcelPick"]'); await page.mouse.click(box.x + pr[0], box.y + pr[1]); await page.waitForTimeout(200);
+  const pb = await page.evaluate(() => { const S = window.__c2r.sketch; return { n: S.model.bounds.length, sf: S.boundSf(), tool: S.tool, sel: S._sk.sel?.kind }; });
+  log('from a parcel: ' + JSON.stringify(pb)); if (pb.n !== 2 || Math.abs(pb.sf - 150000) > 5 || pb.sel !== 'bound') fail('property line from a parcel');
+  await shot('61-parcel');
 };

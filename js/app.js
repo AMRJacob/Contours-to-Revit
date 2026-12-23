@@ -2768,6 +2768,7 @@ const sketch = createSketch({
   onLive: () => { if (v3 && curView() === '3d' && state.result) { v3.setSketch(sketch.tris(v3.ex || 1), sketch.parking3d()); v3.setNotes(sketch.notes3d()); } },
   ex3d: () => v3?.ex || 1,
   // Site lines the sketch tools snap to: parcel lines, building footprints and road edges (cached per site).
+  parcelRings: () => (state.result?.context?.parcels || []).flatMap(pc => pc.rings || []),
   contextSegs: () => {
     const site = state.result; if (!site?.context) return [];
     if (ctxSnap.site === site) return ctxSnap.list;
