@@ -34,6 +34,7 @@ const TOOLS = [
   { id: 'plant', key: 'J', label: 'Planting', icon: '<path d="M4 15c2-6 6-9 9-8s6 4 7 8c-2 4-5 5-8 5s-7-1-8-5z" fill="currentColor" fill-opacity=".25"/><path d="M8 15c1-2 2-3 3-3M13 15c1-2 2-3 3-3" opacity=".7"/>' },
   { id: 'tree', key: 'T', label: 'Tree', icon: '<circle cx="12" cy="10" r="7"/><path d="M12 17v4M9 10a3 3 0 0 1 3-3" opacity=".7"/>' },
   { id: 'dim', key: 'R', group: 'Annotate', label: 'Dimension', icon: '<path d="M3 8v8M21 8v8M3 12h18"/><path d="M5 14l-4-4M23 14l-4-4" opacity=".7"/>' },
+  { id: 'bound', key: 'Y', label: 'Property', icon: '<path d="M4 5h16v14H4z" stroke-dasharray="6 2 1.5 2"/><path d="M8 9h8v6H8z" opacity=".55" stroke-dasharray="2 2"/>' },
   { id: 'util', key: 'N', label: 'Utility', icon: '<path d="M3 17h6l3-8 3 8h6" stroke-dasharray="3 2"/><circle cx="12" cy="9" r="1.6" fill="currentColor"/>' },
 ];
 // Utility lines (schematic). Colours: APWA Uniform Color Code for marking underground utilities.
@@ -143,7 +144,7 @@ const DEFAULT_RATIOS = {   // examples only — every jurisdiction sets its own
   civic: { mode: 'ksf', r: 2.5 }, hospitality: { mode: 'unit', r: 1, unitSf: 450 }, mixed: { mode: 'ksf', r: 3 },
   industrial: { mode: 'ksf', r: 1 }, parking: { mode: 'ksf', r: 0 },
 };
-const LISTS = { dim: 'dims', upt: 'upts', util: 'utils', mass: 'masses', lot: 'lots', island: 'islands', drive: 'drives', note: 'notes', walk: 'walks', plant: 'plants', tree: 'trees', revit: 'rvbs' };
+const LISTS = { bound: 'bounds', dim: 'dims', upt: 'upts', util: 'utils', mass: 'masses', lot: 'lots', island: 'islands', drive: 'drives', note: 'notes', walk: 'walks', plant: 'plants', tree: 'trees', revit: 'rvbs' };
 const svg = i => `<svg viewBox="0 0 24 24">${i}</svg>`;
 const ORANGE = '#e8913f';
 
@@ -161,7 +162,7 @@ export function createSketch(ctx) {
   /** What the Home tool places: the chosen shared building, else the home type. */
   const placeT = () => (sk.shared && sharedOf(sk.shared)) || homeTypeOf(sk.homeType);
   function blank() {
-    return { v: 3, masses: [], lots: [], islands: [], drives: [], notes: [], walks: [], plants: [], trees: [], rvbs: [], utils: [], upts: [], dims: [], dg: { ...DG0 }, paint: {}, scheme: JSON.parse(JSON.stringify(BUILTIN_SCHEMES[0])), ratios: JSON.parse(JSON.stringify(DEFAULT_RATIOS)) };
+    return { v: 3, masses: [], lots: [], islands: [], drives: [], notes: [], walks: [], plants: [], trees: [], rvbs: [], utils: [], upts: [], dims: [], bounds: [], dg: { ...DG0 }, paint: {}, scheme: JSON.parse(JSON.stringify(BUILTIN_SCHEMES[0])), ratios: JSON.parse(JSON.stringify(DEFAULT_RATIOS)) };
   }
   const scheme = () => sk.model.scheme;
   const uid = () => Math.random().toString(36).slice(2, 9);
@@ -173,10 +174,11 @@ export function createSketch(ctx) {
   const uLen = () => (metric() ? 'm' : 'ft');
   const fmtLen = n => `${(n / kz()).toFixed(Math.abs(n / kz()) < 10 ? 1 : 0)} ${uLen()}`;   // native length → text
   const fmtArea = sf => (metric() ? `${Math.round(sf * 0.092903).toLocaleString()} m²` : `${Math.round(sf).toLocaleString()} sf`);
+  const fmt2 = v => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const centroid = P => { let x = 0, y = 0; for (const p of P) { x += p[0]; y += p[1]; } return [x / P.length, y / P.length]; };
   const bbox = P => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of P) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return [x0, y0, x1, y1]; };
   const overlap = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
-  const list = kind => sk.model[LISTS[kind]];
+  const list = kind => sk.model[LISTS[kind]] ?? (sk.model[LISTS[kind]] = []);
   const ex3 = () => (sk.v3 ? ctx.ex3d?.() || 1 : 1);
   /** The two curb lines of a sidewalk, per segment: [[a, b], …]. */
   function walkEdges(w) {
@@ -527,6 +529,39 @@ export function createSketch(ctx) {
     for (const m of sk.model.masses) { if (info(m).sheet) continue; const mc = info(m).c, d = Math.hypot(mc[0] - c[0], mc[1] - c[1]); if (d < bd) { bd = d; best = mc; } }
     return best;
   }
+  /** Property line's setback line: each edge moved inward by its own setback (ft; blank = the line's). null if it collapses. */
+  function sbLine(o) {
+    const P = o.pts, n = P.length; if (n < 3) return null;
+    const dOf = i => (o.sbE?.[i] ?? o.sb ?? 0) * perFt();
+    if (![...Array(n).keys()].some(i => dOf(i) > 0)) return P;
+    let a2 = 0; for (let i = 0, j = n - 1; i < n; j = i++) a2 += P[j][0] * P[i][1] - P[i][0] * P[j][1];
+    const sg = a2 > 0 ? 1 : -1, out = [];
+    const Ln = i => { const p = P[i], q = P[(i + 1) % n], dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy) || 1, d = dOf(i); return { p: [p[0] - dy / len * sg * d, p[1] + dx / len * sg * d], dx, dy }; };
+    for (let i = 0; i < n; i++) {
+      const A = Ln((i - 1 + n) % n), B = Ln(i), den = A.dx * B.dy - A.dy * B.dx;
+      if (Math.abs(den) < 1e-9) { out.push(B.p); continue; }
+      const t = ((B.p[0] - A.p[0]) * B.dy - (B.p[1] - A.p[1]) * B.dx) / den;
+      out.push([A.p[0] + A.dx * t, A.p[1] + A.dy * t]);
+    }
+    let b2 = 0; for (let i = 0, j = n - 1; i < n; j = i++) b2 += out[j][0] * out[i][1] - out[i][0] * out[j][1];
+    return Math.sign(b2) === Math.sign(a2) && Math.abs(b2) > 1e-6 ? out : null;
+  }
+  /** Buildings (homes, shared buildings, blocks) not wholly inside a property line's setback line: Set of ids. Off with no property line. */
+  function overSetback() {
+    const B = sk.model.bounds || [];
+    if (!B.length) return new Set();
+    if (sk.sbC?.ver === sk.ver) return sk.sbC.set;
+    const L = B.map(o => ({ o, s: sbLine(o) })), out = new Set();
+    for (const m of sk.model.masses) {
+      const F = info(m).sheet ? null : outline(m); if (!F?.length) continue;
+      const c = centroid(F), q = L.find(x => inPoly(x.o.pts, ...c));
+      if (!q || !q.s || F.some(p => !inPoly(q.s, ...p))) out.add(m.id);
+    }
+    sk.sbC = { ver: sk.ver, set: out };
+    return out;
+  }
+  /** Area inside the property lines (sf), or 0 with none. */
+  const boundSf = () => (sk.model.bounds || []).reduce((a, o) => a + area(o.pts) * sfPerNative2(), 0);
   /** Homes whose centre is farther than the set hydrant reach (ft, straight line) from every hydrant: Set of ids. Off when no reach is set. */
   function homesOutOfReach() {
     const R = sk.model.fhReach;
@@ -581,11 +616,11 @@ export function createSketch(ctx) {
     const down = sk.model.ratioSrc?.round === 'down';
     const homes = {}; let units = 0, beds = 0; const tooClose = homesTooClose().size;
     for (const m of sk.model.masses) if (m.home) { homes[m.home] = (homes[m.home] || 0) + 1; units++; beds += homeTypeOf(m.home)?.beds || 0; }
-    return { street, units, homes, beds, tooClose, sepSet: sk.model.homeSep > 0, fhOut: homesOutOfReach().size, fhSet: sk.model.fhReach > 0, byUse, gfa: [...byUse.values()].reduce((a, v) => a + v, 0), req: down ? Math.floor(req + 1e-9) : Math.ceil(req - 1e-9), reqBy, prov, acc, van, accReq, short };
+    return { street, units, homes, beds, tooClose, sepSet: sk.model.homeSep > 0, fhOut: homesOutOfReach().size, fhSet: sk.model.fhReach > 0, sbOut: overSetback().size, sbSet: (sk.model.bounds || []).length > 0, boundSf: boundSf(), byUse, gfa: [...byUse.values()].reduce((a, v) => a + v, 0), req: down ? Math.floor(req + 1e-9) : Math.ceil(req - 1e-9), reqBy, prov, acc, van, accReq, short };
   }
 
   // ---------------------------------------------------------------- undo / change
-  const SAVED = ['masses', 'lots', 'islands', 'drives', 'notes', 'walks', 'plants', 'trees', 'rvbs', 'utils', 'upts', 'dims'];
+  const SAVED = ['masses', 'lots', 'islands', 'drives', 'notes', 'walks', 'plants', 'trees', 'rvbs', 'utils', 'upts', 'dims', 'bounds'];
   const SAVEDO = ['dg', 'paint'];                    // diagram colours: undoable too
   function snapshot() { return JSON.stringify(Object.fromEntries([...SAVED, ...SAVEDO].map(k => [k, sk.model[k]]))); }
   /** Take back a before() that led to no change. */
@@ -806,6 +841,14 @@ export function createSketch(ctx) {
     const M = ctx.affine(sk.site), px = M.scale;                 // screen px per native unit
     const path = (P, close = true) => sPath(g, P, null, close);
     const green = colorOf(scheme(), 'green');
+    // Property lines (phantom line) and their setback lines.
+    for (const o of sk.model.bounds || []) {
+      const sel = sk.sel?.id === o.id, S = sbLine(o);
+      if (S && S !== o.pts && path(S)) { g.setLineDash([6, 4]); g.lineWidth = 1.5; g.strokeStyle = 'rgba(244,63,94,0.75)'; g.stroke(); g.setLineDash([]); }
+      if (!path(o.pts)) continue;
+      g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,0.55)'; g.stroke();
+      g.setLineDash([18, 4, 3, 4, 3, 4]); g.lineWidth = sel ? 3 : 2.2; g.strokeStyle = sel ? ORANGE : '#e11d48'; g.stroke(); g.setLineDash([]);
+    }
     // Planting beds and sidewalks sit under everything else.
     for (const pl of sk.model.plants) {
       const plS = shapeOf(pl);
@@ -926,6 +969,8 @@ export function createSketch(ctx) {
     const ms = sk.model.masses.slice().sort((a, b) => massTop(a) - massTop(b));
     const close = homesTooClose();
     for (const m of ms) if (close.has(m.id) && path(m.prm.pts)) { g.lineWidth = 6; g.strokeStyle = 'rgba(255,80,80,0.85)'; g.stroke(); }
+    const over = overSetback();
+    for (const m of ms) if (over.has(m.id) && path(outline(m))) { g.lineWidth = 5; g.strokeStyle = 'rgba(225,29,72,0.9)'; g.stroke(); }
     const far = homesOutOfReach();
     for (const m of ms) if (far.has(m.id) && path(m.prm.pts)) { g.lineWidth = 4; g.setLineDash([4, 3]); g.strokeStyle = 'rgba(255,80,80,0.95)'; g.stroke(); g.setLineDash([]); }
     if (sk.model.fhReach > 0) for (const st of sk.model.upts || []) {
@@ -1860,6 +1905,12 @@ export function createSketch(ctx) {
         <div class="skc-row skc-note skc-how">Falls from its start (S) at this slope; the ground beside it ties back in. It's a Slope in Site design, kept in step with this walk.</div>` : ''}
         <div class="skc-row skc-read" data-o="read"></div>`;
     }
+    if (kind === 'bound') {
+      const n = o.pts.length, sfA = area(o.pts) * sfPerNative2();
+      return `<div class="skc-row"><b>Property line</b><span class="skc-read">${metric() ? `${fmt2(sfA * 0.092903 / 10000)} ha` : `${fmt2(sfA / 43560)} ac`}</span><span style="flex:1"></span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
+        <div class="skc-row"><span data-tip="setback">Setback</span>${num('sb', o.sb ?? '', 0, 500, 1, 46).replace('>', ' placeholder="0">')}<span>${uLen()}</span><span class="skc-read" data-o="sbn">${(() => { const k = overSetback().size; return k ? `<b class="bad">${k} over</b>` : ''; })()}</span></div>
+        ${more('bound', `<div class="skc-row skc-wrap">${Array.from({ length: n }, (_, i) => `<span title="Edge ${i + 1}: ${fmtLen(Math.hypot(o.pts[(i + 1) % n][0] - o.pts[i][0], o.pts[(i + 1) % n][1] - o.pts[i][1]))} (blank = the setback above)">${i + 1}</span>${num('sbE', o.sbE?.[i] ?? '', 0, 500, 1, 40).replace('>', ` data-i="${i}" placeholder="${o.sb ?? 0}">`)}`).join('')}</div>`)}`;
+    }
     if (kind === 'plant') return `<div class="skc-row"><select data-k="ls">${LSCAPE.map(x => `<option value="${x.id}"${lsOf(o).id === x.id ? ' selected' : ''}>${x.label}</option>`).join('')}</select><button type="button" data-k="del" title="Delete (Del)">🗑</button></div><div class="skc-row skc-read" data-o="read"></div>
       ${['bed', 'rain'].includes(lsOf(o).id) ? `<div class="skc-row"><span title="${lsOf(o).id === 'rain' ? 'Soil media' : 'Planting mix'} depth — blank counts it by area">${lsOf(o).id === 'rain' ? 'Media' : 'Mix'} depth</span>${num('mixIn', o.mixIn ?? '', 0, 48, 1, 42)}<span>in</span><span title="Plants in the bed">Plants</span>${num('plants', o.plants ?? '', 0, 9999, 1, 50)}</div>` : ''}`;
     if (kind === 'upt') return `<div class="skc-row"><select data-k="st">${STRUCTS.map(x => `<option value="${x.id}"${o.st === x.id ? ' selected' : ''}>${x.code} · ${x.label}</option>`).join('')}</select><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>`;
@@ -2017,7 +2068,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, kind === 'bound' && overSetback().size])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + copyHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -2188,6 +2239,8 @@ export function createSketch(ctx) {
     if (k === 'ut' && sk.sel.kind === 'util') { o.ut = t.value; sk.utilType = t.value; }
     if (k === 'size' && sk.sel.kind === 'util') { if (t.value === '') delete o.size; else o.size = Math.max(0, Number.isFinite(v) ? v : 0); }
     if (k === 'mixIn' || k === 'plants') { if (t.value === '') delete o[k]; else o[k] = Math.max(0, Number.isFinite(v) ? v : 0); }
+    if (k === 'sb' && sk.sel.kind === 'bound') { if (t.value === '' || !(v >= 0)) delete o.sb; else { o.sb = v; sk.lastSb = v; } }
+    if (k === 'sbE' && sk.sel.kind === 'bound') { const q = { ...(o.sbE || {}) }, i = Number(t.dataset.i); if (t.value === '' || !(v >= 0)) delete q[i]; else q[i] = v; if (Object.keys(q).length) o.sbE = q; else delete o.sbE; }
     if ((k === 'setback' || k === 'rowOC') && sk.sel.kind === 'drive') {
       const V = t.value === '' ? null : Math.max(0, Number.isFinite(v) ? v : 0);
       if (k === 'setback') sk.homeSetback = V; else { sk.homeOC = V || null; homeFlyRefresh(); }
@@ -2454,6 +2507,7 @@ export function createSketch(ctx) {
     for (const w of sk.model.walks) for (let i = 0; i < w.pts.length - 1; i++) if (distSeg(xy, w.pts[i], w.pts[i + 1]) < (w.w || 5) * perFt() / 2 + tol) return { kind: 'walk', id: w.id, z: zg };
     for (const d of sk.model.drives) for (let i = 0; i < d.pts.length - 1; i++) if (distSeg(xy, d.pts[i], d.pts[i + 1]) < (d.w || 24) * perFt() / 2 + tol) return { kind: 'drive', id: d.id, z: zg };
     for (const i of sk.model.islands) if (inPoly(i.pts, ...xy)) return { kind: 'island', id: i.id, z: zg };
+    for (const b of sk.model.bounds || []) for (let i = 0; i < b.pts.length; i++) if (distSeg(xy, b.pts[i], b.pts[(i + 1) % b.pts.length]) < tol * 2) return { kind: 'bound', id: b.id, z: zg };
     for (const l of sk.model.lots) if (inPoly(l.pts, ...xy)) return { kind: 'lot', id: l.id, z: zg };
     for (const pl of sk.model.plants) if (inPoly(pl.pts, ...xy)) return { kind: 'plant', id: pl.id, z: zg };
     return null;
@@ -2500,6 +2554,7 @@ export function createSketch(ctx) {
       for (const [a, b] of walkEdges(w)) segs.push({ a, b, t: 'sidewalk edge' });
     }
     for (const pl of sk.model.plants) if (pl.id !== exclude) ring(pl.pts, 'planting');
+    for (const b of sk.model.bounds || []) if (b.id !== exclude) ring(b.pts, 'property line');
     for (const u of sk.model.utils || []) if (u.id !== exclude && !(exclude && u.from?.id === exclude)) ring(u.pts, 'utility', false, false);
     for (const u of sk.model.upts || []) if (u.id !== exclude) pts.push({ p: u.pts[0].slice(0, 2), t: 'structure' });
     if (kind === 'dim') for (const d of sk.model.drives) for (const s of [1, -1]) { const E = offsetLine(d.pts, s * (d.w || 24) * perFt() / 2); for (let i = 0; i < E.length - 1; i++) segs.push({ a: E[i], b: E[i + 1], t: 'road edge' }); }
@@ -2597,10 +2652,12 @@ export function createSketch(ctx) {
       else if (kind === 'walk') o.w = sk.walkW;
       else if (kind === 'util') { o.ut = sk.utilType || 'water'; if (sk.utilSize) o.size = sk.utilSize; if (sk.utilSvc && SVC.includes(o.ut)) o.svc = true; }
       else if (kind === 'plant' && sk.lsType && sk.lsType !== 'bed') o.ls = sk.lsType;
+      else if (kind === 'bound' && sk.lastSb > 0) o.sb = sk.lastSb;
       if (sk.phView && sk.lastPh > 1) o.ph = sk.lastPh;             // drawing with the phase view on: in the last phase picked
       list(kind).push(o);
       sk.sel = { kind, id: o.id };
     }
+    if (kind === 'bound') { setTool('select'); setTimeout(() => cardEl.querySelector('[data-k="sb"]')?.focus(), 0); }   // one per site: straight to its setback
     changed();
   }
 
@@ -3246,7 +3303,7 @@ export function createSketch(ctx) {
       if (freeSel && h?.t === 'f') h = null;
       const key = h ? JSON.stringify([h.id, h.t, h.fi, h.i, h.a, h.b]) : '';
       // Before the first click, show what the start point would snap to.
-      const pre = ['mass', 'lot', 'island', 'drive', 'walk', 'plant', 'tree', 'util'].includes(sk.tool) || (sk.tool === 'pen' && !h);
+      const pre = ['mass', 'lot', 'island', 'drive', 'walk', 'plant', 'tree', 'util', 'bound'].includes(sk.tool) || (sk.tool === 'pen' && !h);
       const had = !!sk.snap;
       if (pre) groundSnap(ev, null); else sk.snap = null;
       if (sk.tool === 'home') { sk.homeAt = groundSnap(ev, null); draw(); }
@@ -3595,6 +3652,7 @@ export function createSketch(ctx) {
       ...(sk.model.utils || []).map(u => ({ kind: 'util', o: u, t: `${utilOf(u.ut).label}${u.size ? ` ${u.size}″` : ''} · ${fmtLen(lenOf(u.pts))}`, c: utilOf(u.ut).color })),
       ...sk.model.walks.map(w => ({ kind: 'walk', o: w, t: `Sidewalk · ${w.w || 5} ft wide`, c: colorOf(scheme(), 'plaza') })),
       ...sk.model.plants.map(pl => ({ kind: 'plant', o: pl, t: `${lsOf(pl).id === 'bed' ? 'Planting' : lsOf(pl).label} · ${fmtArea(area(pl.pts) * sfPerNative2())}`, c: lsOf(pl).color || colorOf(scheme(), 'green') })),
+      ...(sk.model.bounds || []).map(o => ({ kind: 'bound', o, t: `Property line · ${metric() ? `${fmt2(area(o.pts) * sfPerNative2() * 0.092903 / 10000)} ha` : `${fmt2(area(o.pts) * sfPerNative2() / 43560)} ac`}${o.sb ? ` · ${o.sb} ${uLen()} setback` : ''}`, c: '#e11d48' })),
       ...sk.model.rvbs.map(o => ({ kind: 'revit', o, t: `Revit · ${o.name || 'building'}${o.gfa ? ` · ${fmtArea(o.gfa)}` : ''}`, c: '#94a3b8' })),
       ...(sk.model.trees.length ? [{ kind: 'tree', o: sk.model.trees[0], t: `Trees · ${sk.model.trees.length} new`, c: '#3f8a4a' }] : []),
     ];
@@ -3888,6 +3946,7 @@ export function createSketch(ctx) {
     }
     for (const w of sk.model.walks) { const ww = (w.w || 5) * perFt(); add('C-WALK', 9, offsetLine(w.pts, ww / 2)); add('C-WALK', 9, offsetLine(w.pts, -ww / 2)); }
     for (const l of sk.model.lots) add('C-PRKG', 8, shapeOf(l), true);
+    for (const b of sk.model.bounds || []) { add('C-PROP', 1, b.pts, true); const S = sbLine(b); if (S && S !== b.pts) add('C-PROP-SBCK', 1, S, true); }
     for (const i of sk.model.islands) add('L-PLNT-BED', 3, shapeOf(i, 'island'), true);
     for (const pl of sk.model.plants) { const LS = lsOf(pl); add({ bed: 'L-PLNT-BED', lawn: 'L-PLNT-TURF', pavers: 'L-SITE-PAVR', play: 'L-SITE-PLAY', dog: 'L-SITE-DOGP', garden: 'L-SITE-GRDN', rain: 'C-STRM-BIOR' }[LS.id], 3, shapeOf(pl), true); }
     for (const t of sk.model.trees) { const c = t.pts[0], r = t.d / 2 * perFt(); add('L-PLNT-TREE', 3, Array.from({ length: 24 }, (_, k) => [c[0] + r * Math.cos(k * Math.PI / 12), c[1] + r * Math.sin(k * Math.PI / 12)]), true); }
@@ -3961,6 +4020,8 @@ export function createSketch(ctx) {
     setRevitBuilding(o) { before(); const prev = sk.model.rvbs[0]; if (prev) o.use = prev.use || o.use; sk.model.rvbs = [o]; sk.rvCache?.clear(); sk.sel = { kind: 'revit', id: o.id }; changed(); },
     /** The drawn plan (everything undoable) as a JSON string, for options / iterations. */
     getPlan: () => snapshot(),
+    /** Area inside the property lines (sf); 0 with none. */
+    boundSf: () => boundSf(),
     /** The shared map-toolbar layout (Site design + Sketch tools in groups); rebuilds the bar. */
     setLayout(lay) { sk.layout = lay; if (sk.set === 'sketch') { buildBar(); setTool(sk.tool); } },
     setTool: t => setTool(t),
