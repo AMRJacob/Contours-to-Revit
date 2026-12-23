@@ -10,6 +10,7 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   const step = async (name, fn) => { n = 0; const t = Date.now(); await fn(); await page.waitForTimeout(120); timings['meet-' + name] = Date.now() - t; log(`${name}: ${n} actions, ${Date.now() - t} ms — ${await nums()}`); };
   const card = s => `.sk-card ${s}`;
   await page.click('.mode[data-mode="sketch"]');
+  await step('property-line', async () => { await key('y'); await click(cx - 227, cy - 45, { modifiers: ['Alt'] }); await typ('1400,0'); await typ('700,270'); await typ('1400,180'); n++; await page.keyboard.press('Enter'); await page.waitForSelector(card('[data-k="sb"]')); await set(card('[data-k="sb"]'), '20'); await key('Escape'); });
   await step('road', async () => {
     await key('d'); await click(cx - 190, cy + 60, { modifiers: ['Alt'] }); await page.mouse.move(cx, cy + 60); await typ('500,0'); await typ('380,35'); await page.keyboard.press('Enter'); await key('v');
     await page.waitForSelector(card('[data-k="bendR"]')); await set(card('[data-k="bendR"]'), '150'); await set(card('[data-k="culR"]'), '45'); await set(card('[data-k="walkL"]'), '5'); await set(card('[data-k="grMax"]'), '8');
