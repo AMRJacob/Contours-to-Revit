@@ -1055,10 +1055,18 @@ export function createSketch(ctx) {
     }
     if (showTags()) for (const m of ms) {
       if ((m.home || m.shared) && (!homeBig(m) || sk.sel?.id === m.id)) continue;          // a home too small on screen for its tag: the footprint says enough
+      if (sharedSmall(g, m)) { label(g, scr(labelPt(m)), sharedOf(m.shared)?.code || massTitle(m)); continue; }
       label(g, scr(labelPt(m)), massTitle(m), massSub(m));
     }
   }
   /** A home's footprint is big enough on screen to carry its type tag. */
+  /** A shared building narrower on screen than its name (CB, LN… stand in, so the label doesn't cover its neighbours). */
+  function sharedSmall(g, m) {
+    if (!m.shared) return false;
+    const P = (m.prm?.pts || []).map(p => scr(p)).filter(Boolean); if (P.length < 3) return false;
+    g.font = '600 12px system-ui, sans-serif';
+    return Math.max(...P.map(p => p[0])) - Math.min(...P.map(p => p[0])) < g.measureText(massTitle(m)).width + 12;
+  }
   function homeBig(m) {
     const P = m.prm?.pts; if (!P) return true;
     const a = scr(P[0]), b = scr(P[2]); return !!(a && b) && Math.hypot(b[0] - a[0], b[1] - a[1]) > 44;
@@ -1084,8 +1092,10 @@ export function createSketch(ctx) {
     }
     for (const m of sk.model.masses) {
       if ((m.home || m.shared) && (!homeBig(m) || sk.sel?.id === m.id)) continue;
-      const c = labelPt(m), I = info(m), t = I.top(...c);
-      label(g, scr(c, zOut(m, (t ? t.z : I.zmax)) + 3 / ex3()), massTitle(m), massSub(m));
+      const c = labelPt(m), I = info(m), t = I.top(...c), q = scr(c, zOut(m, (t ? t.z : I.zmax)) + 3 / ex3());
+      // A shared building smaller on screen than its name: just its code (CB, LN…), so it doesn't cover its neighbours; selected, the full label.
+      if (q && sk.sel?.id !== m.id && sharedSmall(g, m)) { label(g, q, sharedOf(m.shared)?.code || massTitle(m)); continue; }
+      label(g, q, massTitle(m), massSub(m));
     }
   }
   function label(g, q, a, b) {
