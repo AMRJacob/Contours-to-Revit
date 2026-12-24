@@ -18,6 +18,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   // Type A homes 24 ft deep: front walls 12 + 15 = 27 ft (+0.5 curb, +5 walk on the left) from the centreline; main at +8 right.
   if (Math.abs(per[0] - 19.5) > 0.6 || Math.abs(per[1] - 40.5) > 0.6) fail('service lengths');
   if (!(a.w > 0) || a.s) fail('water services only');
+  if (await page.evaluate(() => window.__c2r.sketch.quantities().find(r => r.key === 'home.sco')?.qty || 0)) fail('no cleanouts without sewer services');
   if (!/\d+ services/.test(a.read)) fail('card should count the services');
   await page.evaluate(() => { const M = window.__c2r.map; M.setZoom(19, { animate: false }); }); await page.waitForTimeout(500); await shot('97-services'); await page.evaluate(() => window.__c2r.map.setZoom(17, { animate: false })); await page.waitForTimeout(200);
   // A second water main on the left: the left homes switch to it (shorter runs).
@@ -52,5 +53,8 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await page.keyboard.press('Escape'); await page.keyboard.press('v'); await page.evaluate(id => window.__c2r.sketch.select({ kind: 'plant', id }), rg.id); await page.waitForSelector('.sk-card [data-k="mixIn"]'); await page.fill('.sk-card [data-k="mixIn"]', '18'); await page.keyboard.press('Enter'); await page.waitForTimeout(60);
   const rq = await page.evaluate(() => { const r = window.__c2r.sketch.quantities(), g = k => r.find(x => x.key === k)?.qty; return { media: g('rain.media'), sf: window.__c2r.sketch._measure('plant', window.__c2r.sketch.model.plants.at(-1)).m.sf, over: g('rain.overflow'), dxf: window.__c2r.sketch.dxfItems().some(x => x.layer === 'C-STRM-BIOR') }; });
   log('rain garden: ' + JSON.stringify(rq)); if (Math.abs(rq.media - rq.sf * 1.5 / 27) > 0.1 || rq.over !== 1 || !rq.dxf) fail('rain garden quantities');
+  // The main as a sewer: a cleanout on each home's sewer service.
+  const co = await page.evaluate(() => { const S = window.__c2r.sketch, m = JSON.parse(S.getPlan()); const u = m.utils.find(x => x.svc); if (!u) return null; u.ut = 'sewer'; S.setPlan(JSON.stringify(m)); const q = S.quantities(), g = k => q.find(r => r.key === k)?.qty || 0; return { sco: g('home.sco'), withSvc: S._sk.model.masses.filter(h => h.home && S._measure('mass', h).m.svcS > 0).length }; });
+  log('cleanouts: ' + JSON.stringify(co)); if (!co || !(co.sco > 0) || co.sco !== co.withSvc) fail('a cleanout per sewer service');
   void u2;
 };

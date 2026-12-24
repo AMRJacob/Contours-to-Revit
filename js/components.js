@@ -19,6 +19,7 @@ export const CATALOG = {
     C('power', 'Electric service', 'EA', m => 1),
     C('wsvc', 'Water service line', 'LF', m => m.svcW || 0),
     C('ssvc', 'Sewer service line', 'LF', m => m.svcS || 0),
+    C('sco', 'Sewer cleanout (on a drawn service)', 'EA', m => (m.svcS > 0 ? 1 : 0)),
     C('esvc', 'Electric service line', 'LF', m => m.svcE || 0),
     C('gsvc', 'Gas service line', 'LF', m => m.svcG || 0),
     C('tsvc', 'Telecom service line', 'LF', m => m.svcT || 0),
