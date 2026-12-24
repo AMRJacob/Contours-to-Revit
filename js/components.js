@@ -67,6 +67,7 @@ export const CATALOG = {
     C('ramp', 'Curb ramps (walk crossings)', 'EA', m => m.ramps || 0),
     C('stripe', 'Centerline striping', 'LF', m => m.lf, false),
     C('stalls', 'Striping, parking along (per stall)', 'EA', m => m.stalls || 0),
+    C('adasign', 'Accessible signs, parking along', 'EA', m => m.acc || 0),
   ],
   walk: [
     C('surface', 'Concrete walk', 'SF', m => m.sf),

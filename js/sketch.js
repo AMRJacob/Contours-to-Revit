@@ -2017,7 +2017,7 @@ export function createSketch(ctx) {
       const R = o.culR > 0 ? o.culR : 0, bulbSf = R ? Math.PI * R * R - w * R : 0;   // the bulb less the lane already counted inside it
       const bulbLf = R ? Math.max(0, 2 * Math.PI * R - w) : 0, bt = o.curbL || 'cg';      // bulb curb: the left side's type
       const RS = roadStalls(o), pkSf = RS.bays.reduce((t, P) => t + area(P), 0) * sf2, pkLf = RS.nb.L * 2 * (pkOf(o, 'L')?.dep || 0) + RS.nb.R * 2 * (pkOf(o, 'R')?.dep || 0);
-      return { cat: 'drive', m: { stalls: RS.n.L + RS.n.R, sf: L * w + Math.max(0, bulbSf) + pkSf, lf: L, cg: pkLf + side('cg') + (bt === 'cg' ? bulbLf : 0), roll: side('roll') + (bt === 'roll' ? bulbLf : 0), ribbon: side('ribbon') + (bt === 'ribbon' ? bulbLf : 0), walkSf: roadWalks(o).reduce((t, [a, b, ww]) => t + Math.hypot(b[0] - a[0], b[1] - a[1]) * ww, 0) * sf2, ramps: roadWalks(o).ramps || 0 } };
+      return { cat: 'drive', m: { stalls: RS.n.L + RS.n.R, acc: RS.acc?.size || 0, sf: L * w + Math.max(0, bulbSf) + pkSf, lf: L, cg: pkLf + side('cg') + (bt === 'cg' ? bulbLf : 0), roll: side('roll') + (bt === 'roll' ? bulbLf : 0), ribbon: side('ribbon') + (bt === 'ribbon' ? bulbLf : 0), walkSf: roadWalks(o).reduce((t, [a, b, ww]) => t + Math.hypot(b[0] - a[0], b[1] - a[1]) * ww, 0) * sf2, ramps: roadWalks(o).ramps || 0 } };
     }
     if (kind === 'walk') { const L = lenOf(o.pts) * ft, w = o.w || 5; return { cat: kind, m: { sf: L * w, lf: L } }; }
     if (kind === 'util') return { cat: utilOf(o.ut).id, m: { lf: lenOf(o.pts) * ft } };

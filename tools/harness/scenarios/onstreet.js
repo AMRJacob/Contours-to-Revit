@@ -39,6 +39,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   const a = await page.evaluate(() => { const S = window.__c2r.sketch, s = S.stats(), d = S._sk.model.drives[0]; return { n: s.street, acc: s.acc, req: s.accReq, read: document.querySelector('.sk-card [data-k="pkAda"]')?.closest('.skc-row')?.textContent.trim() }; });
   const r211 = n => n <= 25 ? 1 : n <= 50 ? 2 : n <= 75 ? 3 : n <= 100 ? 4 : n <= 150 ? 5 : n <= 200 ? 6 : Math.ceil(n * 0.04);
   log('R211: ' + JSON.stringify(a)); if (a.acc !== r211(a.n) || a.req !== a.acc) fail(`R211 count for ${a.n} stalls: ${a.acc}`);
+  { const sg = await page.evaluate(() => window.__c2r.sketch.quantities().find(r => r.key === 'drive.adasign')?.qty); if (sg !== a.acc) fail('accessible signs in the take-off: ' + sg); }
   await shot('97c-onstreet-ada');
   await page.uncheck('.sk-card [data-k="pkAda"]'); await page.waitForTimeout(150);
   if (await page.evaluate(() => window.__c2r.sketch.stats().acc) !== 0) fail('untick: no accessible spaces along the road');
