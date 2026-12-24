@@ -5445,7 +5445,7 @@ function optRenderNums() {
   // squeeze: the unit moves up into the label and long labels shorten (the full label stays on hover).
   const cellHtml = sq => cells.map(([k, l, t, st, hint]) => {
     let L = l, T = t; const full = l;
-    if (sq) { const u = /^([−+]?[$\d.,]+) (cy|sf|cf|ac|ha|m³|m²|cfs)$/.exec(t); if (u) { T = u[1]; L = `${l} ${u[2]}`; } L = L.replace(/^Homes \/ ac \(.*\)$/, 'Homes / ac').replace(/^Floor area/, 'Floor').replace(/^Impervious/, 'Imperv.').replace(/^Open space/, 'Open').replace(/^Detention/, 'Detain.').replace(/^Other bldgs/, 'Bldgs'); }
+    if (sq) { const u = /^([−+]?[$\d.,]+) (cy|sf|cf|ac|ha|m³|m²|cfs)$/.exec(t); if (u) { T = u[1]; L = `${l} ${u[2]}`; } L = L.replace(/^Homes \/ ac \(.*\)$/, 'Homes / ac').replace(/^Floor area/, 'Floor').replace(/^Impervious/, 'Imperv.').replace(/^Open space/, 'Open').replace(/^Detention/, 'Det.').replace(/^Setbacks/, 'Setback').replace(/^Homes \/ ac$/, 'Homes/ac').replace(/^Other bldgs/, 'Bldgs'); }
     const ttl = [sq && L !== full ? full : '', hint || ''].filter(Boolean).join(' — ');
     return `<span class="ms-c${st ? ' ' + st : ''}" data-k="${k}"${k === 'ph' ? ' data-tip="phase-view"' : ''}${ttl ? ` title="${escapeHtml(ttl)}"` : ''}><small>${L}</small><b>${k === 'ph' ? T.split(' · ').map((x, i) => `<i style="color:${PH_COL[i % PH_COL.length]};font-style:normal">${escapeHtml(x)}</i>`).join(' · ') : escapeHtml(T)}</b></span>`;
   }).join('');
@@ -5455,9 +5455,10 @@ function optRenderNums() {
   box.dataset.text = cells.map(([, l, t]) => `${l.toUpperCase()} ${t}`).join(' ');   // the numbers in full, whatever the squeeze
   box.innerHTML = html;
   // Too many numbers for the width: tighter cells, then units in the labels, then a second row — never a number cut off.
-  box.classList.remove('tight', 'wrap');
+  box.classList.remove('tight', 'wrap'); optEl.classList.remove('slim');
   if (box.scrollWidth > box.clientWidth + 1) box.classList.add('tight');
   if (box.scrollWidth > box.clientWidth + 1) box.innerHTML = cellHtml(true);
+  if (box.scrollWidth > box.clientWidth + 1) optEl.classList.add('slim');      // narrower option chips and buttons
   if (box.scrollWidth > box.clientWidth + 1) box.classList.add('wrap');
   const sh = $('mstrip')?.offsetHeight; if (sh !== optRenderNums.h) { optRenderNums.h = sh; sketch.fitBar(); if (!dzBar.hidden) dzBarShow(); }     // the toolbar keeps clear of a taller strip
   for (const [k, , t] of cells) {               // a brief flash on each number that changed

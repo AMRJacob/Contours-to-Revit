@@ -1285,3 +1285,6 @@ body.presenting .panel-fold { display: none; }
 .skc-prof circle.on { fill: #f59e0b; }
 .skc-prof circle:hover { stroke-width: 2.6; }
 .skc-prof .prof-z { fill: #f5c27a; }
+.mstrip.slim { gap: 3px; }
+.mstrip.slim .opt-chip, .mstrip.slim .opt-add, .mstrip.slim .opt-more, .mstrip.slim .opt-cmp, .mstrip.slim .opt-cost { min-width: 22px; padding: 0 5px; }
+.mstrip.slim .ms-c { padding: 2px 4px; }
