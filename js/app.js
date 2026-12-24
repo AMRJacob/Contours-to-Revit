@@ -5670,12 +5670,21 @@ async function summarySheet() {
     if (dz.mode === 'design') setMode('sketch');
     sketch.select(null);
     // As large as the window holds, drawn at twice the pixels so lines and text print crisp.
-    const rb = state.rect?.getBounds(), size = map.getSize();
+    // Framed on what's drawn (and the property lines), with a margin, inside the surveyed box; the whole box when nothing is drawn.
+    const sb = site.box, ex = sketch.extent(), pl = (sketch.model.bounds || []).flatMap(o => o.pts || []);
+    let F = [sb.xmin, sb.ymin, sb.xmax, sb.ymax];
+    if (ex) {
+      const E = [...[[ex[0], ex[1]], [ex[2], ex[3]]], ...pl], fx0 = Math.min(...E.map(p => p[0])), fy0 = Math.min(...E.map(p => p[1])), fx1 = Math.max(...E.map(p => p[0])), fy1 = Math.max(...E.map(p => p[1]));
+      const mg = Math.max(0.08 * Math.max(fx1 - fx0, fy1 - fy0), 60 * zoneUnitsPerMeter(site.zone) * 0.3048);
+      F = [Math.max(sb.xmin, fx0 - mg), Math.max(sb.ymin, fy0 - mg), Math.min(sb.xmax, fx1 + mg), Math.min(sb.ymax, fy1 + mg)];
+      if (!(F[2] > F[0] && F[3] > F[1])) F = [sb.xmin, sb.ymin, sb.xmax, sb.ymax];
+    }
+    const M0 = dzAffine(site), rb = state.rect ? L.latLngBounds([[F[0], F[1]], [F[2], F[1]], [F[2], F[3]], [F[0], F[3]]].map(([x, y]) => map.containerPointToLatLng(toScreen(M0, x, y)))) : null, size = map.getSize();
     map.options.zoomSnap = 0;
     if (rb) { const a = map.project(rb.getNorthWest(), z0), b = map.project(rb.getSouthEast(), z0); map.setView(rb.getCenter(), z0 + Math.log2(Math.min(size.x / Math.abs(b.x - a.x), size.y / Math.abs(b.y - a.y)) * 0.98), { animate: false }); }
     await wait(450);
     Object.defineProperty(window, 'devicePixelRatio', { value: Math.max(2, dpr0), configurable: true });
-    const full = planCanvas(), dpr = window.devicePixelRatio || 1, M = dzAffine(site), b = site.box, Q = [[b.xmin, b.ymin], [b.xmax, b.ymin], [b.xmax, b.ymax], [b.xmin, b.ymax]].map(p => toScreen(M, ...p));
+    const full = planCanvas(), dpr = window.devicePixelRatio || 1, M = dzAffine(site), Q = [[F[0], F[1]], [F[2], F[1]], [F[2], F[3]], [F[0], F[3]]].map(p => toScreen(M, ...p));
     const x0 = Math.max(0, Math.min(...Q.map(q => q[0])) * dpr), y0 = Math.max(0, Math.min(...Q.map(q => q[1])) * dpr), x1 = Math.min(full.width, Math.max(...Q.map(q => q[0])) * dpr), y1 = Math.min(full.height, Math.max(...Q.map(q => q[1])) * dpr);
     plan = document.createElement('canvas'); plan.width = Math.round(x1 - x0); plan.height = Math.round(y1 - y0); plan.getContext('2d').drawImage(full, -x0, -y0);
     planFt = plan.width / dpr / M.scale * site.toOut;
