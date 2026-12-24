@@ -23,6 +23,13 @@ module.exports = async ({ page, shot, log, errors }) => {
   const sf2 = await page.evaluate(() => window.__c2r.sketch.boundSf()); log('after typing the first side 450: ' + Math.round(sf2) + ' sf');
   if (Math.abs(sf2 - 135000) > 5) fail('typed property line side (450 × 300)');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(100);
+  // Property components: perimeter fence and an entry gate ticked in → in the take-off (400 × 300: 1,400 lf).
+  { await page.evaluate(() => { document.activeElement?.blur(); const S = window.__c2r.sketch; S.select({ kind: 'bound', id: S.model.bounds[0].id }); }); await page.waitForSelector('.sk-card .skc-comp');
+    if (!(await page.isVisible('.sk-card input[data-comp="fence"]'))) await page.click('.sk-card .skc-comp summary');
+    await page.locator('.sk-card input[data-comp="fence"]').check(); await page.waitForTimeout(80); await page.locator('.sk-card input[data-comp="gate"]').check(); await page.waitForTimeout(80);
+    const q = await page.evaluate(() => { const r = window.__c2r.sketch.quantities(), g = k => r.find(x => x.key === k)?.qty; return { fence: g('bound.fence'), gate: g('bound.gate') }; }); log('property components: ' + JSON.stringify(q));
+    if (Math.abs((q.fence || 0) - 1400) > 1 || q.gate !== 1) fail('perimeter fence / entry gate in the take-off');
+    await page.keyboard.press('Escape'); }
   // A road through the middle that runs 100 ft past the east line, homes both sides.
   await page.keyboard.press('d');
   await page.mouse.click(cx - 175, cy - 150 + 45, { modifiers: ['Alt'] });

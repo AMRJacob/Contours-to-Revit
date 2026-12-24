@@ -124,6 +124,12 @@ export const CATALOG = {
   tree: [
     C('tree', 'Tree (each)', 'EA', m => 1),
   ],
+  bound: [
+    C('fence', 'Perimeter fence', 'LF', m => m.lf, false),
+    C('gate', 'Entry gate', 'EA', () => 1, false),
+    C('sign', 'Entry sign / monument', 'EA', () => 1, false),
+    C('survey', 'Boundary survey', 'EA', () => 1, false),
+  ],
   // From the site design (grading): earthwork as computed (grid-based, no shrink / swell), ponds, walls, swales.
   earth: [
     C('cut', 'Excavation (cut)', 'CY', m => m.cut),
@@ -160,7 +166,7 @@ export const CATALOG = {
   headwall: [C('each', 'Headwall', 'EA', m => 1)],
 };
 
-export const KIND_LABEL = { home: 'Homes', community: 'Community building', laundry: 'Laundry', mail: 'Mail kiosk', dumpster: 'Dumpster enclosure', shed: 'Maintenance shed', pavilion: 'Pavilion', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', lawn: 'Lawn', pavers: 'Patios / pavers', play: 'Playgrounds', dogpark: 'Dog parks', garden: 'Community gardens', tree: 'Trees', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom', hydrant: 'Water', valve: 'Water', meter: 'Water', manhole: 'Sanitary sewer', cleanout: 'Sanitary sewer', inlet: 'Storm drain', stormmh: 'Storm drain', transformer: 'Electric', light: 'Site lighting', headwall: 'Storm drain', rain: 'Rain gardens', earth: 'Earthwork', pond: 'Ponds', dwall: 'Walls (site design)', swale: 'Swales' };
+export const KIND_LABEL = { home: 'Homes', community: 'Community building', laundry: 'Laundry', mail: 'Mail kiosk', dumpster: 'Dumpster enclosure', shed: 'Maintenance shed', pavilion: 'Pavilion', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', lawn: 'Lawn', pavers: 'Patios / pavers', play: 'Playgrounds', dogpark: 'Dog parks', garden: 'Community gardens', tree: 'Trees', bound: 'Property', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom', hydrant: 'Water', valve: 'Water', meter: 'Water', manhole: 'Sanitary sewer', cleanout: 'Sanitary sewer', inlet: 'Storm drain', stormmh: 'Storm drain', transformer: 'Electric', light: 'Site lighting', headwall: 'Storm drain', rain: 'Rain gardens', earth: 'Earthwork', pond: 'Ponds', dwall: 'Walls (site design)', swale: 'Swales' };
 
 /** Components of one item, with its on/off choices (o.comp overrides the defaults). */
 export function componentsOf(cat, o) {

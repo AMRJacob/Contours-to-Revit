@@ -2013,6 +2013,7 @@ export function createSketch(ctx) {
     if (kind === 'util') return { cat: utilOf(o.ut).id, m: { lf: lenOf(o.pts) * ft } };
     if (kind === 'island' || kind === 'plant') { const P = shapeOf(o, kind), sf = area(P) * sf2; return { cat: kind === 'plant' ? lsOf(o).cat : kind, m: { sf, lf: ringLen(P) * ft, mixIn: o.mixIn || 0, plants: o.plants || 0 } }; }
     if (kind === 'tree') return { cat: 'tree', m: { ea: 1 } };
+    if (kind === 'bound') return { cat: 'bound', m: { sf: area(o.pts) * sf2, lf: ringLen(o.pts) * ft } };
     if (kind === 'upt') return { cat: structOf(o.st).id, m: { ea: 1 } };
     return null;
   }
@@ -2087,7 +2088,7 @@ export function createSketch(ctx) {
     const items = [...extra];
     const add = (kind, arr) => { for (const o of arr) { const r = measure(kind, o); if (r) items.push({ cat: r.cat, o, m: r.m, ph: phaseOf(o) }); } };
     add('mass', sk.model.masses); add('lot', sk.model.lots); add('drive', sk.model.drives); add('walk', sk.model.walks); add('util', sk.model.utils || []); add('upt', sk.model.upts || []);
-    add('island', sk.model.islands); add('plant', sk.model.plants); add('tree', sk.model.trees);
+    add('island', sk.model.islands); add('plant', sk.model.plants); add('tree', sk.model.trees); add('bound', sk.model.bounds || []);
     return takeoff(items);
   }
   const fmtQ = (q, u) => `${q >= 100 ? Math.round(q).toLocaleString() : Math.round(q * 10) / 10} ${u}`;
