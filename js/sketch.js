@@ -455,6 +455,38 @@ export function createSketch(ctx) {
   }
   /** Width the parking adds on a side (native). */
   const pkExt = (d, side) => (pkOf(d, side)?.dep || 0) * perFt();
+  /**
+   * Driveway of a home in a road's row, when the road has driveways (d.dw = spaces side by side): front wall to back of curb,
+   * dw × stall width wide. { poly, n: spaces it holds, len (ft), short: too short for a stall, side } or null. Spaces count only
+   * where the drive is at least a stall long and that side has no parking along the road (the drive would cross the stalls).
+   */
+  function drivewayOf(m) {
+    if (!(m.home && m.rd && m.drv > 0 && m.prm?.pts?.length === 4)) return null;
+    const C = sk.dwC?.ver === sk.ver ? sk.dwC : (sk.dwC = { ver: sk.ver, m: new Map() });
+    if (C.m.has(m.id)) return C.m.get(m.id);
+    let R = null;
+    const d = sk.model.drives.find(q => q.id === m.rd);
+    if (d?.dw > 0 && d.pts.length > 1) {
+      const P = m.prm.pts, c = centroid(P), ft = perFt();
+      // The road segment nearest the home, and which side of it the home stands on (left = looking from S).
+      let best = Infinity, side = 'L';
+      for (let i = 0; i < d.pts.length - 1; i++) {
+        const a = d.pts[i], b = d.pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / L2));
+        const dd = Math.hypot(a[0] + dx * t - c[0], a[1] + dy * t - c[1]); if (dd < best) { best = dd; side = dx * (c[1] - a[1]) - dy * (c[0] - a[0]) > 0 ? 'L' : 'R'; }
+      }
+      // Front wall: of the front and back walls (0–1, 2–3), the one nearer the road.
+      const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], dTo = p => { let v = Infinity; for (let i = 0; i < d.pts.length - 1; i++) { const a = d.pts[i], b = d.pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)); v = Math.min(v, Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1])); } return v; };
+      const [p, q] = dTo(mid(P[0], P[1])) <= dTo(mid(P[2], P[3])) ? [P[0], P[1]] : [P[2], P[3]], f = mid(p, q);
+      const tl = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, tx = (q[0] - p[0]) / tl, ty = (q[1] - p[1]) / tl;
+      let ux = f[0] - c[0], uy = f[1] - c[1]; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+      const W = d.dw * PARK_DEFAULTS.stallW * ft / 2, Ln = m.drv * ft;
+      const poly = [[f[0] - tx * W, f[1] - ty * W], [f[0] + tx * W, f[1] + ty * W], [f[0] + tx * W + ux * Ln, f[1] + ty * W + uy * Ln], [f[0] - tx * W + ux * Ln, f[1] - ty * W + uy * Ln]];
+      const short = m.drv < PARK_DEFAULTS.stallL - 1e-6, blocked = !!pkOf(d, side);
+      R = { poly, len: m.drv, side, short, blocked, n: short || blocked ? 0 : d.dw, sf: d.dw * PARK_DEFAULTS.stallW * m.drv };
+    }
+    C.m.set(m.id, R);
+    return R;
+  }
   /** Stalls along the straight runs of a road, clear of its ends, cul-de-sac, other roads (and their turn radius) and lots: { bays, stalls, n: { L, R }, nb } (cached per sketch version). */
   function roadStalls(d) {
     const C = sk.rsC?.ver === sk.ver ? sk.rsC : (sk.rsC = { ver: sk.ver, m: new Map() });
@@ -482,8 +514,12 @@ export function createSketch(ctx) {
         close();
       }
     }
+    // Accessible spaces (ticked on the road): the count from PROWAG Table R211 over this road's stalls, spread along them.
+    if (d.pkAda && R.stalls.length) { const N = R.stalls.length, q = r211(N); R.accReq = q; R.acc = new Set(Array.from({ length: q }, (_, i) => Math.floor((i + 0.5) * N / q))); }
     return R;
   }
+  /** Minimum accessible on-street spaces, PROWAG (36 CFR 1190, 2023) Table R211, for n metered / designated spaces. */
+  const r211 = n => n <= 0 ? 0 : n <= 25 ? 1 : n <= 50 ? 2 : n <= 75 ? 3 : n <= 100 ? 4 : n <= 150 ? 5 : n <= 200 ? 6 : Math.ceil(n * 0.04);
   /** Curbs as drawn (cached per sketch version): [{ d, type, pts }] — centrelines of the 6 in curb just outside each
    *  road's pavement, open where another road, a lot or a curb return takes over; the returns' own curbs follow their arc. */
   function curbRuns() {
@@ -612,11 +648,12 @@ export function createSketch(ctx) {
     for (const [use, n] of per) { req += n; reqBy.push([use, n]); }
     let prov = 0, acc = 0, van = 0, accReq = 0, short = 0;
     for (const l of sk.model.lots) { const L = lotLayout(l); prov += L.total; acc += L.acc; van += L.van; accReq += L.required.acc; short += L.short; }
-    let street = 0; for (const d of sk.model.drives) { const n = roadStalls(d).n; street += n.L + n.R; } prov += street;
+    let street = 0; for (const d of sk.model.drives) { const S = roadStalls(d), n = S.n; street += n.L + n.R; if (S.acc) { acc += S.acc.size; accReq += S.accReq; } } prov += street;
+    let dwN = 0, dwShort = 0; for (const m of sk.model.masses) { const D = drivewayOf(m); if (D) { dwN += D.n; if (!D.n) dwShort++; } } prov += dwN;
     const down = sk.model.ratioSrc?.round === 'down';
     const homes = {}; let units = 0, beds = 0; const tooClose = homesTooClose().size;
     for (const m of sk.model.masses) if (m.home) { homes[m.home] = (homes[m.home] || 0) + 1; units++; beds += homeTypeOf(m.home)?.beds || 0; }
-    return { street, units, homes, beds, tooClose, sepSet: sk.model.homeSep > 0, fhOut: homesOutOfReach().size, fhSet: sk.model.fhReach > 0, sbOut: overSetback().size, sbSet: (sk.model.bounds || []).length > 0, boundSf: boundSf(), byUse, gfa: [...byUse.values()].reduce((a, v) => a + v, 0), req: down ? Math.floor(req + 1e-9) : Math.ceil(req - 1e-9), reqBy, prov, acc, van, accReq, short };
+    return { street, dwN, dwShort, units, homes, beds, tooClose, sepSet: sk.model.homeSep > 0, fhOut: homesOutOfReach().size, fhSet: sk.model.fhReach > 0, sbOut: overSetback().size, sbSet: (sk.model.bounds || []).length > 0, boundSf: boundSf(), byUse, gfa: [...byUse.values()].reduce((a, v) => a + v, 0), req: down ? Math.floor(req + 1e-9) : Math.ceil(req - 1e-9), reqBy, prov, acc, van, accReq, short };
   }
 
   // ---------------------------------------------------------------- undo / change
@@ -920,9 +957,11 @@ export function createSketch(ctx) {
       g.lineJoin = 'round'; for (const r of runs) if (path(r.P, false)) { g.lineWidth = r.ww * px; g.strokeStyle = colorOf(scheme(), 'plaza'); g.stroke(); }
       g.lineJoin = 'miter';
     }
+    for (const m of sk.model.masses) { const D = drivewayOf(m); if (!D || !path(D.poly)) continue; g.fillStyle = siteColor(`d:${m.rd}`, 'lot'); g.fill(); if (!D.n) { g.lineWidth = 1.5; g.strokeStyle = '#ffb15c'; g.stroke(); } }
     for (const d of sk.model.drives) {
       const S = roadStalls(d); if (!S.bays.length) continue;
       for (const P of S.bays) { path(P); g.fillStyle = siteColor(`d:${d.id}`, 'lot'); g.fill(); }
+      if (S.acc) for (const i of S.acc) { if (path(S.stalls[i])) { g.fillStyle = 'rgba(37,99,235,0.85)'; g.fill(); } }
       if (px * 8 * perFt() > 2) { g.lineWidth = 1; g.strokeStyle = colorOf(scheme(), 'stripe'); for (const st of S.stalls) { const q = st.map(p => toS(M, p)); g.beginPath(); g.moveTo(...q[0]); g.lineTo(...q[3]); g.moveTo(...q[1]); g.lineTo(...q[2]); g.stroke(); } }
     }
     for (const W of J.wedges) { path(W); g.fillStyle = colorOf(scheme(), 'lot'); g.globalAlpha = 0.9; g.fill(); g.globalAlpha = 1; }
@@ -1804,7 +1843,17 @@ export function createSketch(ctx) {
     const all = [...G, ...R].filter(Number.isFinite); if (all.length < 4) return '';
     const lo = Math.min(...all), hi = Math.max(...all), W = 236, H = 54, py = z => (H - 4 - (z - lo) / ((hi - lo) || 1) * (H - 10)).toFixed(1), px = k => (k / N * W).toFixed(1);
     const line = A => A.map((z, k) => Number.isFinite(z) ? `${k && Number.isFinite(A[k - 1]) ? 'L' : 'M'}${px(k)},${py(z)}` : '').join('');
-    return `<div class="skc-row skc-prof" data-tip="road-profile"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><path d="${line(G)}L${W},${H}L0,${H}Z" fill="rgba(160,150,135,.22)" stroke="none"/><path d="${line(G)}" fill="none" stroke="#a8a29e" stroke-width="1.2"/><path d="${line(R)}" fill="none" stroke="#f59e0b" stroke-width="2"/><text x="2" y="9">${hi.toFixed(0)}</text><text x="2" y="${H - 1}">${lo.toFixed(0)}</text></svg></div>`;
+    // Handles to drag up / down: S, E and each bend (where the road passes nearest the bend's corner), at the road's elevation there.
+    const zAtT = t => { let seg = 1; while (seg < P.length - 1 && cum[seg] < t) seg++; const a = P[seg - 1], b = P[seg], f = (t - cum[seg - 1]) / ((cum[seg] - cum[seg - 1]) || 1); return ctx.zAt(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f); };
+    const hs = [['0', 0], ['1', L]], C = rounded(d) ? d.ctl : P;
+    if (C.length - 2 >= 1 && C.length - 2 <= 12) for (let i = 1; i < C.length - 1; i++) {
+      let best = Infinity, bt = 0;
+      for (let j = 1; j < P.length; j++) { const a = P[j - 1], b = P[j], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, f = Math.max(0, Math.min(1, ((C[i][0] - a[0]) * dx + (C[i][1] - a[1]) * dy) / L2)), dd = Math.hypot(a[0] + dx * f - C[i][0], a[1] + dy * f - C[i][1]); if (dd < best) { best = dd; bt = cum[j - 1] + f * Math.sqrt(L2); } }
+      hs.push(['b' + i, bt]);
+    }
+    const typed = k => k === '0' ? Number.isFinite(d.gr?.el0) : k === '1' ? Number.isFinite(d.gr?.el1) : Number.isFinite(d.gr?.elB?.[k.slice(1)]);
+    const dots = !d.gr ? '' : hs.map(([k, t]) => { const z = zAtT(t); return Number.isFinite(z) ? `<circle data-ph="${k}" cx="${(t / L * W).toFixed(1)}" cy="${py(z)}" r="4.5" class="${typed(k) ? 'on' : ''}"/>` : ''; }).join('');
+    return `<div class="skc-row skc-prof" data-tip="road-profile"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-lo="${lo}" data-hi="${hi}" data-h="${H}"><path d="${line(G)}L${W},${H}L0,${H}Z" fill="rgba(160,150,135,.22)" stroke="none"/><path d="${line(G)}" fill="none" stroke="#a8a29e" stroke-width="1.2"/><path d="${line(R)}" fill="none" stroke="#f59e0b" stroke-width="2"/><text x="2" y="9">${hi.toFixed(0)}</text><text x="2" y="${H - 1}">${lo.toFixed(0)}</text>${dots}<text class="prof-z" x="${W - 2}" y="9" text-anchor="end"></text></svg></div>`;
   }
   /** Slope limit of a road or lot: a number grades it, blank leaves it on the ground. */
   const gradeRow = o => `<div class="skc-row"><span title="Grade it no steeper than this: a road takes a profile that balances cut and fill, a lot a plane fitted to the ground. Blank = lies on the ground as it is">Grade ≤</span>${num('grMax', o.gr?.max ?? '', 0, 30, 0.5, 46)}<span>%</span>${o.gr ? sideRow(o.gr.ratio) : ''}</div>`;
@@ -1897,11 +1946,11 @@ export function createSketch(ctx) {
         <div class="skc-row"><span title="Curb each side (left / right looking from the start, S)">Curb</span>${['curbL', 'curbR'].map(k => `<select data-k="${k}">${[['cg', 'Curb & gutter'], ['roll', 'Rollover'], ['ribbon', 'Ribbon'], ['none', 'None']].map(([v, l]) => `<option value="${v}"${(o[k] || 'cg') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
         <div class="skc-row"><span title="Centerline radius for every bend (blank = sharp corners); a bend below can have its own. Dragging a point afterwards keeps the shape as it is">Bends R</span>${num('bendR', bendOf(o) ?? '', 0, 5000, 5, 46)}<span title="Cul-de-sac at the end (E): pavement radius, blank = none">Cul-de-sac R</span>${num('culR', o.culR ?? '', 0, 200, 1, 46)}<span>ft</span></div>
         ${(() => { const r = o.rows?.L || o.rows?.R, t = r?.t || sk.homeType, T = homeTypeOf(t); return `<div class="skc-row skc-home"><span title="A row of homes along either side. The row follows the road: move it, bend it, widen it and the homes go along; other roads and lots are kept clear">Homes</span>${homeTypes().map(q => `<button type="button" class="hm-t${q.id === t ? ' on' : ''}" data-k="rowT" data-ht="${q.id}" title="${q.name} · ${q.w} × ${q.d} ft">${q.id}</button>`).join('')}<button type="button" data-k="along" data-side="L" class="${o.rows?.L ? 'on' : ''}" title="Left side">L</button><button type="button" data-k="along" data-side="R" class="${o.rows?.R ? 'on' : ''}" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button></div>
-        <div class="skc-row"><span title="Spacing on centre (blank = width + 10 ft)">@</span>${num('rowOC', (r ? r.oc : sk.homeOC) ?? '', 0, 300, 1, 44).replace('>', ` placeholder="${T.w + 10}">`)}<span>ft o.c.</span>${num('setback', (r ? r.sb : sk.homeSetback) ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">ft back</span></div>`; })()}
+        <div class="skc-row"><span title="Spacing on centre (blank = width + 10 ft)">@</span>${num('rowOC', (r ? r.oc : sk.homeOC) ?? '', 0, 300, 1, 44).replace('>', ` placeholder="${T.w + 10}">`)}<span>ft o.c.</span>${num('setback', (r ? r.sb : sk.homeSetback) ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">ft back</span><select data-k="dw" title="Driveway to each home in this road's rows: spaces side by side, ${PARK_DEFAULTS.stallW} ft wide each, front wall to back of curb. They count as parking where the drive is at least ${PARK_DEFAULTS.stallL} ft long (the usual starting stall, not a code) and that side has no parking along">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`; })()}
         <div class="skc-row"><span title="Stalls along the straight runs of each side (left / right looking from the start, S), clear of corners, other roads and lots; the curb, walk and homes move back behind them">Park</span>${['L', 'R'].map(q => `<select data-k="pk${q}">${[['', '—'], ['90', '90°'], ['60', '60°'], ['45', '45°'], ['0', 'Parallel']].map(([v, l]) => `<option value="${v}"${String(o.pk?.[q] ?? '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
         <div class="skc-row"><span title="Sidewalk along each side (0 = none)">Walk</span>${num('walkL', o.walkL || 0, 0, 30, 1, 38)}${num('walkR', o.walkR || 0, 0, 30, 1, 38)}<span>ft wide</span></div>
         <div class="skc-row skc-read" data-o="read"></div>
-        ${more('drive', `${o.pk ? `<div class="skc-row"><span title="Stall width × length along this road (blank = 9 × 18 at 90°, 8 × 22 parallel: usual starting sizes, not a code)">Stall</span>${num('pkW', o.pk.W ?? '', 5, 40, 0.5, 40).replace('>', ' placeholder="width">')}<span>×</span>${num('pkD', o.pk.D ?? '', 8, 60, 0.5, 40).replace('>', ' placeholder="length">')}<span>ft</span></div>` : ''}<div class="skc-row"><span title="Curb return where it meets a lot or another aisle, and at curb cuts">Turn radius</span>${num('r', o.r ?? 15, 0, 60, 1, 42)}<span>ft</span>
+        ${more('drive', `${o.pk ? `<div class="skc-row"><span title="Stall width × length along this road (blank = 9 × 18 at 90°, 8 × 22 parallel: usual starting sizes, not a code)">Stall</span>${num('pkW', o.pk.W ?? '', 5, 40, 0.5, 40).replace('>', ' placeholder="width">')}<span>×</span>${num('pkD', o.pk.D ?? '', 8, 60, 0.5, 40).replace('>', ' placeholder="length">')}<span>ft</span></div><div class="skc-row"><label class="skc-chk" data-tip="r211"><input type="checkbox" data-k="pkAda"${o.pkAda ? ' checked' : ''}> Accessible spaces (R211)</label>${o.pkAda ? `<span class="skc-read">${roadStalls(o).accReq || 0} of ${roadStalls(o).stalls.length}</span>` : ''}</div>` : ''}<div class="skc-row"><span title="Curb return where it meets a lot or another aisle, and at curb cuts">Turn radius</span>${num('r', o.r ?? 15, 0, 60, 1, 42)}<span>ft</span>
 </div>
         <div class="skc-row"><span title="Flared apron and depressed curb where an end leaves all paving (at the street)">Curb cut</span>
           <label class="skc-chk" title="The end you started drawing from (marked S)"><input type="checkbox" data-k="cut0"${cutsOf(o)[0] ? ' checked' : ''}> start</label>
@@ -1951,7 +2000,7 @@ export function createSketch(ctx) {
   function measure(kind, o) {
     if (kind === 'dim') return null;
     const sf2 = sfPerNative2(), ft = 1 / perFt();
-    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; const sv = services().by.get(o.id) || {}, rw = padWall(o); return { cat: o.home ? 'home' : o.shared || 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0, pad: o.pad ? area(padPoly(o)) * sf2 : 0, svcW: sv.water || 0, svcS: sv.sewer || 0, svcE: sv.power || 0, svcG: sv.gas || 0, svcT: sv.telecom || 0, rwLf: rw.lf, rwSf: rw.sf } }; }
+    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; const sv = services().by.get(o.id) || {}, rw = padWall(o); return { cat: o.home ? 'home' : o.shared || 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0, dwSf: drivewayOf(o)?.sf || 0, dwN: drivewayOf(o)?.n || 0, pad: o.pad ? area(padPoly(o)) * sf2 : 0, svcW: sv.water || 0, svcS: sv.sewer || 0, svcE: sv.power || 0, svcG: sv.gas || 0, svcT: sv.telecom || 0, rwLf: rw.lf, rwSf: rw.sf } }; }
     if (kind === 'lot') { const L = lotLayout(o), P = shapeOf(o); return { cat: 'lot', m: { sf: area(P) * sf2, lf: ringLen(P) * ft, stalls: L.total, acc: L.acc } }; }
     if (kind === 'drive') {
       const L = lenOf(o.pts) * ft, w = o.w || 24, side = t => ['curbL', 'curbR'].filter(k => (o[k] || 'cg') === t).length * L;
@@ -2017,7 +2066,7 @@ export function createSketch(ctx) {
   function imperviousSf() {
     if (sk.impC?.ver === sk.ver) return sk.impC.t;
     let t = 0;
-    for (const o of sk.model.masses) if (!info(o).sheet) t += measure('mass', o).m.sf || 0;
+    for (const o of sk.model.masses) if (!info(o).sheet) { const m = measure('mass', o).m; t += (m.sf || 0) + (m.dwSf || 0); }
     for (const o of sk.model.lots) t += measure('lot', o).m.sf || 0;
     for (const o of sk.model.drives) { const m = measure('drive', o).m; t += (m.sf || 0) + (m.walkSf || 0); }
     for (const o of sk.model.walks) t += measure('walk', o).m.sf || 0;
@@ -2025,6 +2074,8 @@ export function createSketch(ctx) {
     sk.impC = { ver: sk.ver, t };
     return t;
   }
+  /** Open space (sf): every landscape area drawn — beds, lawn, patios, playgrounds, dog parks, gardens, rain gardens. */
+  function openSf() { let t = 0; for (const o of sk.model.plants) t += measure('plant', o)?.m.sf || 0; return t; }
   // Phase of an item: its own, else its road's (rows of homes, parking along) or its source line's (offset mains), else 1.
   function phaseOf(o) {
     if (o.ph) return o.ph;
@@ -2053,6 +2104,32 @@ export function createSketch(ctx) {
       return `<div class="skc-chk skc-c${!a && !c.typed ? ' skc-zero' : ''}${c.typed ? ' skc-typed' : ''}"><label><input type="checkbox" data-comp="${c.id}"${c.checked ? ' checked' : ''}><span>${c.label}</span></label><input type="text" inputmode="decimal" data-cq="${c.id}" value="${c.typed ? c.qty(r.m) : ''}" placeholder="${q(a)}" title="Measured: ${fmtQ(a, c.unit)}. Type a quantity to use yours instead; blank goes back to the measured one."><em>${c.unit}</em></div>`;
     }).join('')}${zero ? `<button type="button" class="skc-more" data-k="compAll">${sk.compAll ? 'fewer' : `+ ${zero} more`}</button>` : ''}</details>`;
   }
+  // Road profile: drag S, E or a bend up / down to set its elevation (the same as typing it; a double-click clears it).
+  cardEl.addEventListener('pointerdown', e => {
+    const c = e.target.closest?.('.skc-prof circle[data-ph]'); if (!c || sk.sel?.kind !== 'drive') return;
+    const o = findSel(); if (!o?.gr) return;
+    e.preventDefault(); e.stopPropagation();
+    const svg = c.ownerSVGElement, lo = Number(svg.dataset.lo), hi = Number(svg.dataset.hi), H = Number(svg.dataset.h), lab = svg.querySelector('.prof-z');
+    const zOf = ev => { const r = svg.getBoundingClientRect(), y = (ev.clientY - r.top) * H / r.height; return lo + (H - 4 - y) / (H - 10) * ((hi - lo) || 1); };
+    let z = null; const zs = zOf(e);
+    const mv = ev => { z = Math.round((ev.shiftKey ? zs + (zOf(ev) - zs) / 10 : zOf(ev)) * 10) / 10; c.setAttribute('cy', String(Math.max(-20, Math.min(H + 20, H - 4 - (z - lo) / ((hi - lo) || 1) * (H - 10))))); c.classList.add('on'); if (lab) lab.textContent = `EL ${z.toFixed(1)}`; };
+    const up = () => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+      if (z == null || !Number.isFinite(z)) return;
+      before();
+      const k = c.dataset.ph;
+      if (k === '0') o.gr = { ...o.gr, el0: z }; else if (k === '1') o.gr = { ...o.gr, el1: z }; else o.gr = { ...o.gr, elB: { ...(o.gr.elB || {}), [k.slice(1)]: z } };
+      cardEl.dataset.sig = ''; changed(true);
+    };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  });
+  cardEl.addEventListener('dblclick', e => {
+    const c = e.target.closest?.('.skc-prof circle[data-ph]'); if (!c || sk.sel?.kind !== 'drive') return;
+    const o = findSel(); if (!o?.gr) return;
+    before(); const k = c.dataset.ph, g = { ...o.gr };
+    if (k === '0') delete g.el0; else if (k === '1') delete g.el1; else { const b = { ...(g.elB || {}) }; delete b[k.slice(1)]; if (Object.keys(b).length) g.elB = b; else delete g.elB; }
+    o.gr = g; cardEl.dataset.sig = ''; changed(true);
+  });
   cardEl.addEventListener('change', e => {              // a placed dimension's distance
     if (e.target.dataset?.k !== 'dimL') return;
     e.stopImmediatePropagation();
@@ -2109,7 +2186,7 @@ export function createSketch(ctx) {
       const G = gravity(o); const SV = o.svc && services().n.get(o.id); read.textContent = `${fmtLen(lenOf(o.pts))} long${SV ? ` · ${SV.n} services, ${fmtLen(SV.lf * perFt())}` : ''}${G ? ` · ${G.i0.toFixed(2)} → ${G.i1.toFixed(2)} at ${G.slope.toFixed(2)}% · cover ${G.cov[0].toFixed(1)} to ${G.cov[1].toFixed(1)} ${uLen()}` : ''}`; read.style.color = G && (G.low || G.shallow) ? '#ff8a8a' : '';
     } else if (kind === 'drive' || kind === 'walk') {
       let Ln = 0; for (let i = 1; i < o.pts.length; i++) Ln += Math.hypot(o.pts[i][0] - o.pts[i - 1][0], o.pts[i][1] - o.pts[i - 1][1]);
-      read.textContent = kind === 'walk' ? `${fmtLen(Ln)} long · ${fmtArea(Ln * (o.w || 5) * perFt() * sfPerNative2())}` : `${fmtLen(Ln)} long · steepest ${steepest(o.pts).toFixed(1)}%${o.pk ? ` · ${roadStalls(o).stalls.length} spaces` : ''}`;
+      read.textContent = kind === 'walk' ? `${fmtLen(Ln)} long · ${fmtArea(Ln * (o.w || 5) * perFt() * sfPerNative2())}` : `${fmtLen(Ln)} long · steepest ${steepest(o.pts).toFixed(1)}%${o.pk ? ` · ${roadStalls(o).stalls.length} spaces` : ''}${o.dw ? (() => { let n = 0, k = 0, b = 0; for (const m of sk.model.masses) if (m.rd === o.id) { const D = drivewayOf(m); if (D) { n += D.n; if (D.short) k++; else if (D.blocked) b++; } } return ` · ${n} in drives${k ? ` · ${k} short` : ''}${b ? ` · ${b} behind stalls` : ''}`; })() : ''}`;
     } else read.textContent = fmtArea(area(o.pts) * sfPerNative2());
     cardEl.hidden = false;
     // Pinned at the bottom-left of the view (beside the toolbar), so it never covers the blocks you're clicking.
@@ -2224,6 +2301,8 @@ export function createSketch(ctx) {
     }
     if (k === 'padOn') t.blur();
     if (k?.startsWith('dim.') && sk.sel.kind === 'lot') { const q = { ...(o.dim || {}) }, n = k.slice(4); if (t.value === '' || !(v > 0)) delete q[n]; else q[n] = v; if (Object.keys(q).length) o.dim = q; else delete o.dim; }
+    if (k === 'pkAda' && sk.sel.kind === 'drive') { if (t.checked) o.pkAda = true; else delete o.pkAda; t.blur(); }
+    if (k === 'dw' && sk.sel.kind === 'drive') { if (v > 0) o.dw = v; else delete o.dw; }
     if (['pkL', 'pkR', 'pkW', 'pkD'].includes(k) && sk.sel.kind === 'drive') {
       const q = { ...(o.pk || {}) }, n = k.slice(2); if (t.value === '' || (n === 'W' || n === 'D' ? !(v > 0) : false)) delete q[n]; else q[n] = v;
       if (q.L == null && q.R == null) delete o.pk; else o.pk = q;
@@ -3864,7 +3943,7 @@ export function createSketch(ctx) {
       if (l.setback > 0 && Lr.inner?.length > 2) for (let i = 0; i < Lr.inner.length; i++) { const a = Lr.inner[i], b = Lr.inner[(i + 1) % Lr.inner.length]; lines.push(a[0], a[1], z(...a), b[0], b[1], z(...b)); }
     }
     for (const isl of sk.model.islands) planter(shapeOf(isl, 'island'), own(`i:${isl.id}`, islands));
-    for (const d of sk.model.drives) { const out = own(`d:${d.id}`, drives); for (let i = 0; i < d.pts.length - 1; i++) drape(d.pts[i], d.pts[i + 1], (d.w || 24) * perFt(), out); const bulb = culBulb(d); if (bulb) tess(bulb, out, 0.05); const S = roadStalls(d); for (const P of S.bays) tess(P, out, 0.05); for (const q of S.stalls) for (const [i, j] of [[0, 3], [1, 2]]) lines.push(q[i][0], q[i][1], z(...q[i]) + 0.1, q[j][0], q[j][1], z(...q[j]) + 0.1); }
+    for (const d of sk.model.drives) { const out = own(`d:${d.id}`, drives); for (let i = 0; i < d.pts.length - 1; i++) drape(d.pts[i], d.pts[i + 1], (d.w || 24) * perFt(), out); const bulb = culBulb(d); if (bulb) tess(bulb, out, 0.05); const S = roadStalls(d); for (const P of S.bays) tess(P, out, 0.05); for (const m of sk.model.masses) if (m.rd === d.id) { const D = drivewayOf(m); if (D) tess(D.poly, out, 0.05); } S.stalls.forEach((q, k) => { if (S.acc?.has(k)) { for (const [i, j, k2] of [[0, 1, 2], [0, 2, 3]]) acc.push(...q[i], z(...q[i]) + 0.08, ...q[j], z(...q[j]) + 0.08, ...q[k2], z(...q[k2]) + 0.08); return; } for (const [i, j] of [[0, 3], [1, 2]]) lines.push(q[i][0], q[i][1], z(...q[i]) + 0.1, q[j][0], q[j][1], z(...q[j]) + 0.1); }); }
     const J = joins();
     for (const W of J.wedges) for (let i = 1; i < W.length - 1; i++) for (const q of [W[0], W[i], W[i + 1]]) drives.push(q[0], q[1], z(...q) + 0.05);
     // Sidewalks (draped strips) and planting beds (tessellated so they follow the ground).
@@ -3976,6 +4055,7 @@ export function createSketch(ctx) {
       add('A-BLDG-PROP', 30, foot, true);
       const c = centroid(foot);
       if (m.pad) { const e = ctx.autoOut?.(m.id)?.el; add('C-PAD', 4, padPoly(m), true); if (Number.isFinite(e)) add('C-PAD-TEXT', 4, [[c[0], c[1] - 5 * perFt()]], false, `PAD EL ${e.toFixed(2)}`); }
+      { const D = drivewayOf(m); if (D) add('C-PRKG-DRWY', 8, D.poly, true); }
       add('A-BLDG-PROP-TEXT', 30, [c], false, m.home ? `HOME TYPE ${m.home}` : m.shared ? String(sharedOf(m.shared)?.name || m.shared).toUpperCase() : `${String(useLabel(m)).toUpperCase()} ${info(m).floors} FL`);
     }
     for (const d of sk.model.drives) {
@@ -4017,6 +4097,7 @@ export function createSketch(ctx) {
     const paved = [], keep = [], J = joins();
     for (const l of sk.model.lots) paved.push(shapeOf(l));
     for (const d of sk.model.drives) { for (let i = 0; i < d.pts.length - 1; i++) paved.push(lanePoly(d.pts[i], d.pts[i + 1], (d.w || 24) * perFt())); const bulb = culBulb(d); if (bulb) paved.push(bulb); paved.push(...roadStalls(d).bays); }
+    for (const m of sk.model.masses) { const D = drivewayOf(m); if (D) paved.push(D.poly); }
     for (const W of J.wedges) paved.push(W);
     for (const i of sk.model.islands) keep.push(shapeOf(i, 'island'));
     for (const pl of sk.model.plants) keep.push(shapeOf(pl));
@@ -4032,7 +4113,7 @@ export function createSketch(ctx) {
     },
     /** Select an item ({ kind, id }) or nothing (null). */
     select(s) { sk.sel = s; draw(); panel(); card(); },
-    autoGrades, trees3d, exportShapes, revit3d, pavedAreas, quantities, dxfItems, imperviousSf, phases, phaseOf,
+    autoGrades, trees3d, exportShapes, revit3d, pavedAreas, quantities, dxfItems, imperviousSf, openSf, phases, phaseOf,
     get phaseView() { return !!sk.phView; }, set phaseView(v) { sk.phView = !!v; draw(); },
     /** Rational Method inputs (the user's own): { ci, cp, i } — C for hard surface, C for the rest, intensity in/hr. */
     get runoff() { return sk.model.runoff || {}; },
@@ -4107,6 +4188,6 @@ export function createSketch(ctx) {
     get grid() { return !!sk.grid; }, gridPt: p => gridPt(p), toggleGrid() { setGrid(!sk.grid); },
     /** The item at a point of the plan ({ kind, id }) or null — for a click in Site design that lands on the sketch. */
     pickAt(sx, sy, xy) { const s0 = sk.sel; sk.sel = null; try { const h = hit({ sx, sy, xy, at: () => xy }); return h && h.kind !== 'dim' ? { kind: h.kind, id: h.id } : null; } catch { return null; } finally { sk.sel = s0; } },
-    _sk: sk, _perFt: () => perFt(), _measure: measure,
+    _sk: sk, _perFt: () => perFt(), _measure: measure, _drivewayOf: drivewayOf,
   };
 }
