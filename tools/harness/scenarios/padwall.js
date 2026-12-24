@@ -9,7 +9,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await page.evaluate(() => { const S = window.__c2r.sketch, m = S.model.masses.find(q => q.home); S.select({ kind: 'mass', id: m.id }); });
   await page.waitForSelector('.sk-card [data-k="hall"]'); await page.check('.sk-card [data-k="hall"]');
   await page.check('.sk-card [data-k="padOn"]'); await page.waitForTimeout(300);
-  const nums = () => page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' '));
+  const nums = () => page.$eval('#ms-nums', e => e.dataset.text);
   const q = () => page.evaluate(() => { const r = window.__c2r.sketch.quantities(), g = k => Math.round(r.find(x => x.key === k)?.qty || 0); return { lf: g('home.rwlf'), sf: g('home.rwall'), pad: g('home.pad') }; });
   const n0 = await nums(), q0 = await q(); log('slopes: ' + n0 + ' ' + JSON.stringify(q0)); if (q0.lf || q0.sf) fail('no walls with side slopes');
   await time('walls', async () => { await page.fill('.sk-card [data-k="sideR"]', '0'); await page.keyboard.press('Enter'); await page.waitForTimeout(400); });

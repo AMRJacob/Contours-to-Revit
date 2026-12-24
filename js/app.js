@@ -5325,8 +5325,9 @@ function planMetrics() {
       const r = sketch.runoff;
       if (site.units !== 'm' && [r.ci, r.cp, r.i].every(Number.isFinite)) { const f = m.impPct / 100; m.qPeak = (r.ci * f + r.cp * (1 - f)) * r.i * m.acres; }
     }
+    const os = sketch.openSf?.() || 0; if (os > 0 && m.acres) m.openPct = Math.min(100, os / (m.acres * SQFT_PER_ACRE) * 100);
     const P = sketch.phases(); if (P.length > 1) m.phHomes = P.map(p => sketch.model.masses.filter(o => o.home && sketch.phaseOf(o) === p).length);
-    Object.assign(m, { units: st.units, beds: st.beds, gfa: st.gfa, prov: st.prov, req: st.req, acc: st.acc, accReq: st.accReq, blocks: sketch.model.masses.length });
+    Object.assign(m, { units: st.units, beds: st.beds, gfa: st.gfa, prov: st.prov, pkStreet: st.street || 0, pkDrive: st.dwN || 0, req: st.req, acc: st.acc, accReq: st.accReq, blocks: sketch.model.masses.length });
   } catch { /* (before the sketch is set up) */ }
   return m;
 }
@@ -5417,15 +5418,16 @@ function metricCells(m) {
     if (m.fhOut != null) cells.push(['fh', 'Hydrants', m.fhOut ? `${fmt(m.fhOut, 0)} out` : 'ok', m.fhOut ? 'bad' : 'ok']);
   }
   if (m.phHomes) cells.push(['ph', 'Homes by phase', m.phHomes.join(' · '), sketch.phaseView ? 'on' : '']);
-  if (m.blocks > (m.units || 0)) cells.push(['blocks', 'Blocks', fmt(m.blocks - (m.units || 0), 0), '']);
+  if (m.blocks > (m.units || 0)) cells.push(['blocks', 'Other bldgs', fmt(m.blocks - (m.units || 0), 0), '']);
   if (m.gfa) cells.push(['gfa', 'Floor area', optArea(u === 'm' ? m.gfa * 0.092903 : m.gfa, u), '']);      // (kept in sf)
   if (m.gfa && m.acres) cells.push(['far', 'FAR', fmt(m.gfa / (m.acres * SQFT_PER_ACRE), 2), '']);
   const pk = m.prov != null ? `${fmt(m.prov, 0)} / ${fmt(m.req || 0, 0)}` : '—';
-  if (m.prov || m.req) cells.push(['park', 'Parking', pk, m.prov == null || (!m.prov && !m.req) ? '' : m.prov >= m.req ? 'ok' : m.prov >= m.req * 0.9 ? 'warn' : 'bad']);
+  if (m.prov || m.req) cells.push(['park', 'Parking', pk, m.prov == null || (!m.prov && !m.req) ? '' : m.prov >= m.req ? 'ok' : m.prov >= m.req * 0.9 ? 'warn' : 'bad', m.prov ? `Provided ${fmt(m.prov, 0)}: lots ${fmt(m.prov - (m.pkStreet || 0) - (m.pkDrive || 0), 0)} · along roads ${fmt(m.pkStreet || 0, 0)} · driveways ${fmt(m.pkDrive || 0, 0)} — required ${fmt(m.req || 0, 0)}` : '']);
   if (m.prov) cells.push(['ada', 'ADA', `${fmt(m.acc || 0, 0)} / ${fmt(m.accReq || 0, 0)}`, (m.acc || 0) >= (m.accReq || 0) ? 'ok' : 'bad']);
   if (m.graded) { cells.push(['cut', 'Cut', optVol(m.cut, u), '']); cells.push(['fill', 'Fill', optVol(m.fill, u), '']); }
   if (m.graded) { const n = m.fill - m.cut; cells.push(['net', 'Net', `${n > 0 ? '+' : n < 0 ? '−' : ''}${optVol(Math.abs(n), u)}`, '']); }
   if (m.impPct != null) cells.push(['imp', 'Impervious', `${fmt(m.impPct, 0)}%`, '']);
+  if (m.openPct != null) cells.push(['open', 'Open space', `${fmt(m.openPct, m.openPct < 10 ? 1 : 0)}%`, '', 'Landscape areas drawn (beds, lawn, patios, playgrounds, dog parks, gardens, rain gardens) ÷ site area — not a code definition']);
   if (m.qPeak != null) cells.push(['q', 'Peak Q', `${fmt(m.qPeak, 1)} cfs`, '']);
   if (m.storage != null) cells.push(['store', 'Detention', u === 'm' ? `${fmt(m.storage, 0)} m³` : `${fmt(m.storage, 0)} cf`, '']);
   if (m.storage != null && m.drain != null) cells.push(['drain', 'To pond', u === 'm' ? `${fmt(m.drain / 10000, 2)} ha` : `${fmt(m.drain / SQFT_PER_ACRE, 1)} ac`, '']);
@@ -5440,13 +5442,22 @@ function optRenderNums() {
   const all = metricCells(planMetrics()), cells = all.filter(([k]) => !MS_HIDE.has(k));
   if (!cells.length) cells.push(['none', 'Plan', '—', '']);
   const box = $('ms-nums');
-  const html = cells.map(([k, l, t, st]) => `<span class="ms-c${st ? ' ' + st : ''}" data-k="${k}"${k === 'ph' ? ' data-tip="phase-view"' : ''}><small>${l}</small><b>${k === 'ph' ? t.split(' · ').map((x, i) => `<i style="color:${PH_COL[i % PH_COL.length]};font-style:normal">${escapeHtml(x)}</i>`).join(' · ') : escapeHtml(t)}</b></span>`).join('');
-  if (box.dataset.html === html) return;
-  box.dataset.html = html;
+  // squeeze: the unit moves up into the label and long labels shorten (the full label stays on hover).
+  const cellHtml = sq => cells.map(([k, l, t, st, hint]) => {
+    let L = l, T = t; const full = l;
+    if (sq) { const u = /^([−+]?[$\d.,]+) (cy|sf|cf|ac|ha|m³|m²|cfs)$/.exec(t); if (u) { T = u[1]; L = `${l} ${u[2]}`; } L = L.replace(/^Homes \/ ac \(.*\)$/, 'Homes / ac').replace(/^Floor area/, 'Floor').replace(/^Impervious/, 'Imperv.').replace(/^Open space/, 'Open').replace(/^Detention/, 'Detain.').replace(/^Other bldgs/, 'Bldgs'); }
+    const ttl = [sq && L !== full ? full : '', hint || ''].filter(Boolean).join(' — ');
+    return `<span class="ms-c${st ? ' ' + st : ''}" data-k="${k}"${k === 'ph' ? ' data-tip="phase-view"' : ''}${ttl ? ` title="${escapeHtml(ttl)}"` : ''}><small>${L}</small><b>${k === 'ph' ? T.split(' · ').map((x, i) => `<i style="color:${PH_COL[i % PH_COL.length]};font-style:normal">${escapeHtml(x)}</i>`).join(' · ') : escapeHtml(T)}</b></span>`;
+  }).join('');
+  const html = cellHtml(false);
+  if (box.dataset.html === html && box.dataset.w === String(box.clientWidth)) return;
+  box.dataset.html = html; box.dataset.w = String(box.clientWidth);
+  box.dataset.text = cells.map(([, l, t]) => `${l.toUpperCase()} ${t}`).join(' ');   // the numbers in full, whatever the squeeze
   box.innerHTML = html;
-  // Too many numbers for the width: tighter cells, then a second row — never a number cut off.
+  // Too many numbers for the width: tighter cells, then units in the labels, then a second row — never a number cut off.
   box.classList.remove('tight', 'wrap');
   if (box.scrollWidth > box.clientWidth + 1) box.classList.add('tight');
+  if (box.scrollWidth > box.clientWidth + 1) box.innerHTML = cellHtml(true);
   if (box.scrollWidth > box.clientWidth + 1) box.classList.add('wrap');
   const sh = $('mstrip')?.offsetHeight; if (sh !== optRenderNums.h) { optRenderNums.h = sh; sketch.fitBar(); if (!dzBar.hidden) dzBarShow(); }     // the toolbar keeps clear of a taller strip
   for (const [k, , t] of cells) {               // a brief flash on each number that changed
@@ -5598,6 +5609,38 @@ document.addEventListener('keydown', e => {
   if (e.key === '`') { e.preventDefault(); setPresenting(!document.body.classList.contains('presenting')); }
   else if (e.key === 'Escape' && document.body.classList.contains('presenting')) setPresenting(false);
 });
+// ----- Fold the side panel away (\\ or the tab at the map's left edge); remembered in this browser -----
+{
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'panel-fold'; b.id = 'panel-fold'; b.dataset.tip = 'panel-fold'; b.setAttribute('aria-label', 'Fold the side panel');
+  (document.querySelector('.stage') || map.getContainer()).appendChild(b);
+  const setFold = on => {
+    const c = map.getCenter();
+    document.body.classList.toggle('panel-folded', on); b.textContent = on ? '\u203a' : '\u2039'; b.setAttribute('aria-pressed', String(on));
+    try { localStorage.setItem('c2r-fold', on ? '1' : ''); } catch { /* private mode */ }
+    setTimeout(() => { map.invalidateSize(); map.setView(c, map.getZoom(), { animate: false }); window.dispatchEvent(new Event('resize')); }, 30);
+  };
+  let f0 = false; try { f0 = localStorage.getItem('c2r-fold') === '1'; } catch { /* private mode */ }
+  b.textContent = '\u2039'; if (f0) setFold(true);
+  b.addEventListener('click', () => setFold(!document.body.classList.contains('panel-folded')));
+  document.addEventListener('keydown', e => { if (e.key !== '\\' || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); setFold(!document.body.classList.contains('panel-folded')); });
+}
+// ----- Fit the plan: zoom the map to everything drawn (else the surveyed site) — button under the zoom, or Home -----
+function fitPlan() {
+  const site = state.result; if (!site) return;
+  if (document.querySelector('.tab[data-view].active')?.dataset.view === '3d') { v3?.aim?.(planFrame().c, planFrame().r * 1.25, -20, 35); return; }
+  const b = sketch.extent() || [site.box.xmin, site.box.ymin, site.box.xmax, site.box.ymax], M = dzAffine(site);
+  const ll = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, y]) => map.containerPointToLatLng(toScreen(M, x, y)));
+  const snap0 = map.options.zoomSnap; map.options.zoomSnap = 0.25;      // a quarter step: the plan fills the map rather than half of it
+  try { map.fitBounds(L.latLngBounds(ll), { paddingTopLeft: [180, 90], paddingBottomRight: [60, 110], animate: false }); } finally { map.options.zoomSnap = snap0; }
+}
+{
+  const zc = map.getContainer().querySelector('.leaflet-control-zoom');
+  if (zc) { const a = document.createElement('a'); a.href = '#'; a.className = 'leaflet-control-zoom-fit'; a.setAttribute('role', 'button'); a.setAttribute('aria-label', 'Fit the plan'); a.dataset.tip = 'fit-plan'; a.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'; a.addEventListener('click', e => { e.preventDefault(); fitPlan(); }); zc.appendChild(a); }
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Home' || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault(); fitPlan();
+});
 // ----- Fly: a slow turn around the plan in 3D -----
 /** What the 3D camera frames: the drawn plan, else the whole site. { c: [x, y, z], r } native, z in output units. */
 function planFrame() {
@@ -5663,7 +5706,7 @@ async function summarySheet() {
   img.toBlob(b => { saveBlob(`${name.replace(/[^\w-]+/g, '_')}_${(OPTS.current()?.name || 'plan').replace(/[^\w-]+/g, '_')}_summary.png`, b, 'image/png'); setStatus('Summary sheet saved.'); }, 'image/png');
 }
 // Test harness hook (tools/harness): only with ?harness in the address.
-if (new URLSearchParams(location.search).has('harness')) window.__c2r = { sketch, OPTS, dz, state, map, planMetrics, v3: () => v3, toScreen: p => toScreen(dzAffine(state.result), p[0], p[1]) };
+if (new URLSearchParams(location.search).has('harness')) window.__c2r = { sketch, OPTS, dz, state, map, planMetrics, v3: () => v3, toScreen: p => toScreen(dzAffine(state.result), p[0], p[1]), fitPlan };
 $('proj-file-save').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileSave(); });
 $('proj-file-open').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileOpen(); });
 // ----- Project file (download / open). Storage goes through one interface (fileStore) so a shared drive can be added. -----

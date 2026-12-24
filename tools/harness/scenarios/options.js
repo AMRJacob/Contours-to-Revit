@@ -5,7 +5,7 @@ module.exports = async ({ page, shot, time, log, out, errors }) => {
   const box = await page.locator('#map').boundingBox();
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const drag = async (x0, y0, x1, y1) => { await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 4 }); await page.mouse.move(x1, y1, { steps: 4 }); await page.mouse.up(); };
-  const nums = () => page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' '));
+  const nums = () => page.$eval('#ms-nums', e => e.dataset.text);
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
   await page.waitForSelector('#mstrip:not([hidden])', { timeout: 5000 }).catch(() => fail('numbers strip not shown after survey'));
   await page.click('.mode[data-mode="sketch"]');

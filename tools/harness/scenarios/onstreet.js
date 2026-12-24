@@ -33,4 +33,13 @@ module.exports = async ({ page, shot, time, log, errors }) => {
     if (Math.abs(g.wall - (12 + dep + 0.5 + 5 + 10)) > 0.1) fail(`${a}°: homes behind angled parking`);
   }
   await shot('97b-onstreet-angled');
+  // Accessible spaces along the road (PROWAG Table R211): count over this road's stalls, blue, in the ADA count; off again.
+  if (!(await page.isVisible('.sk-card [data-k="pkAda"]'))) await page.click('.sk-card .skc-more[data-more="drive"] summary');
+  await page.check('.sk-card [data-k="pkAda"]'); await page.waitForTimeout(150);
+  const a = await page.evaluate(() => { const S = window.__c2r.sketch, s = S.stats(), d = S._sk.model.drives[0]; return { n: s.street, acc: s.acc, req: s.accReq, read: document.querySelector('.sk-card [data-k="pkAda"]')?.closest('.skc-row')?.textContent.trim() }; });
+  const r211 = n => n <= 25 ? 1 : n <= 50 ? 2 : n <= 75 ? 3 : n <= 100 ? 4 : n <= 150 ? 5 : n <= 200 ? 6 : Math.ceil(n * 0.04);
+  log('R211: ' + JSON.stringify(a)); if (a.acc !== r211(a.n) || a.req !== a.acc) fail(`R211 count for ${a.n} stalls: ${a.acc}`);
+  await shot('97c-onstreet-ada');
+  await page.uncheck('.sk-card [data-k="pkAda"]'); await page.waitForTimeout(150);
+  if (await page.evaluate(() => window.__c2r.sketch.stats().acc) !== 0) fail('untick: no accessible spaces along the road');
 };

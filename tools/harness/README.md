@@ -28,15 +28,17 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: �
 | structures | hydrants / manholes from the Utility tool, take-off counts, retype, move, delete / undo, hydrant reach check, Sketch layers in the proposed DXF |
 | dims | typed rectangle size, edge dimensions by click / Tab, placed dimensions, copy, offset, grid, spacing on a curve, stall sizes |
 | street | crossing roads with curbs, cul-de-sac and its walk, curb ramps, utilities and structures in plan and 3D |
-| grading | road held to 8 %, typed start / end elevations, lot to 3 %, pads under a whole row: slope, level, tie-in, take-off, undo, rebuild time |
+| grading | road held to 8 %, typed start / end elevations, dragging the profile's S dot (undo, double-click back), lot to 3 %, pads under a whole row: slope, level, tie-in, take-off, undo, rebuild time |
 | rows | homes and an offset main follow their road; gaps; type change; a road drawn through; live-drag frame time |
-| onstreet | 90° and parallel parking along a road: count, bays, homes behind it |
+| onstreet | 90° and parallel parking along a road: count, bays, homes behind it; accessible spaces by PROWAG Table R211 |
 | shared | extra home type, shared buildings |
 | sheet | summary sheet download, Fly |
-| meeting | the owner meeting by mouse and keys only, with action counts and times (starts with a property line; To pond checked right after switching back; Compare differences) |
+| meeting | the owner meeting by mouse and keys only, with action counts and times (starts with a property line; 2-car drives; a playground and open space; To pond checked right after switching back; Compare differences; the strip on one row with four options; Home fits the plan) |
 | services | services from mains to homes (lengths, nearest main, undo, DXF), hydrants / light poles every n ft along a line, rain garden |
 | phases | phase from a road's card carries its rows; one home on its own; strip and phase view; cost table and CSV by phase; typed site area |
 | padwall | pads with 0 : 1 sides: retaining wall length / face area, less earthwork, 3D, back to slopes |
+| driveways | 0- / 1- / 2-car drives on a road's rows: spaces count where a stall long and no parking along that side, area in impervious and take-off, short drives amber, type swap, undo, DXF, 3D |
+| layout | the side panel folds away (\ or its tab) and comes back; the map takes the width |
 | setbacks | property line (Y) by typed sides, typed side by Tab, setback, rows kept inside / let past, buildings over the setback line counted independently, per-edge setback, site area, DXF layers, undo, from a parcel, 3D dashes |
 
 The terrain is synthetic, the lidar point cloud is absent (that error is expected and filtered), and imagery

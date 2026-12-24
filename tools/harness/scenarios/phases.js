@@ -17,14 +17,14 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await time('phase-road', async () => { await page.click('.sk-card .skc-ph [data-ph="2"]'); await page.waitForTimeout(60); });
   const h1 = await homes(); log('after road 2 → phase 2: ' + h1); if (h1[1] !== h0[0] - h1[0] + h0[1] || !(h1[1] > 5)) fail('rows should follow their road into phase 2');
   if (await page.evaluate(() => document.querySelector('.sk-card details.skc-comp')?.open)) log('(components opened by the chip — should not)');
-  const strip = await page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' ')); log('strip: ' + strip); if (!/HOMES BY PHASE \d+ · \d+/.test(strip)) fail('strip cell');
+  const strip = await page.$eval('#ms-nums', e => e.dataset.text); log('strip: ' + strip); if (!/HOMES BY PHASE \d+ · \d+/.test(strip)) fail('strip cell');
   await page.click('#ms-nums [data-k="ph"]'); await page.waitForTimeout(80);
   if (!(await page.evaluate(() => window.__c2r.sketch.phaseView))) fail('strip click should turn on the phase view');
   await page.evaluate(() => window.__c2r.map.setZoom(18, { animate: false })); await page.waitForTimeout(400); await shot('98a-phase-view'); await page.evaluate(() => window.__c2r.map.setZoom(17, { animate: false }));
   await page.click('#ms-nums [data-k="ph"]'); if (await page.evaluate(() => window.__c2r.sketch.phaseView)) fail('second click should turn it off');
   // The site area behind homes / ac: the parcel's 20 ac typed over the surveyed area.
   await page.click('#ms-nums [data-k="dens"]'); await page.fill('#q-pop [data-q="siteAc"]', '20'); await page.keyboard.press('Enter'); await page.waitForTimeout(80);
-  const st2 = await page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' ')); log('typed site area: ' + st2); if (!/HOMES \/ AC \(20\.0\) 2\.3/.test(st2)) fail('46 homes on a typed 20 ac should read 2.3 / ac');
+  const st2 = await page.$eval('#ms-nums', e => e.dataset.text); log('typed site area: ' + st2); if (!/HOMES \/ AC \(20\.0\) 2\.3/.test(st2)) fail('46 homes on a typed 20 ac should read 2.3 / ac');
   await page.click('#ms-nums [data-k="dens"]'); await page.click('#ms-nums [data-k="dens"]'); await page.fill('#q-pop [data-q="siteAc"]', ''); await page.keyboard.press('Enter'); await page.mouse.click(5, 5);
   // One of road 2's homes back to phase 1 on its own.
   const hid = await page.evaluate(() => { const S = window.__c2r.sketch, m = S.model.masses.find(q => q.rd === 'r2'); S.select({ kind: 'mass', id: m.id }); return m.id; });

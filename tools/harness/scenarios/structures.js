@@ -37,7 +37,7 @@ module.exports = async ({ page, shot, log, errors }) => {
   for (const [x, y] of [[cx - 150, cy - 60], [cx - 110, cy - 60], [cx + 200, cy - 180]]) await page.mouse.click(x, y, { modifiers: ['Alt'] });
   await page.keyboard.press('n');
   await page.fill('[data-fly="fhReach"]', '300'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
-  const st = await page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' '));
+  const st = await page.$eval('#ms-nums', e => e.dataset.text);
   log('strip: ' + st);
   if (!/HOMES 3 .*HYDRANTS 1 out/i.test(st)) fail('one home should be out of hydrant reach: ' + st);
   await shot('44-hydrant-reach');

@@ -3,7 +3,7 @@ module.exports = async ({ page, shot, time, log, errors, timings }) => {
   const box = await page.locator('#map').boundingBox();
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
-  const nums = () => page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' '));
+  const nums = () => page.$eval('#ms-nums', e => e.dataset.text);
   await page.click('.mode[data-mode="sketch"]');
   await page.evaluate(() => {
     const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box, X = (b.xmin + b.xmax) / 2, Y = (b.ymin + b.ymax) / 2, p = (x, y) => [X + x * f, Y + y * f];
@@ -27,6 +27,19 @@ module.exports = async ({ page, shot, time, log, errors, timings }) => {
     if (Math.abs(o.z0 - (z0 + 2)) > 0.06 || o.slope > 0.0801) fail('typed road start elevation'); await page.fill('.sk-card [data-k="grEl1"]', (z0 + 60).toFixed(1)); await page.keyboard.press('Enter'); await page.waitForTimeout(300); await shot('81-road-els'); await page.fill('.sk-card [data-k="grEl1"]', ''); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
     await page.fill('.sk-card [data-k="grEl0"]', ''); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
     const back = await page.evaluate(() => window.__c2r.dz.design.autoOut.get('r1').z0); if (Math.abs(back - z0) > 0.01) fail('blank start elevation goes back to the profile: ' + back); }
+  // Drag the profile's S dot up: sets the start elevation (as typing does); double-click lets it go back.
+  { await page.waitForSelector('.sk-card .skc-prof circle[data-ph="0"]'); const z0 = await page.evaluate(() => window.__c2r.dz.design.autoOut.get('r1').z0);
+    const b = await page.locator('.sk-card .skc-prof circle[data-ph="0"]').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - 6, { steps: 4 }); const lab = await page.$eval('.sk-card .prof-z', e => e.textContent); await page.mouse.up(); await page.waitForTimeout(400);
+    const g = await page.evaluate(() => { const S = window.__c2r.sketch, d = S._sk.model.drives.find(q => q.id === 'r1'); return { el0: d.gr.el0, z0: window.__c2r.dz.design.autoOut.get('r1').z0, on: !!document.querySelector('.sk-card .skc-prof circle[data-ph="0"].on') }; });
+    log(`profile drag: ${lab} · ${JSON.stringify(g)} (was ${z0.toFixed(2)})`);
+    if (!(g.el0 > z0 + 0.2) || Math.abs(g.z0 - g.el0) > 0.06 || !g.on || lab !== `EL ${g.el0.toFixed(1)}`) fail('dragging the S dot should set the start elevation');
+    await page.keyboard.press('Control+z'); await page.waitForTimeout(300); if (await page.evaluate(() => window.__c2r.sketch._sk.model.drives.find(q => q.id === 'r1').gr.el0 != null)) fail('undo the profile drag');
+    await page.keyboard.press('Control+y'); await page.waitForTimeout(300);
+    await page.evaluate(() => window.__c2r.sketch.select({ kind: 'drive', id: 'r1' })); await page.waitForSelector('.sk-card .skc-prof circle[data-ph="0"]');
+    await page.dblclick('.sk-card .skc-prof circle[data-ph="0"]'); await page.waitForTimeout(400);
+    const z2 = await page.evaluate(() => ({ el0: window.__c2r.sketch._sk.model.drives.find(q => q.id === 'r1').gr.el0, z0: window.__c2r.dz.design.autoOut.get('r1').z0 })); log('double-click: ' + JSON.stringify(z2)); if (z2.el0 != null || Math.abs(z2.z0 - z0) > 0.01) fail('double-click should let the start go back to the profile');
+    await shot('81b-profile-drag'); }
   // Lot at 3 %, road 2 at 10 %: its end ties to road 1.
   await page.keyboard.press('Escape'); await page.mouse.click(...await at(60, -260)); await page.waitForSelector('.sk-card [data-k="islandEvery"]');
   await page.fill('.sk-card [data-k="grMax"]', '3'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);

@@ -4,7 +4,7 @@ module.exports = async ({ page, shot, time, log, errors, out }) => {
   const box = await page.locator('#map').boundingBox();
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
-  const nums = () => page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' '));
+  const nums = () => page.$eval('#ms-nums', e => e.dataset.text);
   const drag = async (x0, y0, x1, y1) => { await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move(x1, y1, { steps: 6 }); await page.mouse.up(); };
   await page.click('.mode[data-mode="sketch"]');
   await page.keyboard.press('h'); await page.keyboard.down('Alt'); await drag(cx - 170, cy - 60, cx - 40, cy - 60); await page.keyboard.up('Alt');

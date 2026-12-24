@@ -1267,3 +1267,21 @@ body.presenting .img-menu { display: none !important; }
 
 .skc-prof svg { display: block; background: rgba(255,255,255,.03); border-radius: 6px; }
 .skc-prof text { font: 8px ui-monospace, Menlo, monospace; fill: #9aa3b5; }
+.leaflet-control-zoom-fit { display: flex !important; align-items: center; justify-content: center; }
+/* Zoom + − and Fit side by side: the grouped toolbar sits right under them. */
+.leaflet-control-zoom { display: flex; }
+.leaflet-control-zoom a { border-bottom: none !important; border-right: 1px solid #ccc; border-radius: 0 !important; }
+.leaflet-control-zoom a:first-child { border-radius: 4px 0 0 4px !important; }
+.leaflet-control-zoom a:last-child { border-right: none; border-radius: 0 4px 4px 0 !important; }
+.design-mode .leaflet-top.leaflet-left, .sketch-mode .leaflet-top.leaflet-left { display: flex; align-items: flex-start; }
+/* Side panel folded away (\ or the tab at the map's left edge): the map takes the whole width. */
+body.panel-folded .app { grid-template-columns: 1fr; }
+body.panel-folded .panel, body.panel-folded .panel-bg, body.panel-folded .panel-art { display: none; }
+.panel-fold { position: absolute; left: 0; top: 50%; transform: translateY(-50%); z-index: 830; width: 9px; height: 54px; padding: 0; border: 1px solid rgba(255,255,255,.14); border-left: none; border-radius: 0 7px 7px 0; background: rgba(16,19,26,.82); color: #cfd5e0; font-size: 11px; line-height: 1; cursor: pointer; }
+.panel-fold:hover { background: rgba(40,46,58,.95); color: #fff; width: 16px; }
+body.presenting .panel-fold { display: none; }
+.skc-prof svg { overflow: visible; }
+.skc-prof circle { fill: #10131a; stroke: #f59e0b; stroke-width: 1.6; cursor: ns-resize; }
+.skc-prof circle.on { fill: #f59e0b; }
+.skc-prof circle:hover { stroke-width: 2.6; }
+.skc-prof .prof-z { fill: #f5c27a; }

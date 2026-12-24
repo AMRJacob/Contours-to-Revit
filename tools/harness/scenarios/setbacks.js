@@ -5,7 +5,7 @@ module.exports = async ({ page, shot, log, errors }) => {
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
   const typ = async t => { for (const ch of t) await page.keyboard.press(ch); await page.keyboard.press('Enter'); };
   const set = async (s, v) => { await page.fill(s, v); await page.keyboard.press('Enter'); await page.waitForTimeout(60); };
-  const nums = () => page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' '));
+  const nums = () => page.$eval('#ms-nums', e => e.dataset.text);
   await page.click('.mode[data-mode="sketch"]');
   if (!(await page.$('.sk-tool[data-xtool="bound"], .sk-tool[data-tool="bound"]'))) fail('Property tool on the toolbar');
   await page.keyboard.press('y');

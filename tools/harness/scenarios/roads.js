@@ -74,7 +74,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await page.waitForTimeout(600);
   await shot('42-homes-on-curve');
   // Impervious % and a Rational Method peak flow from typed C and i: Q = (Ci·f + Cp·(1−f))·i·A.
-  const st0 = await page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' '));
+  const st0 = await page.$eval('#ms-nums', e => e.dataset.text);
   log('strip: ' + st0);
   if (!/IMPERVIOUS \d+%/i.test(st0)) fail('no impervious % on the strip');
   await page.click('#ms-nums [data-k="imp"]');
@@ -83,6 +83,6 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   const chk = await page.evaluate(() => { const m = window.__c2r.planMetrics(); const f = m.impPct / 100; return { q: m.qPeak, want: (0.9 * f + 0.3 * (1 - f)) * 6 * m.acres, imp: m.impPct, ac: m.acres }; });
   log('runoff: ' + JSON.stringify(chk));
   if (!(Math.abs(chk.q - chk.want) < 1e-6) || !(chk.q > 0)) fail('peak Q mismatch');
-  if (!/PEAK Q [\d.]+ cfs/i.test(await page.$eval('#ms-nums', e => e.innerText.replace(/\s+/g, ' ')))) fail('no Peak Q on the strip');
+  if (!/PEAK Q [\d.]+ cfs/i.test(await page.$eval('#ms-nums', e => e.dataset.text))) fail('no Peak Q on the strip');
   await shot('45-runoff');
 };
