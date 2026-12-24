@@ -5601,7 +5601,7 @@ function setPresenting(on) {
   const c = map.getCenter();
   document.body.classList.toggle('presenting', on);
   $('present-toggle').setAttribute('aria-pressed', String(on));
-  setTimeout(() => { map.invalidateSize(); map.setView(c, map.getZoom(), { animate: false }); window.dispatchEvent(new Event('resize')); }, 30);
+  setTimeout(() => { map.invalidateSize(); map.setView(c, map.getZoom(), { animate: false }); window.dispatchEvent(new Event('resize')); if (on && sketch.extent()) fitPlan(); }, 30);     // presenting: the plan framed on the whole screen
 }
 $('present-toggle').addEventListener('click', () => setPresenting(!document.body.classList.contains('presenting')));
 document.addEventListener('keydown', e => {
@@ -5631,7 +5631,8 @@ function fitPlan() {
   const b = sketch.extent() || [site.box.xmin, site.box.ymin, site.box.xmax, site.box.ymax], M = dzAffine(site);
   const ll = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, y]) => map.containerPointToLatLng(toScreen(M, x, y)));
   const snap0 = map.options.zoomSnap; map.options.zoomSnap = 0.25;      // a quarter step: the plan fills the map rather than half of it
-  try { map.fitBounds(L.latLngBounds(ll), { paddingTopLeft: [180, 90], paddingBottomRight: [60, 110], animate: false }); } finally { map.options.zoomSnap = snap0; }
+  const pr = document.body.classList.contains('presenting');
+  try { map.fitBounds(L.latLngBounds(ll), pr ? { paddingTopLeft: [50, 50], paddingBottomRight: [50, 110], animate: false } : { paddingTopLeft: [180, 90], paddingBottomRight: [60, 110], animate: false }); } finally { map.options.zoomSnap = snap0; }
 }
 {
   const zc = map.getContainer().querySelector('.leaflet-control-zoom');
