@@ -532,3 +532,100 @@ told apart from shared buildings in the setback count.
 - Home types and shared-building footprints, spacing and parking per home are still placeholders.
 - Unit costs, runoff C and i, hydrant reach and spacing, light spacing, minimum pipe slope and cover, and grade limits are his to enter; none ship.
 - His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).
+
+## 2026-12-23/24 — night 6 (v0.93.1 → v0.94.1)
+Run started 22:41 CST Dec 23. Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated.
+
+### What changed
+- **Driveways on a road's rows of homes** (road card, beside *ft back*: **0-car / 1-car / 2-car**). Each home in the road's rows gets a drive from its
+  front wall to the back of the curb, 9 ft wide per space (the usual starting stall width, not a code). Spaces **count as parking provided** where
+  the drive is at least 18 ft long (usual starting stall length, not a code) and that side of the road has no parking along it (the drive would
+  cross the stalls); a drive too short is still paved and drawn with an amber edge. Drive area counts in impervious %, in the take-off
+  (`home.dwsf`, on by default), in plan, 3D and the proposed DXF (`C-PRKG-DRWY`). The road's readout says *n in drives · n short · n behind stalls*.
+  In the owner meeting this took parking from **58 / 102 (red) to 120 / 102** in one action.
+- **Accessible spaces along a road** (road card › More › *Accessible spaces (R211)*): the count from **PROWAG Table R211** (36 CFR 1190, final rule
+  Aug 8 2023; 1–25 → 1 … 151–200 → 6, over 200 → 4 %) over that road's stalls, spread along them, blue in plan and 3D, added to the ADA count, and
+  accessible signs in the take-off (`drive.adasign`). The hover tip says PROWAG is voluntary until an agency adopts it, residents-only spaces are exempt
+  (R211.1 Exc. 1), and that R310 space / aisle dimensions and crosswalk placement are not drawn. Off by default.
+- **Drag the road profile**: on a graded road's profile, dots at S, each bend and E drag up / down to set that elevation (the same field as typing it;
+  Shift for fine steps; filled = set by you; double-click lets it go back). Undoable.
+- **Home type per side**: in the road card, Shift+click a type for the left-hand row only, Alt+click for the right; with two types a small L / R shows
+  which side has which (how-to in the hover tip only).
+- **Numbers strip on one row at 1600 px with four options** (open since night 5): when tight, units move into the labels (CUT CY 8,339), long labels
+  shorten (full label on hover), then the option buttons slim, and only then a second row. The full text is kept in `#ms-nums[data-text]` for the
+  harness. *Blocks* now reads **Other bldgs**. **Open space %** added (every landscape area drawn ÷ site area; the hover says it is not a code
+  definition) — also in Compare and on the summary sheet. Hovering Parking gives *lots · along roads · driveways — required*.
+- **Fit the plan**: a button beside the zoom (+ − ⤢) and the **Home** key zoom to everything drawn — Sketch, property lines and Site design features —
+  at a quarter zoom step; in 3D it frames the plan; **Present** now starts framed on the plan.
+- **Fold the side panel**: `\` or the slim tab at the map's left edge hides the 400 px panel so the map takes the whole width (remembered in this
+  browser). At 1600 px the map goes from 1200 to 1600 px wide.
+- **Zoom / GPS controls in a row** in Site design and Sketch: the GPS locate button used to sit hidden under the grouped toolbar; it is now reachable.
+- **Summary sheet**: the plan is framed on what's drawn (and the property lines) with a margin instead of the whole 1,550 ft survey box — the village
+  fills the plan panel (scale bar 200 ft instead of 300 ft on the harness project).
+- **Property line components** (to tick in): perimeter fence (LF = its perimeter), entry gate, entry sign / monument, boundary survey.
+- **Sewer cleanout** on each home's drawn sewer service (`home.sco`).
+- **Shared-building labels**: a shared building narrower on screen than its name shows its code (CB, LN…) so the label no longer covers the playground
+  or lot beside it; selected, the full label.
+
+### Controls moved / added (all existing functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| Driveways | — (driveway LF only in the take-off) | road card, after *ft back*: 0-car / 1-car / 2-car |
+| Accessible spaces along a road | — | road card › More (when the road has parking along) |
+| Road elevations | typed only | typed, or drag the dots on the profile |
+| Home type per side | both sides only | Shift / Alt + click a type in the road card |
+| Fit the plan | — | ⤢ beside the zoom, `Home` |
+| Side panel | always shown | `\` or the tab at the map's left edge folds it |
+| Zoom + −, GPS | stacked (GPS under the toolbar) | in a row in Site design and Sketch (stacked in Existing site, as before) |
+| Strip *Blocks* | label | *Other bldgs* |
+
+### Ease-of-use run (scenario `meeting`, mouse and keys only, software GL; actions / scripted time)
+Property line 8 / 0.47 s · road with bend, cul-de-sac, walk, 8 % 9 / 0.72 s · homes both sides (64) 2 / 0.35 s · parking along 1 / 0.30 s ·
+**2-car drives 1 / 0.15 s (new)** · water main 5 / 0.39 s · services + hydrants 7 / 0.70 s · community building + lot 6 / 1.05 s · **playground 4 / 1.06 s
+(new)** · pond 3 / 1.99 s · Option B, swing the road 4 / 1.44 s · Option C, swap the homes 2 / 0.64 s · Option D, bigger pond 4 / 1.12 s · compare 1 / 0.39 s ·
+back to A 1 / 0.53 s · **fit the plan 2 / 0.58 s (new)**. Parking now **120 / 102 green** in A (58 / 102 red before drives); Open space 1.1 %.
+Same run at 1366 × 768: all steps pass; the strip still takes a second row there with four options and every number on (only *To pond* wraps).
+Friction found and fixed: parking red all meeting with no way to count the homes' own drives; village small in the corner of the plan with no way to
+frame it but the wheel; the side panel taking a quarter of the screen in a meeting; strip wrapping with four options; the community building's label
+hiding the playground drawn beside it; no Open space figure (it is in the target list); the summary sheet's plan showing mostly empty survey box.
+Still open: home types can't be mixed within one side of a road; drives only for homes in a road's rows (not homes placed one by one); at
+1366 px the strip wraps with four options.
+
+### Checks
+- All 27 harness scenarios pass with no console errors (new: driveways, layout; added to: meeting, grading, onstreet, setbacks, services). Run two or three
+  at a time, `dims` and `setbacks` each failed once on typing timing under load and passed twice each when run alone; meeting also at 1366 × 768.
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to v0.93.1 on the synthetic site with an empty Sketch
+  (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c / 9098e3c68bbf).
+- Numbers checked in the scenarios: 2-car drives at 20.5 ft (5 walk + 0.5 + 15) = 2 spaces and 369 sf each, impervious up by the same; drives behind
+  parking along don't count; 10.5 ft drives hold none; R211 count for 31 stalls = 2 (and signs 2); profile drag sets el0 and the graded start meets it
+  within 0.06 ft; Open space = landscape sf ÷ 22.5 ac; perimeter fence 1,400 lf on a 400 × 300 line; cleanouts = homes with a sewer service.
+- In-page medians, v0.94.1 run alone twice (ms): metrics 3.4–5.0, take-off 0.6–1.1, option switch 40–59, undo + redo 25–30, frame 17–32; v0.93.1 vs
+  v0.94.0 alternated earlier tonight: option switch 50–51 vs 50–59, undo + redo 27–28 vs 22–23, frame 16–35 vs 18–42 (machine noise). Dragging a road with
+  its rows: 30–41 ms median (v0.93.1) vs 40–42 (v0.94.0).
+- Screenshots looked at: drives in plan (2-car, short / amber), strip at 1600 and 1366 with four options, Fit result, zoom / GPS row, folded panel,
+  profile dots after a drag, R211 stalls in 3D, compact CB label beside a playground, summary sheet before / after framing, Present in 3D.
+- Not verified: the live site with real USGS / imagery / parcels, a real GPU, mobile, Revit plugin round-trip, the new DXF layer in AutoCAD / Revit
+  (read back only by the harness), the sheet on paper, fractional zoom after Fit on real map tiles (stand-in tiles only).
+
+### Ship
+- Pushed to main (checks passed): v0.94.0 at `378c328`, then v0.94.1 at `e5826f9` (rebased on origin/main — nothing new there). The
+  `nightly-2026-12-23` tag push was cut off by the session's git proxy and the API route is refused (HTTP 403), same as nights 1–5. Rollback points:
+  `4af390b` (before tonight, v0.93.1), `378c328` (v0.94.0), `e5826f9` (v0.94.1).
+
+### Sources
+- PROWAG final rule, Table R211: Federal Register 88 FR 53604 (Aug 8, 2023), https://www.govinfo.gov/content/pkg/FR-2023-08-08/html/2023-16149.htm
+  (effective Sept 7, 2023; "voluntary until adopted by other agencies"); also https://www.access-board.gov/prowag/scoping.html
+
+### Next
+- Home types mixed within one side (every n-th home, or by hand without the row resetting it).
+- Drives for homes placed one by one beside a road; drive width per type.
+- Strip on one row at 1366 px with four options.
+- Vertical curves only with a cited K source; swale ↔ pond sizing only with a cited method.
+
+### Needs Jacob
+- Whether the village's internal roads are public right-of-way (PROWAG R211 would apply once adopted) or private (residents-only spaces are exempt);
+  the R211 option is off by default.
+- Drive width (9 ft per space) and the 18 ft minimum length are usual starting figures, not code; his figures can replace them later.
+- Setbacks, home types and shared-building footprints, spacing and parking per home are still placeholders; unit costs, runoff C and i and the
+  other limits are his to enter; none ship. New cost keys: home.dwsf, home.sco, drive.adasign, bound.fence / gate / sign / survey.
+- His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).
