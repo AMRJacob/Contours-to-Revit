@@ -43,7 +43,16 @@ module.exports = async ({ page, shot, log, errors }) => {
   const g = await st(); if (g.prov !== 0 || g.dwsf !== 0 || g.imp !== a.imp) fail('No drive should take them away: ' + JSON.stringify(g));
   await page.selectOption('.sk-card [data-k="dw"]', '1'); await page.waitForTimeout(150); await page.keyboard.press('Escape');
   const h = await st(); log('1-car: ' + JSON.stringify(h)); if (h.dwN !== h.homes) fail('1-car: one space per home');
+  // Shift+click a type: the left-hand row only; Alt+click: the right-hand row only.
+  await page.evaluate(() => window.__c2r.sketch.select({ kind: 'drive', id: 'r1' })); await page.waitForSelector('.sk-card [data-k="rowT"][data-ht="C"]');
+  await page.click('.sk-card [data-k="rowT"][data-ht="C"]', { modifiers: ['Shift'] }); await page.waitForTimeout(200);
+  const mx = await page.evaluate(() => { const M = window.__c2r.sketch._sk.model, d = M.drives[0], ty = s => [...new Set((d.rows[s]?.ids || []).map(id => M.masses.find(m => m.id === id)?.home))]; return { L: d.rows.L.t, R: d.rows.R.t, hL: ty('L'), hR: ty('R'), sub: [...document.querySelectorAll('.sk-card [data-k="rowT"] sub')].map(e => e.parentElement.dataset.ht + e.textContent).join(' ') }; });
+  log('Shift+click C: ' + JSON.stringify(mx)); if (mx.L !== 'C' || mx.R === 'C' || mx.hL.join() !== 'C' || mx.hR.includes('C') || mx.sub !== `${mx.R}R CL`.split(' ').sort().join(' ') && mx.sub !== `CL ${mx.R}R`) fail('Shift+click: left-hand row only');
+  await page.click('.sk-card [data-k="rowT"][data-ht="A"]', { modifiers: ['Alt'] }); await page.waitForTimeout(200);
+  const m2 = await page.evaluate(() => { const d = window.__c2r.sketch._sk.model.drives[0]; return [d.rows.L.t, d.rows.R.t]; }); log('Alt+click A: ' + m2); if (m2.join() !== 'C,A') fail('Alt+click: right-hand row only');
+  await page.click('.sk-card [data-k="rowT"][data-ht="B"]'); await page.waitForTimeout(200); await page.keyboard.press('Escape');
+  { const h2 = await st(); if (h2.dwN !== h2.homes) fail('drives after mixed types'); }
   // Proposed DXF has them; 3D draws them.
-  const dx = await page.evaluate(() => window.__c2r.sketch.dxfItems().filter(i => i.layer === 'C-PRKG-DRWY').length); log('DXF driveways: ' + dx); if (dx !== h.homes) fail('driveways in the proposed DXF');
+  const dx = await page.evaluate(() => window.__c2r.sketch.dxfItems().filter(i => i.layer === 'C-PRKG-DRWY').length), hn = (await st()).homes; log('DXF driveways: ' + dx); if (dx !== hn) fail('driveways in the proposed DXF');
   await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1300); await page.evaluate(() => { const v = window.__c2r.v3(), S = window.__c2r.sketch, b = S.extent(); v.aim([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, window.__c2r.dz.design.proposedAt((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)], (b[2] - b[0]) / 3.5, -30, 35); }); await page.waitForTimeout(400); await shot('d3-driveways-3d');
 };
