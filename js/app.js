@@ -5601,7 +5601,7 @@ function setPresenting(on) {
   const c = map.getCenter();
   document.body.classList.toggle('presenting', on);
   $('present-toggle').setAttribute('aria-pressed', String(on));
-  setTimeout(() => { map.invalidateSize(); map.setView(c, map.getZoom(), { animate: false }); window.dispatchEvent(new Event('resize')); if (on && sketch.extent()) fitPlan(); }, 30);     // presenting: the plan framed on the whole screen
+  setTimeout(() => { map.invalidateSize(); map.setView(c, map.getZoom(), { animate: false }); window.dispatchEvent(new Event('resize')); if (on && (sketch.extent() || dz.design?.features.length)) fitPlan(); }, 30);     // presenting: the plan framed on the whole screen
 }
 $('present-toggle').addEventListener('click', () => setPresenting(!document.body.classList.contains('presenting')));
 document.addEventListener('keydown', e => {
@@ -5628,7 +5628,11 @@ document.addEventListener('keydown', e => {
 function fitPlan() {
   const site = state.result; if (!site) return;
   if (document.querySelector('.tab[data-view].active')?.dataset.view === '3d') { v3?.aim?.(planFrame().c, planFrame().r * 1.25, -20, 35); return; }
-  const b = sketch.extent() || [site.box.xmin, site.box.ymin, site.box.xmax, site.box.ymax], M = dzAffine(site);
+  // Everything drawn: the Sketch, its property lines and the Site design's pads, ponds, walls and swales.
+  const P = []; const e0 = sketch.extent(); if (e0) P.push([e0[0], e0[1]], [e0[2], e0[3]]);
+  for (const o of sketch.model.bounds || []) P.push(...(o.pts || []));
+  if (dz.design && dz.site === site) for (const f of dz.design.features) { try { P.push(...featPath(f)); } catch { /* a feature without a path */ } }
+  const b = P.length ? [Math.min(...P.map(p => p[0])), Math.min(...P.map(p => p[1])), Math.max(...P.map(p => p[0])), Math.max(...P.map(p => p[1]))] : [site.box.xmin, site.box.ymin, site.box.xmax, site.box.ymax], M = dzAffine(site);
   const ll = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, y]) => map.containerPointToLatLng(toScreen(M, x, y)));
   const snap0 = map.options.zoomSnap; map.options.zoomSnap = 0.25;      // a quarter step: the plan fills the map rather than half of it
   const pr = document.body.classList.contains('presenting');
