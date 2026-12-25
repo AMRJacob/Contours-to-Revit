@@ -461,12 +461,15 @@ export function createSketch(ctx) {
    * where the drive is at least a stall long and that side has no parking along the road (the drive would cross the stalls).
    */
   function drivewayOf(m) {
-    if (!(m.home && m.rd && m.drv > 0 && m.prm?.pts?.length === 4)) return null;
+    if (!(m.home && m.prm?.pts?.length === 4 && (m.rd ? m.drv > 0 : m.dw > 0))) return null;
     const C = sk.dwC?.ver === sk.ver ? sk.dwC : (sk.dwC = { ver: sk.ver, m: new Map() });
     if (C.m.has(m.id)) return C.m.get(m.id);
     let R = null;
-    const d = sk.model.drives.find(q => q.id === m.rd);
-    if (d?.dw > 0 && d.pts.length > 1) {
+    // A home placed on its own (m.dw = spaces) takes its drive to the nearest road within 200 ft.
+    const near = q => { const c = centroid(m.prm.pts); let v = Infinity; for (let i = 0; i < q.pts.length - 1; i++) { const a = q.pts[i], b = q.pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / L2)); v = Math.min(v, Math.hypot(a[0] + dx * t - c[0], a[1] + dy * t - c[1])); } return v; };
+    const d = m.rd ? sk.model.drives.find(q => q.id === m.rd) : sk.model.drives.filter(q => q.pts.length > 1).map(q => [q, near(q)]).filter(x => x[1] < 200 * perFt()).sort((x, y) => x[1] - y[1])[0]?.[0];
+    const nSp = m.rd ? d?.dw : m.dw;
+    if (nSp > 0 && d?.pts.length > 1) {
       const P = m.prm.pts, c = centroid(P), ft = perFt();
       // The road segment nearest the home, and which side of it the home stands on (left = looking from S).
       let best = Infinity, side = 'L';
@@ -479,10 +482,13 @@ export function createSketch(ctx) {
       const [p, q] = dTo(mid(P[0], P[1])) <= dTo(mid(P[2], P[3])) ? [P[0], P[1]] : [P[2], P[3]], f = mid(p, q);
       const tl = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, tx = (q[0] - p[0]) / tl, ty = (q[1] - p[1]) / tl;
       let ux = f[0] - c[0], uy = f[1] - c[1]; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
-      const W = d.dw * PARK_DEFAULTS.stallW * ft / 2, Ln = m.drv * ft;
+      // On its own: front wall to the back of the curb (or of the stalls along that side), straight out from the wall.
+      const drv = m.rd ? m.drv : Math.round((dTo(f) - (d.w || 24) * ft / 2 - pkExt(d, side)) / ft * 10) / 10;
+      if (!(drv > 0)) { C.m.set(m.id, null); return null; }
+      const W = nSp * PARK_DEFAULTS.stallW * ft / 2, Ln = drv * ft;
       const poly = [[f[0] - tx * W, f[1] - ty * W], [f[0] + tx * W, f[1] + ty * W], [f[0] + tx * W + ux * Ln, f[1] + ty * W + uy * Ln], [f[0] - tx * W + ux * Ln, f[1] - ty * W + uy * Ln]];
-      const short = m.drv < PARK_DEFAULTS.stallL - 1e-6, blocked = !!pkOf(d, side);
-      R = { poly, len: m.drv, side, short, blocked, n: short || blocked ? 0 : d.dw, sf: d.dw * PARK_DEFAULTS.stallW * m.drv };
+      const short = drv < PARK_DEFAULTS.stallL - 1e-6, blocked = !!pkOf(d, side) && !!m.rd;     // on its own the drive meets the stalls' back edge
+      R = { poly, len: drv, side, short, blocked, n: short || blocked ? 0 : nSp, sf: nSp * PARK_DEFAULTS.stallW * drv, rd: d.id };
     }
     C.m.set(m.id, R);
     return R;
@@ -957,7 +963,7 @@ export function createSketch(ctx) {
       g.lineJoin = 'round'; for (const r of runs) if (path(r.P, false)) { g.lineWidth = r.ww * px; g.strokeStyle = colorOf(scheme(), 'plaza'); g.stroke(); }
       g.lineJoin = 'miter';
     }
-    for (const m of sk.model.masses) { const D = drivewayOf(m); if (!D || !path(D.poly)) continue; g.fillStyle = siteColor(`d:${m.rd}`, 'lot'); g.fill(); if (!D.n) { g.lineWidth = 1.5; g.strokeStyle = '#ffb15c'; g.stroke(); } }
+    for (const m of sk.model.masses) { const D = drivewayOf(m); if (!D || !path(D.poly)) continue; g.fillStyle = siteColor(`d:${D.rd}`, 'lot'); g.fill(); if (!D.n) { g.lineWidth = 1.5; g.strokeStyle = '#ffb15c'; g.stroke(); } }
     for (const d of sk.model.drives) {
       const S = roadStalls(d); if (!S.bays.length) continue;
       for (const P of S.bays) { path(P); g.fillStyle = siteColor(`d:${d.id}`, 'lot'); g.fill(); }
@@ -1556,8 +1562,15 @@ export function createSketch(ctx) {
    * from the back of the walk (or the curb) by `setback` ft, width along the road. Skips spots that hit a home
    * already there or the cul-de-sac bulb.
    */
+  /** The types a row lays out, in order (row.mix = ['A', 'A', 'B'] repeats along the row), and the envelope it is spaced by:
+   *  the widest and deepest of them, so any type fits any place. A single-type row is spaced by its own type. */
+  const rowTypes = row => row.mix?.length > 1 ? row.mix.filter(t => homeTypes().some(q => q.id === t)) : [row.t];
+  function rowEnv(row) {
+    const ts = rowTypes(row); if (ts.length < 2) return homeTypeOf(row.t);
+    const Q = ts.map(homeTypeOf); return { ...homeTypeOf(row.t), w: Math.max(...Q.map(q => q.w)), d: Math.max(...Q.map(q => q.d)) };
+  }
   function homesAlong(d, sides, row) {
-    const T = homeTypeOf(row.t), oc = Math.max(T.w + 2, row.oc || T.w + 10) * perFt(), w = (d.w || 24) * perFt(), out = [], setback = row.sb || 0;
+    const T = rowEnv(row), oc = Math.max(T.w + 2, row.oc || T.w + 10) * perFt(), w = (d.w || 24) * perFt(), out = [], setback = row.sb || 0;
     const mine = new Set(row.ids || []), gaps = row.gaps || [];
     const bulb = culBulb(d), taken = sk.model.masses.filter(m => m.home && m.prm?.pts && !mine.has(m.id)).map(m => m.prm.pts);
     // Other roads (with their walks) and lots are taken too.
@@ -1648,15 +1661,16 @@ export function createSketch(ctx) {
         if (c && Math.hypot(c[0] - row.cs[i][0], c[1] - row.cs[i][1]) < 0.02 * perFt()) { ids.push(id); return; }
         if (m) delete m.rd; row.gaps.push(row.ts[i]); drop.push(i);
       });
-      const T = homeTypeOf(row.t), near = sk.model.drives.filter(q => q !== d).map(q => [lineSig(q.pts), q.w, q.walkL, q.walkR, q.culR]);
-      const sig = JSON.stringify([lineSig(d.pts), d.w, d.pk || 0, d.walkL || 0, d.walkR || 0, d.culR || 0, row.t, row.oc || 0, row.sb || 0, row.gaps.length, T.w, T.d, near, M.lots.map(l => lineSig(l.pts)), M.masses.filter(free).map(m => lineSig(m.prm.pts)), (M.bounds || []).map(b => [lineSig(b.pts), b.sb || 0, b.sbE || 0, !!b.rowsOut])]);
+      const T = rowEnv(row), mixT = rowTypes(row), mixK = mixT.length > 1 ? mixT.join('') : '', near = sk.model.drives.filter(q => q !== d).map(q => [lineSig(q.pts), q.w, q.walkL, q.walkR, q.culR]);
+      const sig = JSON.stringify([lineSig(d.pts), d.w, d.pk || 0, d.walkL || 0, d.walkR || 0, d.culR || 0, row.t, mixK, row.oc || 0, row.sb || 0, row.gaps.length, T.w, T.d, near, M.lots.map(l => lineSig(l.pts)), M.masses.filter(free).map(m => lineSig(m.prm.pts)), (M.bounds || []).map(b => [lineSig(b.pts), b.sb || 0, b.sbE || 0, !!b.rowsOut])]);
       if (sig === row.sig && !drop.length) continue;
       const old = row.ids.filter((_, i) => !drop.includes(i)).map(id => byId.get(id));
       row.ids = old.map(m => m.id);
       const spots = homesAlong(d, side, row), keep = sk.homeRot, uses = scheme().uses, use = uses.some(u => u.key === 'residential') ? 'residential' : uses[0].key;
       const made = spots.map((q, i) => {
         let m = old[i]; const like = m || old.at(-1);
-        if (!m) { m = { id: uid(), use: like?.use || use, ftf: like?.ftf || (metric() ? 3 : 10), home: row.t, prm: { floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } }; if (like) for (const k of ['comp', 'pad', 'ff', 'qtyOv']) if (like[k] != null) m[k] = JSON.parse(JSON.stringify(like[k])); if (like?.prm.roof) m.prm.roof = { ...like.prm.roof }; M.masses.push(m); }
+        if (!m) { m = { id: uid(), use: like?.use || use, ftf: like?.ftf || (metric() ? 3 : 10), home: mixK ? mixT[i % mixT.length] : row.t, prm: { floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } }; if (like) for (const k of ['comp', 'pad', 'ff', 'qtyOv']) if (like[k] != null) m[k] = JSON.parse(JSON.stringify(like[k])); if (like?.prm.roof) m.prm.roof = { ...like.prm.roof }; M.masses.push(m); }
+        if (mixK && row.mixOn !== mixK) m.home = mixT[i % mixT.length];      // a new pattern retypes the row once; a home retyped by hand afterwards keeps its type
         const Tm = homeTypeOf(m.home); sk.homeRot = q.rot;
         // A home of another type in the row keeps its front wall on the setback line.
         const sh = (Tm.d - T.d) / 2 * perFt() * (side === 'L' ? 1 : -1), a = (q.rot + 90) * Math.PI / 180, c = [q.c[0] + Math.cos(a) * sh, q.c[1] + Math.sin(a) * sh];
@@ -1665,7 +1679,7 @@ export function createSketch(ctx) {
       });
       sk.homeRot = keep;
       const gone = new Set(old.slice(spots.length).map(m => m.id)); if (gone.size) { M.masses = M.masses.filter(m => !gone.has(m.id)); if (sk.sel && gone.has(sk.sel.id)) sk.sel = null; }
-      Object.assign(row, { ids: made.map(q => q.m.id), ts: spots.map(q => q.t), cs: made.map(q => q.c), sig });
+      Object.assign(row, { ids: made.map(q => q.m.id), ts: spots.map(q => q.t), cs: made.map(q => q.c), sig }); if (mixK) row.mixOn = mixK; else delete row.mixOn;
     }
   }
   /** The point a distance t (native) along a polyline; past the end, its last point. */
@@ -1683,6 +1697,11 @@ export function createSketch(ctx) {
     cardEl.dataset.sig = ''; changed();
     const n = Object.values(d.rows || {}).reduce((a, r) => a + r.ids.length, 0);
     flash(on ? 'Homes removed' : n ? `${n} homes along the road` : 'No room for homes there');
+  }
+  /** Set a row's pattern of types (one type: a plain row). The homes take the new pattern at the next layout. */
+  function setMix(r, cur) {
+    if (new Set(cur).size > 1) { r.mix = cur.slice(0, 24); r.t = cur[0]; delete r.mixOn; }
+    else { r.t = cur[0] || r.t; delete r.mix; delete r.mixOn; for (const id of r.ids) { const m = massById(id); if (m) m.home = r.t; } }
   }
   const placeHome = c => placeHomes([c]);
   function drawHomeGhost(g) {
@@ -1876,7 +1895,7 @@ export function createSketch(ctx) {
   function homeCardRow(o) {
     const n = sk.model.masses.filter(m => m.home === o.home).length;
     return `<div class="skc-row skc-home"><span>Home</span>${homeTypes().map(t => `<button type="button" class="hm-t${t.id === o.home ? ' on' : ''}" data-k="htype" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}
-      <label class="skc-chk" title="Swap every home of type ${o.home} (${n})"><input type="checkbox" data-k="hall"${sk.homeAll ? ' checked' : ''}> all ${n}</label></div>`;
+      <label class="skc-chk" title="Swap every home of type ${o.home} (${n})"><input type="checkbox" data-k="hall"${sk.homeAll ? ' checked' : ''}> all ${n}</label>${o.rd ? '' : `<select data-k="hdw" data-tip="home-drive">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`}</div>`;
   }
   /** Re-size a placed home to another type, keeping its centre and turn. */
   function retypeHome(m, id) {
@@ -1955,12 +1974,12 @@ export function createSketch(ctx) {
         ${gradeRow(o)}${o.gr ? (() => { const A = ctx.autoOut?.(o.id); return `<div class="skc-row"><span data-tip="road-els">EL</span><span>S</span>${num('grEl0', o.gr.el0 ?? '', -2000, 30000, 0.1, 62).replace('>', ` placeholder="${A?.z0 != null ? A.z0.toFixed(1) : ''}">`)}<span>E</span>${num('grEl1', o.gr.el1 ?? '', -2000, 30000, 0.1, 62).replace('>', ` placeholder="${A?.z1 != null ? A.z1.toFixed(1) : ''}">`)}${A && ((Number.isFinite(o.gr.el0) && Math.abs(A.z0 - o.gr.el0) > 0.05) || (Number.isFinite(o.gr.el1) && Math.abs(A.z1 - o.gr.el1) > 0.05)) ? `<span class="skc-read" style="color:#ffb15c">${A.z0.toFixed(1)} → ${A.z1.toFixed(1)}</span>` : ''}</div>`; })() : ''}${o.gr ? roadProfile(o) : ''}
         <div class="skc-row"><span title="Curb each side (left / right looking from the start, S)">Curb</span>${['curbL', 'curbR'].map(k => `<select data-k="${k}">${[['cg', 'Curb & gutter'], ['roll', 'Rollover'], ['ribbon', 'Ribbon'], ['none', 'None']].map(([v, l]) => `<option value="${v}"${(o[k] || 'cg') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
         <div class="skc-row"><span title="Centerline radius for every bend (blank = sharp corners); a bend below can have its own. Dragging a point afterwards keeps the shape as it is">Bends R</span>${num('bendR', bendOf(o) ?? '', 0, 5000, 5, 46)}<span title="Cul-de-sac at the end (E): pavement radius, blank = none">Cul-de-sac R</span>${num('culR', o.culR ?? '', 0, 200, 1, 46)}<span>ft</span></div>
-        ${(() => { const r = o.rows?.L || o.rows?.R, t = r?.t || sk.homeType, T = homeTypeOf(t); return `<div class="skc-row skc-home"><span title="A row of homes along either side. The row follows the road: move it, bend it, widen it and the homes go along; other roads and lots are kept clear">Homes</span>${homeTypes().map(q => { const sd = ['L', 'R'].filter(x => o.rows?.[x]?.t === q.id), on = o.rows ? sd.length : q.id === t, mix = o.rows?.L && o.rows?.R && o.rows.L.t !== o.rows.R.t; return `<button type="button" class="hm-t${on ? ' on' : ''}" data-k="rowT" data-ht="${q.id}" data-tip="row-type" title="${q.name} · ${q.w} × ${q.d} ft">${q.id}${mix && sd.length === 1 ? `<sub>${sd[0]}</sub>` : ''}</button>`; }).join('')}<button type="button" data-k="along" data-side="L" class="${o.rows?.L ? 'on' : ''}" title="Left side">L</button><button type="button" data-k="along" data-side="R" class="${o.rows?.R ? 'on' : ''}" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button></div>
-        <div class="skc-row"><span title="Spacing on centre (blank = width + 10 ft)">@</span>${num('rowOC', (r ? r.oc : sk.homeOC) ?? '', 0, 300, 1, 44).replace('>', ` placeholder="${T.w + 10}">`)}<span>ft o.c.</span>${num('setback', (r ? r.sb : sk.homeSetback) ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">ft back</span><select data-k="dw" title="Driveway to each home in this road's rows: spaces side by side, ${PARK_DEFAULTS.stallW} ft wide each, front wall to back of curb. They count as parking where the drive is at least ${PARK_DEFAULTS.stallL} ft long (the usual starting stall, not a code) and that side has no parking along">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`; })()}
+        ${(() => { const r = o.rows?.L || o.rows?.R, t = r?.t || sk.homeType, T = homeTypeOf(t); return `<div class="skc-row skc-home"><span title="A row of homes along either side. The row follows the road: move it, bend it, widen it and the homes go along; other roads and lots are kept clear">Homes</span>${homeTypes().map(q => { const sd = ['L', 'R'].filter(x => o.rows?.[x] && rowTypes(o.rows[x]).includes(q.id)), on = o.rows ? sd.length : q.id === t, mix = o.rows?.L && o.rows?.R && rowTypes(o.rows.L).join('') !== rowTypes(o.rows.R).join(''); return `<button type="button" class="hm-t${on ? ' on' : ''}" data-k="rowT" data-ht="${q.id}" data-tip="row-type" title="${q.name} · ${q.w} × ${q.d} ft">${q.id}${mix && sd.length === 1 ? `<sub>${sd[0]}</sub>` : ''}</button>`; }).join('')}<button type="button" data-k="along" data-side="L" class="${o.rows?.L ? 'on' : ''}" title="Left side">L</button><button type="button" data-k="along" data-side="R" class="${o.rows?.R ? 'on' : ''}" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button></div>
+        <div class="skc-row"><span title="Spacing on centre (blank = width + 10 ft)">@</span>${num('rowOC', (r ? r.oc : sk.homeOC) ?? '', 0, 300, 1, 44).replace('>', ` placeholder="${(r ? rowEnv(r) : T).w + 10}">`)}<span>ft o.c.</span>${num('setback', (r ? r.sb : sk.homeSetback) ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">ft back</span><select data-k="dw" title="Driveway to each home in this road's rows: spaces side by side, ${PARK_DEFAULTS.stallW} ft wide each, front wall to back of curb. They count as parking where the drive is at least ${PARK_DEFAULTS.stallL} ft long (the usual starting stall, not a code) and that side has no parking along">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`; })()}
         <div class="skc-row"><span title="Stalls along the straight runs of each side (left / right looking from the start, S), clear of corners, other roads and lots; the curb, walk and homes move back behind them">Park</span>${['L', 'R'].map(q => `<select data-k="pk${q}">${[['', '—'], ['90', '90°'], ['60', '60°'], ['45', '45°'], ['0', 'Parallel']].map(([v, l]) => `<option value="${v}"${String(o.pk?.[q] ?? '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
         <div class="skc-row"><span title="Sidewalk along each side (0 = none)">Walk</span>${num('walkL', o.walkL || 0, 0, 30, 1, 38)}${num('walkR', o.walkR || 0, 0, 30, 1, 38)}<span>ft wide</span></div>
         <div class="skc-row skc-read" data-o="read"></div>
-        ${more('drive', `${o.pk ? `<div class="skc-row"><span title="Stall width × length along this road (blank = 9 × 18 at 90°, 8 × 22 parallel: usual starting sizes, not a code)">Stall</span>${num('pkW', o.pk.W ?? '', 5, 40, 0.5, 40).replace('>', ' placeholder="width">')}<span>×</span>${num('pkD', o.pk.D ?? '', 8, 60, 0.5, 40).replace('>', ' placeholder="length">')}<span>ft</span></div><div class="skc-row"><label class="skc-chk" data-tip="r211"><input type="checkbox" data-k="pkAda"${o.pkAda ? ' checked' : ''}> Accessible spaces (R211)</label>${o.pkAda ? `<span class="skc-read">${roadStalls(o).accReq || 0} of ${roadStalls(o).stalls.length}</span>` : ''}</div>` : ''}<div class="skc-row"><span title="Curb return where it meets a lot or another aisle, and at curb cuts">Turn radius</span>${num('r', o.r ?? 15, 0, 60, 1, 42)}<span>ft</span>
+        ${more('drive', `${o.rows ? `<div class="skc-row"><span data-tip="row-mix">Pattern</span><input type="text" data-k="rowMix" maxlength="24" size="8" spellcheck="false" value="${rowTypes(Object.values(o.rows)[0]).length > 1 ? rowTypes(Object.values(o.rows)[0]).join('') : ''}" placeholder="${escapeHtml(Object.values(o.rows)[0].t)}" data-tip="row-mix"></div>` : ''}${o.pk ? `<div class="skc-row"><span title="Stall width × length along this road (blank = 9 × 18 at 90°, 8 × 22 parallel: usual starting sizes, not a code)">Stall</span>${num('pkW', o.pk.W ?? '', 5, 40, 0.5, 40).replace('>', ' placeholder="width">')}<span>×</span>${num('pkD', o.pk.D ?? '', 8, 60, 0.5, 40).replace('>', ' placeholder="length">')}<span>ft</span></div><div class="skc-row"><label class="skc-chk" data-tip="r211"><input type="checkbox" data-k="pkAda"${o.pkAda ? ' checked' : ''}> Accessible spaces (R211)</label>${o.pkAda ? `<span class="skc-read">${roadStalls(o).accReq || 0} of ${roadStalls(o).stalls.length}</span>` : ''}</div>` : ''}<div class="skc-row"><span title="Curb return where it meets a lot or another aisle, and at curb cuts">Turn radius</span>${num('r', o.r ?? 15, 0, 60, 1, 42)}<span>ft</span>
 </div>
         <div class="skc-row"><span title="Flared apron and depressed curb where an end leaves all paving (at the street)">Curb cut</span>
           <label class="skc-chk" title="The end you started drawing from (marked S)"><input type="checkbox" data-k="cut0"${cutsOf(o)[0] ? ' checked' : ''}> start</label>
@@ -2182,7 +2201,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, o.rowsOut, kind === 'bound' && overSetback().size])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb, o.rows.L?.mix, o.rows.R?.mix], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, o.rowsOut, kind === 'bound' && overSetback().size])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + copyHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -2228,7 +2247,12 @@ export function createSketch(ctx) {
     if (k === 'rowT') {
       sk.homeType = b.dataset.ht; sk.shared = null; homeFlyRefresh(); cardEl.dataset.sig = '';
       const only = e.shiftKey ? 'L' : e.altKey ? 'R' : null;     // Shift: the left-hand row only, Alt: the right-hand row only
-      if (o.rows && (!only || o.rows[only])) { before(); for (const [sd, r] of Object.entries(o.rows)) { if (only && sd !== only) continue; r.t = b.dataset.ht; for (const id of r.ids) { const m = massById(id); if (m) m.home = r.t; } } changed(); } else card();
+      if (o.rows && (e.ctrlKey || e.metaKey)) {                  // Ctrl / Cmd: add the type to the rows' pattern, or take it out
+        before(); const ht = b.dataset.ht;
+        for (const r of Object.values(o.rows)) { const cur = rowTypes(r).slice(); const i = cur.indexOf(ht); setMix(r, i < 0 ? [...cur, ht] : cur.filter(x => x !== ht).length ? cur.filter(x => x !== ht) : cur); }
+        changed(); return;
+      }
+      if (o.rows && (!only || o.rows[only])) { before(); for (const [sd, r] of Object.entries(o.rows)) { if (only && sd !== only) continue; r.t = b.dataset.ht; delete r.mix; delete r.mixOn; for (const id of r.ids) { const m = massById(id); if (m) m.home = r.t; } } changed(); } else card();
       return;
     }
     if (k === 'htype' && o.home && b.dataset.ht !== o.home) {
@@ -2366,6 +2390,14 @@ export function createSketch(ctx) {
       if (k === 'setback') sk.homeSetback = V; else { sk.homeOC = V || null; homeFlyRefresh(); }
       if (!o.rows) { unBefore(); return; }
       for (const r of Object.values(o.rows)) if (k === 'setback') r.sb = V || 0; else r.oc = V || null;
+    }
+    if (k === 'hdw' && o.home && !o.rd) {             // a home on its own: drive to the nearest road (with "all", every home of its type on its own)
+      for (const m of sk.homeAll ? sk.model.masses.filter(q => q.home === o.home && !q.rd) : [o]) { if (t.value) m.dw = Number(t.value); else delete m.dw; }
+      t.blur();
+    }
+    if (k === 'rowMix' && sk.sel.kind === 'drive' && o.rows) {
+      const ids = homeTypes().map(q => q.id), cur = [...t.value.toUpperCase()].filter(c => ids.includes(c));
+      for (const r of Object.values(o.rows)) { if (cur.length === 1) { r.t = cur[0]; delete r.mix; delete r.mixOn; for (const id of r.ids) { const m = massById(id); if (m) m.home = r.t; } } else if (!cur.length) { delete r.mix; delete r.mixOn; for (const id of r.ids) { const m = massById(id); if (m) m.home = r.t; } } else setMix(r, cur); }
     }
     if (k === 'culR') { if (t.value === '' || !(v > 0)) delete o.culR; else o.culR = Math.min(200, v); }
     if (k === 'bendR' && sk.sel.kind === 'drive') {
