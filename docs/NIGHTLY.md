@@ -36,6 +36,35 @@ Read this whole file at the start of every nightly session, then `docs/NIGHTLY-L
   measured value is the placeholder, a typed one wins, blank goes back to measured), and where a typed value can't be met the value
   actually used is shown. Followed from here on; his own words are still missing from this file.
 
+- Dec 25: **architect's tool, not a developer's.** His words: "it might be too large scale for an architect's purposes … This feels like a
+  developer's tool, and I want to be more conscientious about making quality space, saving trees, views, and even overall landscape concepts.
+  I think auto organizing houses and building might take away the autonomy needed to be careful and thoughtful in these way."
+  Then: "any tool you feel would be useful for master planning and concept development would be fine, but let's keep flexibility and ease of
+  use in the forefront, and more complicated tools behind that." He asked to make sure the app includes:
+  - "tools for creating building types that can be repeated";
+  - "ways to represent lifespans of building components and MEP systems";
+  - "a way to think about utilities";
+  - "the ability to project phasing on new construction but also plant growth, and lifespans of products out into the future — both for
+    feasibility and planning."
+  What this means for the work from night 8 on:
+  - **Hand placement and the site come first.** Placing, turning, moving and retyping single buildings is the main path. Trees, slope, views and
+    open space are things to design around and are always visible. Automatic layout (rows along a road, patterns, density) stays, because nothing
+    gets removed, but it moves behind the main tools: a ▾ option, not the first thing offered. The headline numbers are the ones that serve design
+    (trees kept, open space, views). Yield numbers (homes / ac, parking) stay available on the strip, chosen by right-click, but are not the lead.
+  - **Building types that repeat:** a type editor (footprint, porch / decks, floors, roof, FFE, components, phase) whose instances all follow it.
+    Editing the type updates every placed copy, and one copy can be set apart from its type. This extends the existing home types and shared
+    buildings; it is not a parallel tool.
+  - **Lifespans:** building components, MEP systems, site and utility items carry an install year and a service life, so a timeline can show
+    what reaches end of life in which year (replacement schedule, cost by year when he has entered costs). **No lifespan figures ship
+    unsourced.** As with unit costs: fields stay empty or marked "no source – enter yours", with CSV in / out. A figure can be a default only if a
+    primary source is cited in its hover tip.
+  - **Utilities as a way of thinking:** keep the schematic utilities, and add what helps a concept-stage decision: which buildings each line serves,
+    capacity and length per phase, and where lines cross trees or open space.
+  - **Projection over time:** one timeline (years from now) drives the phasing of new construction, plant growth (canopy size by year from a
+    planting size, mature size and growth rate *he* enters, or a cited source per species), and product / system lifespans. The plan, 3D and
+    summary can be shown at any year. For feasibility (cost and work by year) and for planning (what the place looks like at year 5, 15, 30).
+  - The game feel, precision drawing, no-explanatory-text and no-duplicate-tools rules above still hold.
+
 ## Standing preferences (from Jacob)
 - If a figure has no primary source, say so. **Unit costs:** never invent prices. Ship cost fields empty or marked "no source – enter yours", allow import/export of his own cost table (CSV), and show which numbers are his vs. defaults. Code-based defaults (ADA, parking ratios, fire access) name their source in the hover tip.
 - No unrequested directives/next steps in UI text or in reports to him.
@@ -69,6 +98,13 @@ dimensions, placed dimensions, copy at a spacing, offset by a distance, snap gri
 grouped toolbar (four columns on short screens), one key map, **one Select for Sketch and Site design**, one undo history.
 Open — swale ↔ pond sizing beyond the drainage area (needs a cited method), vertical curves (needs a cited K), plugin round-trip of curbs /
 pads, a typed drive angle for a home on its own, Site design edits (pad / pond elevation) ~90 ms each (its tie-in rebuild).
+
+**From night 8 (Dec 25 direction) the order is:** (A) put hand placement and the site first: trees with a protected crown / root zone and a
+red state when anything reaches it, view corridors / what a spot looks toward, single buildings sited against the slope, automatic rows moved
+behind ▾; (B) repeatable building types with a type editor; (C) one timeline: phasing, plant growth, lifespans of components / MEP / site items
+(sourced or his figures only); (D) utilities for concept decisions; (E) landscape concept layer (gardens, meadow, woodland edge, paths,
+gathering spaces) carried into plan, 3D and sheet. Everything already built stays reachable. The list below is kept as the record of the
+Dec 18 scope.
 
 1. **Interface overhaul (first, and revisited every night).**
    - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.
