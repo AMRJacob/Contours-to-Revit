@@ -338,7 +338,9 @@ export function createSketch(ctx) {
   /** Hand edits turn a preset block into a free solid (its roof / courtyard / step settings are baked in). */
   const freeze = m => { delete m.prm; };
   /** Everything derived from a solid (cached): triangles, floor plates, area, top surface, outline, base elevation. */
-  function info(m) {
+  // Within one draw nothing in the model changes: each solid's info is worked out once per frame (sk.fm), not per vertex.
+  function info(m) { const fm = sk.fm; if (!fm) return info0(m); let I = fm.get(m); if (!I) { I = info0(m); fm.set(m, I); } return I; }
+  function info0(m) {
     const key = JSON.stringify([m.v, m.f, m.ftf, kz(), m.ff || 0, m.pad || 0, ctx.groundVer?.() || 0]);
     const c = sk.infos.get(m.id);
     if (c && c.key === key && !(sk.baseLock?.id === m.id)) return c.I;
@@ -751,7 +753,7 @@ export function createSketch(ctx) {
   /** Screen position of a native point at output elevation z (map: z ignored). null = behind the 3D camera. */
   function scr(p, z) {
     if (sk.v3) return sk.v3.project(p[0], p[1], z ?? zGround(p));
-    return toS(ctx.affine(sk.site), p);
+    return toS(sk.fm ? (sk.fa ||= ctx.affine(sk.site)) : ctx.affine(sk.site), p);     // one affine per frame
   }
   const host = () => (sk.v3 ? sk.v3.el : map.getContainer());
   const visible = () => (sk.v3 ? sk.active : showOnMap());
@@ -767,7 +769,8 @@ export function createSketch(ctx) {
     return p => zGround(p) + 0.2;
   }
 
-  function draw() {
+  function draw() { sk.fm = new Map(); sk.fa = null; try { return draw0(); } finally { sk.fm = null; sk.fa = null; } }
+  function draw0() {
     const el = host(), dpr = window.devicePixelRatio || 1;
     const W = el.clientWidth, H = el.clientHeight;
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
