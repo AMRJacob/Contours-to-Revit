@@ -66,6 +66,22 @@ module.exports = async ({ page, shot, log, errors }) => {
   log('DXF: ' + dx.join(', ')); if (!dx.includes('C-PROP') || !dx.includes('C-PROP-SBCK')) fail('property line in the DXF');
   await page.keyboard.press('Escape'); await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
   const n3 = await page.evaluate(() => window.__c2r.sketch.stats().sbOut); log('after undo: ' + n3); if (n3 !== chk.app) fail('undo the edge setback');
+  // A home type's own setback (Home tool ▾ › SB) stands in for the property's 25 ft: 10 ft for this type → fewer over, counted independently.
+  await page.keyboard.press('Escape'); await page.keyboard.press('h');
+  const ht = await page.evaluate(() => window.__c2r.sketch.model.masses.find(m => m.home)?.home);
+  await page.click(`.sk-fly[data-for="home"] [data-ht="${ht}"]`); if (!(await page.$('[data-fly="typeSb"]'))) await page.click('.sk-fly[data-for="home"] [data-act="homeMore"]');
+  await page.fill('[data-fly="typeSb"]', '10'); await page.keyboard.press('Enter'); await page.waitForTimeout(250);
+  const tsb = await page.evaluate(ht => {
+    const S = window.__c2r.sketch, M = S.model, f = S._perFt(), o = M.bounds[0], xs = o.pts.map(p => p[0]), ys = o.pts.map(p => p[1]);
+    const inset = d => [Math.min(...xs) + d * f, Math.min(...ys) + d * f, Math.max(...xs) - d * f, Math.max(...ys) - d * f];
+    const out = (m, r) => m.prm.pts.some(p => p[0] < r[0] - 1e-6 || p[0] > r[2] + 1e-6 || p[1] < r[1] - 1e-6 || p[1] > r[3] + 1e-6);
+    const H = M.masses.filter(m => m.prm?.pts), bad = H.filter(m => out(m, inset(m.home === ht ? 10 : 25))).length;
+    return { bad, app: S.stats().sbOut, sb: M.homeTypes.find(t => t.id === ht)?.sb };
+  }, ht);
+  log(`type ${ht} setback 10 ft: ` + JSON.stringify(tsb)); if (tsb.sb !== 10 || tsb.bad !== tsb.app || !(tsb.app < chk.app)) fail('a building type\'s own setback');
+  await page.fill('[data-fly="typeSb"]', ''); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  { const n4 = await page.evaluate(() => window.__c2r.sketch.stats().sbOut); if (n4 !== chk.app) fail('blank type setback goes back to the property\'s: ' + n4); }
+  await page.keyboard.press('Escape'); await page.keyboard.press('v');
   // From a parcel: a stand-in parcel (the mock serves none) 200 × 150 ft south-west of the first line.
   const pr = await page.evaluate(() => { const S = window.__c2r.sketch, f = S._perFt(), o = S.model.bounds[0], x0 = Math.min(...o.pts.map(p => p[0])), y0 = Math.min(...o.pts.map(p => p[1])) - 400 * f, R = [[x0, y0], [x0 + 200 * f, y0], [x0 + 200 * f, y0 + 150 * f], [x0, y0 + 150 * f]]; const c = window.__c2r.state.result.context; c.parcels = [...(c.parcels || []), { rings: [R], lines: [] }]; return window.__c2r.toScreen([x0 + 100 * f, y0 + 75 * f]); });
   await page.keyboard.press('y'); await page.click('.sk-fly[data-for="bound"] [data-act="parcelPick"]'); await page.mouse.click(box.x + pr[0], box.y + pr[1]); await page.waitForTimeout(200);

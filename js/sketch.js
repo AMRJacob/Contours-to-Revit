@@ -574,9 +574,10 @@ export function createSketch(ctx) {
     return best;
   }
   /** Property line's setback line: each edge moved inward by its own setback (ft; blank = the line's). null if it collapses. */
-  function sbLine(o) {
+  /** The setback line inside a property line: its own setbacks per edge, or S ft on every edge (a building type's own setback). */
+  function sbLine(o, S) {
     const P = o.pts, n = P.length; if (n < 3) return null;
-    const dOf = i => (o.sbE?.[i] ?? o.sb ?? 0) * perFt();
+    const dOf = i => (S != null ? S : o.sbE?.[i] ?? o.sb ?? 0) * perFt();
     if (![...Array(n).keys()].some(i => dOf(i) > 0)) return P;
     let a2 = 0; for (let i = 0, j = n - 1; i < n; j = i++) a2 += P[j][0] * P[i][1] - P[i][0] * P[j][1];
     const sg = a2 > 0 ? 1 : -1, out = [];
@@ -595,15 +596,18 @@ export function createSketch(ctx) {
     const B = sk.model.bounds || [];
     if (!B.length) return new Set();
     if (sk.sbC?.ver === sk.ver) return sk.sbC.set;
-    const L = B.map(o => ({ o, s: sbLine(o) })), out = new Set();
+    const L = B.map(o => ({ o, s: sbLine(o), by: new Map() })), out = new Set();
     for (const m of sk.model.masses) {
       const F = info(m).sheet ? null : outline(m); if (!F?.length) continue;
-      const c = centroid(F), q = L.find(x => inPoly(x.o.pts, ...c));
-      if (!q || !q.s || F.some(p => !inPoly(q.s, ...p))) out.add(m.id);
+      const c = centroid(F), q = L.find(x => inPoly(x.o.pts, ...c)), S = typeSb(m);
+      const s2 = q && (S == null ? q.s : q.by.has(S) ? q.by.get(S) : (q.by.set(S, sbLine(q.o, S)), q.by.get(S)));
+      if (!q || !s2 || F.some(p => !inPoly(s2, ...p))) out.add(m.id);
     }
     sk.sbC = { ver: sk.ver, set: out };
     return out;
   }
+  /** A building type's own setback from the property line (ft), if it has one: it stands in for the property's setbacks. */
+  const typeSb = m => { const T = m.home ? homeTypeOf(m.home) : m.shared ? sharedOf(m.shared) : null; return Number.isFinite(T?.sb) ? T.sb : null; };
   /** Area inside the property lines (sf), or 0 with none. */
   const boundSf = () => (sk.model.bounds || []).reduce((a, o) => a + area(o.pts) * sfPerNative2(), 0);
   /** Homes whose centre is farther than the set hydrant reach (ft, straight line) from every hydrant: Set of ids. Off when no reach is set. */
@@ -1522,7 +1526,7 @@ export function createSketch(ctx) {
       + `<select data-fly="shared" title="Buildings the homes share"><option value="">Other…</option>${sharedTypes().map(t => `<option value="${t.id}"${t.id === sk.shared ? ' selected' : ''}>${t.name}</option>`).join('')}</select>`
       + `<input type="number" step="1" min="8" max="80" value="${T.w}" data-fly="homeW" title="Width"><span>×</span><input type="number" step="1" min="8" max="120" value="${T.d}" data-fly="homeD" title="Depth"><span>ft</span>`
       + `<span>@</span><input type="number" step="1" min="6" max="200" value="${sk.homeOC || ''}" placeholder="${T.w + 10}" data-fly="homeOC" title="Row spacing on centre (ft)"><span>o.c.</span><button type="button" class="hm-t" data-act="homeMore" title="Parking per home, separation check, turn">▾</button>`
-      + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type"><span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span><span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span></span>`);
+      + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type"><span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span><span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span></span>`) + (!sk.homeMore ? '' : `<span class="fly-more"><span data-tip="type-sb">SB</span><input type="number" step="1" min="0" max="500" value="${Number.isFinite(T.sb) ? T.sb : ''}" placeholder="site" data-fly="typeSb" data-tip="type-sb"><span>ft</span></span>`);
   }
   function homeFlyRefresh() { const f = bar.querySelector('[data-for="home"]'); if (f) f.innerHTML = homeFly(); }
   /** Corners of a home footprint centred at c (native units), turned by the tool's angle. */
@@ -1580,7 +1584,7 @@ export function createSketch(ctx) {
     const ways = sk.model.drives.filter(q => q !== d).flatMap(q => { const W = ((q.w || 24) + 1) * perFt() + 2 * Math.max(q.walkL || 0, q.walkR || 0) * perFt(), L = q.pts.slice(1).map((p, i) => lanePoly(q.pts[i], p, W)), b = culBulb(q); return b ? [...L, b] : L; }).concat(sk.model.lots.map(l => l.pts), d.pts.slice(1).map((p, i) => lanePoly(d.pts[i], p, ((d.w || 24) + 0.8) * perFt())), roadStalls(d).bays);      // and this road itself, round a bend
     const hits = (P, Q) => overlap(bbox(P), bbox(Q)) && (P.some(p => inPoly(Q, ...p)) || Q.some(p => inPoly(P, ...p)) || P.some((a, i) => { const b = P[(i + 1) % P.length]; return Q.some((c, j) => { const e = Q[(j + 1) % Q.length], o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) !== o(a, b, e) && o(c, e, a) !== o(c, e, b); }); }));
     // Property lines (unless one lets rows run past it): a home stays inside the setback line of the property it stands in.
-    const BL = (sk.model.bounds || []).map(o => ({ o, s: sbLine(o) })), keepIn = BL.length && !BL.every(q => q.o.rowsOut);
+    const rSb = rowTypes(row).filter(t => t !== '-').map(t => homeTypeOf(t).sb).filter(Number.isFinite), BL = (sk.model.bounds || []).map(o => ({ o, s: sbLine(o, rSb.length ? Math.max(...rSb) : null) })), keepIn = BL.length && !BL.every(q => q.o.rowsOut);
     const outside = ring => { if (!keepIn) return false; const c = centroid(ring), q = BL.find(x => inPoly(x.o.pts, ...c)); return q ? !q.o.rowsOut && (!q.s || ring.some(p => !inPoly(q.s, ...p))) : true; };
     const clash = ring => ways.some(Q => hits(ring, Q)) || taken.some(P => hits(ring, P)) || (bulb && ring.some(p => inPoly(bulb, ...p))) || outside(ring);
     for (const [side, sgn] of [['L', 1], ['R', -1]]) {
@@ -1665,7 +1669,7 @@ export function createSketch(ctx) {
         if (m) delete m.rd; row.gaps.push(row.ts[i]); drop.push(i);
       });
       const T = rowEnv(row), mixT = rowTypes(row), mixK = mixT.length > 1 ? mixT.join('') : '', near = sk.model.drives.filter(q => q !== d).map(q => [lineSig(q.pts), q.w, q.walkL, q.walkR, q.culR]);
-      const sig = JSON.stringify([lineSig(d.pts), d.w, d.pk || 0, d.walkL || 0, d.walkR || 0, d.culR || 0, row.t, mixK, row.oc || 0, row.sb || 0, row.gaps.length, T.w, T.d, near, M.lots.map(l => lineSig(l.pts)), M.masses.filter(free).map(m => lineSig(m.prm.pts)), (M.bounds || []).map(b => [lineSig(b.pts), b.sb || 0, b.sbE || 0, !!b.rowsOut])]);
+      const sig = JSON.stringify([lineSig(d.pts), d.w, d.pk || 0, d.walkL || 0, d.walkR || 0, d.culR || 0, row.t, mixK, row.oc || 0, row.sb || 0, row.gaps.length, T.w, T.d, mixT.map(t => homeTypeOf(t)?.sb ?? ''), near, M.lots.map(l => lineSig(l.pts)), M.masses.filter(free).map(m => lineSig(m.prm.pts)), (M.bounds || []).map(b => [lineSig(b.pts), b.sb || 0, b.sbE || 0, !!b.rowsOut])]);
       if (sig === row.sig && !drop.length) continue;
       const old = row.ids.filter((_, i) => !drop.includes(i)).map(id => byId.get(id));
       row.ids = old.map(m => m.id);
@@ -1778,6 +1782,7 @@ export function createSketch(ctx) {
     if (t.dataset.fly === 'utilSize') sk.utilSize = Number.isFinite(v) && v > 0 ? v : null;
     if (t.dataset.fly === 'homePark') { const T = homeTypeOf(sk.homeType); if (t.value === '') delete T.park; else if (Number.isFinite(v) && v >= 0) T.park = v; changed(true); }
     if (t.dataset.fly === 'fhReach') { if (t.value === '' || !(v > 0)) delete sk.model.fhReach; else sk.model.fhReach = v; changed(true); }
+    if (t.dataset.fly === 'typeSb') { const T = placeT(); if (t.value === '' || !(v >= 0)) delete T.sb; else T.sb = v; changed(true); }
     if (t.dataset.fly === 'homeSep') { if (t.value === '' || !(v > 0)) delete sk.model.homeSep; else sk.model.homeSep = v; changed(true); }
     if (t.dataset.fly === 'homeOC') { sk.homeOC = Number.isFinite(v) && v > 0 ? v : null; draw(); }
     if (t.dataset.fly === 'homeRot') { sk.homeRot = Number.isFinite(v) ? ((v % 360) + 360) % 360 : 0; draw(); }
