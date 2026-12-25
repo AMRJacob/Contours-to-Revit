@@ -33,13 +33,14 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: â
 | onstreet | 90Â° and parallel parking along a road: count, bays, homes behind it; accessible spaces by PROWAG Table R211 |
 | shared | extra home type, shared buildings |
 | sheet | summary sheet download, Fly |
-| meeting | the owner meeting by mouse and keys only, with action counts and times (starts with a property line; 2-car drives; a playground and open space; To pond checked right after switching back; Compare differences; the strip on one row with four options; Home fits the plan) |
+| meeting | the owner meeting by mouse and keys only, with action counts and times (starts with a property line; 2-car drives; a playground and open space; To pond checked right after switching back; Compare differences; the strip on one row with four and five options at 1600 and 1366 px; Home fits the plan; Option E mixes two types in the rows, home mix on the Homes hover and in Compare) |
 | services | services from mains to homes (lengths, nearest main, undo, DXF), hydrants / light poles every n ft along a line, rain garden |
 | phases | phase from a road's card carries its rows; one home on its own; strip and phase view; cost table and CSV by phase; typed site area |
 | padwall | pads with 0 : 1 sides: retaining wall length / face area, less earthwork, 3D, back to slopes |
-| driveways | 0- / 1- / 2-car drives on a road's rows: spaces count where a stall long and no parking along that side, area in impervious and take-off, short drives amber, type swap, Shift / Alt+click a type for one side's row, undo, DXF, 3D |
+| mix | mixed home types in a road's rows: Ctrl+click a type (A B alternating), typed pattern AAB, open lots AAAA-, spacing for the widest type, a home retyped by hand keeps its type, plain click back to one type, undo, project round-trip |
+| driveways | 0- / 1- / 2-car drives on a road's rows: spaces count where a stall long and no parking along that side, area in impervious and take-off, short drives amber, type swap, Shift / Alt+click a type for one side's row, a home placed on its own with its own drive to the nearest road, undo, DXF, 3D |
 | layout | the side panel folds away (\ or its tab) and comes back; the map takes the width |
-| setbacks | property line (Y) by typed sides, typed side by Tab, setback, rows kept inside / let past, buildings over the setback line counted independently, per-edge setback, site area, DXF layers, undo, from a parcel, 3D dashes |
+| setbacks | property line (Y) by typed sides, typed side by Tab, setback, rows kept inside / let past, buildings over the setback line counted independently, per-edge setback, a home type's own setback, site area, DXF layers, undo, from a parcel, 3D dashes |
 
 The terrain is synthetic, the lidar point cloud is absent (that error is expected and filtered), and imagery
 is a stand-in, so screenshots show layout and behaviour, not real site data.

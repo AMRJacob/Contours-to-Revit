@@ -46,9 +46,12 @@ Read this whole file at the start of every nightly session, then `docs/NIGHTLY-L
 The Hot Springs site he has been working on: ~1,550 ft box between the US-270 bypass interchange and the Albert Pike Walmart. Plan a micro-home village on it (or the nearest workable open ground in that box): ~40–80 small homes in 2–4 house types, community building, parking, entry road with curbs, internal lanes, sidewalks/trails, landscape beds, stormwater detention, utilities. Keep this one design in the harness as the running "owner meeting" scenario and grow it each night.
 
 ## Target feature set (build toward, roughly in this order)
-Status after night 6 (v0.94.1): done — **driveways on a road's rows (0- / 1- / 2-car) counted as parking**, **accessible spaces along a road by
-PROWAG Table R211**, **dragging the road profile**, **home type per side of a road**, **Open space %**, **numbers strip on one row at 1600 px**,
-**Fit the plan (Home) and Present framed on it**, **fold the side panel (\)**, **summary sheet framed on the plan**, property components (fence,
+Status after night 7 (v0.95.0): done — **mixed home types within a road's rows (Ctrl+click a type, or a typed pattern like AAB; `-` = an open
+lot, AAAA- = clusters of four)**, **drives for homes placed one by one (home card, to the nearest road)**, **setback per building type**, **home mix
+by type (Homes hover, Compare, sheet)**, **numbers strip on one row at 1366 px with four or five options**, Compare without a scroll at 768 px tall,
+new options added at the end of the strip, option switch ~36 ms / undo+redo ~10 ms; driveways on a road's rows (0- / 1- / 2-car) counted as parking, accessible spaces along a road by
+PROWAG Table R211, dragging the road profile, home type per side of a road, Open space %,
+Fit the plan (Home) and Present framed on it, fold the side panel (\), summary sheet framed on the plan, property components (fence,
 gate, sign, survey), sewer cleanouts; **property lines (Y, drawn, typed or taken from a parcel) with setbacks per edge, buildings over the
 setback line red and counted, rows of homes kept inside, property area as the site area, in plan / 3D / DXF**; **typed start / end / bend elevations and a
 profile on a graded road**; **Compare shows each option's difference from the one on screen**; options/iterations + compare (with a picture of each option), live numbers strip
@@ -64,9 +67,8 @@ home and shared building** (lengths in the take-off, plan, 3D, DXF), **structure
 light poles beside a road) that follow the line; landscape area types; **precision**: typed lengths / rectangle sizes, live edge
 dimensions, placed dimensions, copy at a spacing, offset by a distance, snap grid — **now also for the Site design tools**; one
 grouped toolbar (four columns on short screens), one key map, **one Select for Sketch and Site design**, one undo history.
-Open — mixed home types within one side, drives for homes placed one by one, swale ↔ pond sizing beyond the drainage area (needs a cited
-method), vertical curves (needs a cited K), plugin round-trip of curbs / pads, building separation from the property line by building type,
-strip on one row at 1366 px.
+Open — swale ↔ pond sizing beyond the drainage area (needs a cited method), vertical curves (needs a cited K), plugin round-trip of curbs /
+pads, drive width per type, Site design edits (pad / pond elevation) ~90 ms each (its tie-in rebuild).
 
 1. **Interface overhaul (first, and revisited every night).**
    - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.

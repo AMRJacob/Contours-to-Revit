@@ -25,7 +25,7 @@ export const TIPS = {
   ada: { t: 'Accessible parking count', b: 'Counted per lot from the 2010 ADA Standards for Accessible Design, Table 208.2, with one van space for every six accessible spaces (208.2.4). Spaces pair up on a shared access aisle at the row ends nearest the nearest building.' },
   ratios: { t: 'Parking ratios', b: 'Required spaces = floor area of each use ÷ 1,000 × ratio, or units (floor area ÷ average unit size) × ratio. The starting numbers are examples only — set them to the local code in Settings › Sketch.' },
   solid: { t: 'Solids', b: 'Blocks are made of flat faces, like SketchUp. Quick shapes keep their roof / courtyard / step-back settings until you change them by hand with Draw, Push/Pull, Slope or Ctrl+drag.' },
-  scheme: { t: 'Colour scheme', b: 'Colours for building uses and site elements, shared by the Sketch and Diagram tabs. Edit or copy one in Settings › Sketch; each project keeps the scheme it was saved with.' },
+  scheme: { t: 'Colour scheme', b: 'Colours for building uses and site elements, shared by the Sketch and Diagram tabs. Edit or copy one in Settings › Sketch; each project keeps the scheme it was saved with. Click a swatch to change it; changing a built-in scheme saves your own copy.' },
 
   // ---- Existing site
   'mode-existing': { t: 'Existing site', b: 'Pick a site, generate ' + term('3dep', 'USGS 3DEP') + ' topography with buildings, roads and parcels, then export for Revit.' },

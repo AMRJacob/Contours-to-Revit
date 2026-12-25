@@ -17,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
   <link rel="stylesheet" href="lib/leaflet-draw/leaflet.draw.css">
-  <link rel="stylesheet" href="css/app.css?v=0.94.1">
+  <link rel="stylesheet" href="css/app.css?v=0.95.0">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231c2226'/%3E%3Cpath d='M5 22c5-6 9 2 14-4s8-2 8-2M5 15c5-5 9 2 14-3s8-3 8-3' stroke='%23e08a2e' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -605,9 +605,8 @@
           <table class="img-table" id="img-table" hidden></table>
           <p class="hint"><span id="img-checked"></span> <button type="button" class="img-link" id="img-recheck" hidden>Check sources again</button></p>
           <details class="sub-details">
-            <summary>Local imagery catalogs</summary>
+            <summary data-tip-text="City, county and state photo services checked in addition to Esri and USGS.">Local imagery catalogs</summary>
             <div id="img-states" class="img-states"></div>
-            <p class="hint">City, county and state photo services checked in addition to Esri and USGS. More states can be added to the catalog later.</p>
           </details>
         </section>
         <section class="set-sec" data-sec="views">
@@ -639,7 +638,6 @@
                 <button type="button" class="btn-small" id="sk-scheme-del">Delete</button>
               </div>
               <div class="sk-swatches" id="sk-swatches"></div>
-          <p class="hint">Click a swatch to change it. Changing a built-in scheme saves your own copy.</p>
           <h4 class="set-h" data-tip="ratios" id="sk-ratios-h">Parking ratios <span class="qm">?</span></h4>
           <div class="sk-ratios" id="sk-ratios"></div>
           <p class="hint">Starting values are examples only — set them to the local code.</p>
@@ -659,7 +657,6 @@
             <div class="token-row"><input type="password" id="gh-token" placeholder="github_pat_…" autocomplete="off"><button type="button" class="btn btn-quiet" id="gh-save">Save</button><button type="button" class="btn btn-quiet" id="gh-forget">Forget</button></div>
           </details>
           </div>
-          <p class="hint">Data refreshes automatically every week.</p>
           <div class="admin-only" hidden>
             <a class="btn btn-block" id="edit-states" href="https://github.com/AMRJacob/Contours-to-Revit/edit/main/context-states.txt" target="_blank" rel="noopener">Add / remove states (GitHub)</a>
             <p class="hint">Add a state's name (e.g. <code>oklahoma</code>, <code>new-mexico</code>) on its own line, or delete a line to free the space. Saving rebuilds the data in a few minutes.</p>
@@ -780,6 +777,6 @@
   <script src="lib/proj4.js"></script>
   <script src="lib/geotiff.js"></script>
   <script src="lib/jszip.min.js"></script>
-  <script type="module" src="js/app.js?v=0.94.1"></script>
+  <script type="module" src="js/app.js?v=0.95.0"></script>
 </body>
 </html>

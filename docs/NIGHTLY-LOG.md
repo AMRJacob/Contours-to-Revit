@@ -629,3 +629,91 @@ Still open: home types can't be mixed within one side of a road; drives only for
 - Setbacks, home types and shared-building footprints, spacing and parking per home are still placeholders; unit costs, runoff C and i and the
   other limits are his to enter; none ship. New cost keys: home.dwsf, home.sco, drive.adasign, bound.fence / gate / sign / survey.
 - His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).
+
+## 2026-12-24 — night 7 (v0.94.1 → v0.95.0)
+Run started 22:41 CST Dec 24. Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated.
+
+### What changed
+- **Mixed home types within a road's rows** (open since night 6). In the road card, **Ctrl+click** (Cmd on a Mac) a type to add it to the rows,
+  which then alternate (A B A B…); Ctrl+click it again to take it out. Under **More › Pattern**, type the order, one letter per home: `AAB` puts a B
+  every third home. **`-` is an open lot**: `AAAA-` gives clusters of four with a gap. The rows are spaced for the widest type in the pattern, so
+  any type fits any place, and each home keeps its front wall on the setback line. A home retyped by hand keeps its type until the pattern
+  changes. A plain click (or Shift / Alt + click for one side) goes back to one type. Saved in the project, undoable.
+- **Drives for homes placed on their own** (open since night 6): the home card has 0-car / 1-car / 2-car for a home that is not in a road's
+  rows. The drive runs from its front wall straight to the nearest road within 200 ft, 9 ft per space. Spaces count as parking where the drive
+  is at least 18 ft long (the same usual starting figures as the road's drives, not a code). With *all* ticked, every home of that type placed
+  on its own gets the setting. Counts in parking, impervious %, take-off (`home.dwsf`), plan, 3D and DXF (`C-PRKG-DRWY`).
+- **Setback per building type** (open since night 5): Home tool ▾ › **SB**, for a home type or a shared building. The type's own distance from
+  the property line, on every edge, replaces the property's setbacks in the Setbacks check and for rows of homes. Blank = the property's
+  setbacks. None ship.
+- **Home mix by type**: once a plan has two or more home types, the Homes number's hover reads *by type: A 29 · B 27*, and Compare and the
+  summary sheet get a *Home mix* row (no difference figure on that row).
+- **Numbers strip on one row at 1366 px with four or five options and every number on** (open since night 5). Before it wraps, pairs share a cell
+  (Cut · fill, Floor sf · FAR, Parking · ADA, Det. cf · pond ac, worse state of the two shown), then the type gets smaller and three or more
+  option chips sit 2 × 2. Clicking the Floor · FAR cell still opens the site area.
+- **Hover tips near the bottom open above their anchor.** Before, the Option tip opened over the strip and blocked the `+` button (found in the
+  meeting run: a click on `+` timed out under it).
+- **Compare**: each difference sits beside its figure instead of under it. The whole table fits at 1366 × 768 with no scroll (the To pond row
+  was hidden below the fold before).
+- **A new option goes at the end of the strip**: before, Option E landed between A and B.
+- **Faster drawing**: within one draw, each solid's derived data and the map transform are worked out once instead of once per vertex. Option
+  switch ~60 → ~36 ms, undo + redo ~30 → ~10 ms, one road-drag move with its rows 25.5 → 12.7 ms of script (CPU profile).
+- Settings: three how-to / explanatory lines moved into hover tips (colour swatches, hosted data refresh, local imagery catalogs). The GPS-walk
+  note stays, because hover tips don't open on touch screens and that dialog is used on a phone.
+
+### Controls moved / added (all existing functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| Mixed types in a row | — (one type per side) | road card: Ctrl / Cmd + click a type; More › Pattern |
+| Open lots in a row | — (delete homes by hand) | `-` in the pattern |
+| Drive for a home on its own | — | home card, beside *all n* |
+| Setback by building type | — | Home tool ▾ › SB |
+| Home mix | left panel list only | also Homes hover, Compare, sheet |
+| New option position | after the current one | at the end |
+| Settings hints (swatches, hosted data, imagery catalogs) | paragraph | hover tips |
+
+### Ease-of-use run (scenario `meeting`, mouse and keys only, software GL; actions / scripted time)
+Property line 8 / 0.48 s · road with bend, cul-de-sac, walk, 8 % 9 / 0.93 s · homes both sides (64) 2 / 0.39 s · parking along 1 / 0.29 s · 2-car drives
+1 / 0.15 s · water main 5 / 0.41 s · services + hydrants 7 / 0.59 s · community building + lot 6 / 0.78 s · playground 4 / 0.87 s · pond 3 / 2.11 s ·
+Option B, swing the road 4 / 1.37 s · Option C, swap the homes 2 / 0.50 s · Option D, bigger pond 4 / 1.11 s · compare 1 / 0.34 s · back to A 1 / 0.59 s ·
+fit the plan 2 / 0.57 s · **Option E, mix B into A's rows 4 / 0.93 s (new; 56 homes, A 29 · B 27)**. Same run at 1366 × 768: all steps pass, strip on
+one row with five options.
+Friction found and fixed: the Option hover tip covered the strip and blocked `+`; Option E placed between A and B; Compare needed a scroll for its
+last row; strip on two rows at 1366 px; no way to vary home types along a row (or leave gaps for green space) without hand edits; homes placed
+one by one had no drives; a shed or dumpster enclosure had to meet the homes' setback.
+Still open: Site design edits (a pond's elevation, a pad) take ~90 ms each, most of it in Site design's own tie-in rebuild (`design.js` `_auto`).
+The drive of a home on its own goes straight out from its front wall, so a home turned away from the road gets a drive that misses the road.
+
+### Checks
+- All 28 harness scenarios pass with no console errors (new: mix; added to: meeting, driveways, setbacks). Run three at a time, `dims` failed once
+  on typing timing and `utilities` once on a refused local-server connection; both passed when run alone. After the version bump: meeting (1600 and
+  1366 × 768), mix, driveways, setbacks, exports, toolbar, options, sheet and layout re-run, all passing.
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to v0.94.1 on the synthetic site with an empty Sketch
+  (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c / 9098e3c68bbf).
+- Numbers checked in the scenarios: AB / AAB / AAAA- sequences along both rows; spacing 30 ft = widest type (B, 20 ft) + 10; open lots 52 ft = two
+  places of 26; a hand-retyped home stays C after the road moves; a home on its own 50 ft from the road centre: drive 50 − 12 (half depth) − 12
+  (half road) = 26 ft (25.9 measured), 2 spaces, 466 sf, parking +2; type setback 10 ft: 14 over by an independent count = the app's 14 (16 at the
+  property's 25 ft), blank goes back to 16.
+- In-page medians (ms), alternated v0.94.1 / before the draw change / v0.95.0: option switch 38–51 / 48–67 / 18–37, undo + redo 20–30 / 30–39 /
+  7–13, metrics 2.4–3.2 / 2.3–7.8 / 2.4–6.0, take-off ~1 for all. The *frame* figure read higher on v0.95.0 (41–52 vs 20–34) because the
+  debounced work after the faster undo test now lands inside the frame test; measured 1.5 s later it is the same (19.3 vs 19.7). Road drag in
+  `rows` (rAF intervals, noisy): 46–64 vs 38–49 on v0.94.1, while a CPU profile of the same drag shows the script per move halved (12.7 vs 25.5 ms):
+  not settled which way the frame figure moves on a real GPU.
+- Screenshots looked at: A B rows and the road card, the pattern under More, open lots, a home on its own with its drive, the strip at 1366 with four
+  options (before / after each squeeze step), Option E in plan, Compare at 1366 × 768 with inline differences.
+- Not verified: the live site with real USGS / imagery / parcels, a real GPU, mobile, Revit plugin round-trip, the sheet on paper, Cmd+click on a Mac
+  (tested Ctrl+click in Chromium on Linux).
+
+### Ship
+- See the commits after `4ab1e51` (before tonight, v0.94.1). Push / tag result recorded below.
+
+### Next
+- Drive for a home on its own that turns toward the road (or a typed drive angle); drive width per type.
+- Site design edit time (~90 ms): the tie-in rebuild in `design.js`.
+- Vertical curves only with a cited K source; swale ↔ pond sizing only with a cited method.
+
+### Needs Jacob
+- Setbacks by building type (accessory structures vs homes) are his to enter from the zoning code; none ship.
+- Home types and shared-building footprints, spacing, drive width (9 ft per space) and the 18 ft drive length are still placeholders, not code.
+- Unit costs, runoff C and i, hydrant reach and spacing, light spacing, minimum pipe slope and cover, and grade limits are his to enter; none ship.
+- His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).
