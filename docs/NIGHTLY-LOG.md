@@ -709,7 +709,7 @@ angled to the road.
   (tested Ctrl+click in Chromium on Linux).
 
 ### Ship
-- Pushed to main (checks passed): 11 commits after `4ab1e51` (rebased on origin/main — nothing new there); v0.95.0 at `cd46a32`, then the turned-home
+- Pushed to main (checks passed): 12 commits after `4ab1e51` (rebased on origin/main — nothing new there); v0.95.0 at `cd46a32`, then the turned-home
   drive and drive width per type up to `95c9a91` (still v0.95.0). The `nightly-2026-12-24` tag push was cut off by the session's git proxy and the API
   route is refused (HTTP 403), same as nights 1–6. Rollback points: `4ab1e51` (before tonight, v0.94.1), `cd46a32`, `95c9a91`.
 - Late in the run a hover-tip edit left an unescaped apostrophe in `js/tips.js` that stopped the app loading; every harness run caught it (the
