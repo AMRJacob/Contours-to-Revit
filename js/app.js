@@ -5327,6 +5327,7 @@ function planMetrics() {
     }
     const os = sketch.openSf?.() || 0; if (os > 0 && m.acres) m.openPct = Math.min(100, os / (m.acres * SQFT_PER_ACRE) * 100);
     const P = sketch.phases(); if (P.length > 1) m.phHomes = P.map(p => sketch.model.masses.filter(o => o.home && sketch.phaseOf(o) === p).length);
+    { const c = new Map(); for (const q of sketch.model.masses) if (q.home) c.set(q.home, (c.get(q.home) || 0) + 1); if (c.size > 1) m.mix = [...c].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([t, n]) => `${t} ${n}`).join(' · '); }   // homes by type
     Object.assign(m, { units: st.units, beds: st.beds, gfa: st.gfa, prov: st.prov, pkStreet: st.street || 0, pkDrive: st.dwN || 0, req: st.req, acc: st.acc, accReq: st.accReq, blocks: sketch.model.masses.length });
   } catch { /* (before the sketch is set up) */ }
   return m;
@@ -5393,7 +5394,7 @@ optEl.addEventListener('contextmenu', e => e.stopPropagation());
 const MS_HIDE = (() => { try { return new Set(JSON.parse(localStorage.getItem('c2r-ms-hide') || '[]')); } catch { return new Set(); } })();
 $('ms-nums').addEventListener('contextmenu', e => {
   e.preventDefault();
-  const p = $('ms-pick'), cells = metricCells(planMetrics());
+  const p = $('ms-pick'), cells = metricCells(planMetrics()).filter(([k]) => k !== 'mix');
   ['q-pop', 'cost-pop', 'opt-cmp-pop', 'opt-menu'].forEach(id => { $(id).hidden = true; });
   p.innerHTML = cells.filter(([k]) => k !== 'none').map(([k, l]) => `<label class="skc-chk"><input type="checkbox" data-msk="${k}"${MS_HIDE.has(k) ? '' : ' checked'}> ${escapeHtml(l)}</label>`).join('');
   p.hidden = false;
@@ -5411,7 +5412,8 @@ const optArea = (v, u) => v == null ? '—' : `${fmt(v, 0)} ${u === 'm' ? 'm²' 
 function metricCells(m) {
   const u = m.u || state.result?.units || 'ft', cells = [];   // (m.units = homes)
   if (m.units) {
-    cells.push(['units', 'Homes', fmt(m.units, 0), '']);
+    cells.push(['units', 'Homes', fmt(m.units, 0), '', m.mix ? `by type: ${m.mix}` : '']);
+    if (m.mix) cells.push(['mix', 'Home mix', m.mix, '']);       // Compare and the sheet (on the strip: the Homes hover)
     if (m.acres) cells.push(['dens', m.acTyped ? `Homes / ac (${fmt(m.acres, m.acres < 10 ? 2 : 1)})` : 'Homes / ac', fmt(m.units / m.acres, 1), '']);
     if (m.tooClose != null) cells.push(['sep', 'Spacing', m.tooClose ? `${fmt(m.tooClose, 0)} close` : 'ok', m.tooClose ? 'bad' : 'ok']);
     if (m.sbOut != null) cells.push(['sb', 'Setbacks', m.sbOut ? `${fmt(m.sbOut, 0)} over` : 'ok', m.sbOut ? 'bad' : 'ok']);
@@ -5439,7 +5441,7 @@ function metricCells(m) {
 const optPrev = new Map();
 function optRenderNums() {
   if (optEl.hidden) return;
-  const all = metricCells(planMetrics()), cells = all.filter(([k]) => !MS_HIDE.has(k));
+  const all = metricCells(planMetrics()), cells = all.filter(([k]) => !MS_HIDE.has(k) && k !== 'mix');
   if (!cells.length) cells.push(['none', 'Plan', '—', '']);
   const box = $('ms-nums');
   // squeeze: the unit moves up into the label and long labels shorten (the full label stays on hover).
@@ -5503,7 +5505,7 @@ function optCompare() {
   const num = t => { const q = String(t).replace(/,/g, '').replace(/\u2212/g, '-').match(/-?\d+(\.\d+)?/); return q ? { v: Number(q[0]), dp: (q[1] || '').length - (q[1] ? 1 : 0) } : null; };
   const ci = Math.max(0, rows.findIndex(r => r.cur));
   const delta = (k, i) => {
-    if (i === ci) return '';
+    if (i === ci || k === 'mix') return '';
     const a = num(vals[i].get(k)?.[0] ?? ''), b = num(vals[ci].get(k)?.[0] ?? '');
     if (!a || !b) return '';
     const d = a.v - b.v, dp = Math.max(a.dp, b.dp);
