@@ -45,12 +45,12 @@ export function createOptions(hooks) {
     hooks.apply(t.plan || { design: null, sketch: null });
     hooks.changed();
   }
-  /** Copy the current option (the usual way to start the next iteration) and switch to the copy. */
+  /** Copy the current option (the usual way to start the next iteration) and switch to the copy (added last). */
   function duplicate() {
     stash();
     const src = current();
     const o = { id: uid(), name: nextName(), plan: JSON.parse(JSON.stringify(src.plan)), metrics: src.metrics, thumb: src.thumb };
-    O.list.splice(O.list.indexOf(src) + 1, 0, o);
+    O.list.push(o);                                   // at the end, so the letters stay in order on the strip
     O.cur = o.id;
     hooks.changed();
     return o;

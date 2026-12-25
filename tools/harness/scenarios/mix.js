@@ -36,6 +36,15 @@ module.exports = async ({ page, shot, log, errors }) => {
   await page.fill('.sk-card [data-k="rowMix"]', 'aab'); await page.keyboard.press('Enter'); await page.waitForTimeout(250);
   const c = await st(); log('pattern AAB: ' + JSON.stringify(c));
   if (!/^(AAB)+(A|AA)?$/.test(c.L) || c.mix !== 'AAB') fail('typed pattern AAB');
+  // Open lots: AAAA- leaves every fifth place empty (clusters of four).
+  await page.fill('.sk-card [data-k="rowMix"]', 'aaaa-'); await page.keyboard.press('Enter'); await page.waitForTimeout(250);
+  const g = await page.evaluate(() => { const M = window.__c2r.sketch._sk.model, d = M.drives[0], f = window.__c2r.sketch._perFt(), cs = d.rows.L.cs.map(c => c[0]).sort((a, b) => a - b), gp = cs.slice(1).map((x, i) => Math.round((x - cs[i]) / f)); return { n: d.rows.L.ids.length, gaps: gp, mix: d.rows.L.mix.join(''), t: d.rows.L.t, types: [...new Set(d.rows.L.ids.map(id => M.masses.find(m => m.id === id)?.home))].join('') }; });
+  log('pattern AAAA-: ' + JSON.stringify(g));
+  { const big = g.gaps.filter(x => x > 40).length, small = g.gaps.filter(x => x <= 40).length; if (g.mix !== 'AAAA-' || g.types !== 'A' || !(big >= 3) || Math.abs(small - 3 * (big + 1)) > 3) fail('open lots every fifth place'); }
+  await shot('x1b-open-lots');
+  await page.fill('.sk-card [data-k="rowMix"]', '-'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  { const r = await page.evaluate(() => { const d = window.__c2r.sketch._sk.model.drives[0]; return [d.rows.L.t, d.rows.L.mix || null]; }); log('pattern "-" alone: ' + r); if (r[0] !== 'A' || r[1]) fail('a pattern of only open lots is no pattern'); }
+  await page.fill('.sk-card [data-k="rowMix"]', 'aab'); await page.keyboard.press('Enter'); await page.waitForTimeout(250);
   // Spacing: the widest type in the pattern sets the on-centre distance (blank spacing = width + 10).
   const W = await page.evaluate(() => { const o = {}; for (const e of document.querySelectorAll('.sk-card [data-k="rowT"]')) { const m = e.title.match(/([\d.]+) × ([\d.]+) ft/); if (m) o[e.dataset.ht] = +m[1]; } return o; });
   const want = Math.max(W.A, W.B) + 10; log(`widths ${JSON.stringify(W)} → spacing ≥ ${want}, min gap ${c.minGap}`);

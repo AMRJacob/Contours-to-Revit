@@ -1564,10 +1564,10 @@ export function createSketch(ctx) {
    */
   /** The types a row lays out, in order (row.mix = ['A', 'A', 'B'] repeats along the row), and the envelope it is spaced by:
    *  the widest and deepest of them, so any type fits any place. A single-type row is spaced by its own type. */
-  const rowTypes = row => row.mix?.length > 1 ? row.mix.filter(t => homeTypes().some(q => q.id === t)) : [row.t];
+  const rowTypes = row => row.mix?.length > 1 ? row.mix.filter(t => t === '-' || homeTypes().some(q => q.id === t)) : [row.t];      // '-': an open lot
   function rowEnv(row) {
     const ts = rowTypes(row); if (ts.length < 2) return homeTypeOf(row.t);
-    const Q = ts.map(homeTypeOf); return { ...homeTypeOf(row.t), w: Math.max(...Q.map(q => q.w)), d: Math.max(...Q.map(q => q.d)) };
+    const Q = ts.filter(t => t !== '-').map(homeTypeOf); return { ...homeTypeOf(row.t), w: Math.max(...Q.map(q => q.w)), d: Math.max(...Q.map(q => q.d)) };
   }
   function homesAlong(d, sides, row) {
     const T = rowEnv(row), oc = Math.max(T.w + 2, row.oc || T.w + 10) * perFt(), w = (d.w || 24) * perFt(), out = [], setback = row.sb || 0;
@@ -1666,11 +1666,11 @@ export function createSketch(ctx) {
       if (sig === row.sig && !drop.length) continue;
       const old = row.ids.filter((_, i) => !drop.includes(i)).map(id => byId.get(id));
       row.ids = old.map(m => m.id);
-      const spots = homesAlong(d, side, row), keep = sk.homeRot, uses = scheme().uses, use = uses.some(u => u.key === 'residential') ? 'residential' : uses[0].key;
+      const spots = homesAlong(d, side, row).map((q, j) => ({ ...q, j })).filter(q => !(mixK && mixT[q.j % mixT.length] === '-')), keep = sk.homeRot, uses = scheme().uses, use = uses.some(u => u.key === 'residential') ? 'residential' : uses[0].key;
       const made = spots.map((q, i) => {
         let m = old[i]; const like = m || old.at(-1);
-        if (!m) { m = { id: uid(), use: like?.use || use, ftf: like?.ftf || (metric() ? 3 : 10), home: mixK ? mixT[i % mixT.length] : row.t, prm: { floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } }; if (like) for (const k of ['comp', 'pad', 'ff', 'qtyOv']) if (like[k] != null) m[k] = JSON.parse(JSON.stringify(like[k])); if (like?.prm.roof) m.prm.roof = { ...like.prm.roof }; M.masses.push(m); }
-        if (mixK && row.mixOn !== mixK) m.home = mixT[i % mixT.length];      // a new pattern retypes the row once; a home retyped by hand afterwards keeps its type
+        if (!m) { m = { id: uid(), use: like?.use || use, ftf: like?.ftf || (metric() ? 3 : 10), home: mixK ? mixT[q.j % mixT.length] : row.t, prm: { floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } }; if (like) for (const k of ['comp', 'pad', 'ff', 'qtyOv']) if (like[k] != null) m[k] = JSON.parse(JSON.stringify(like[k])); if (like?.prm.roof) m.prm.roof = { ...like.prm.roof }; M.masses.push(m); }
+        if (mixK && row.mixOn !== mixK) m.home = mixT[q.j % mixT.length];      // a new pattern retypes the row once; a home retyped by hand afterwards keeps its type
         const Tm = homeTypeOf(m.home); sk.homeRot = q.rot;
         // A home of another type in the row keeps its front wall on the setback line.
         const sh = (Tm.d - T.d) / 2 * perFt() * (side === 'L' ? 1 : -1), a = (q.rot + 90) * Math.PI / 180, c = [q.c[0] + Math.cos(a) * sh, q.c[1] + Math.sin(a) * sh];
@@ -1700,7 +1700,8 @@ export function createSketch(ctx) {
   }
   /** Set a row's pattern of types (one type: a plain row). The homes take the new pattern at the next layout. */
   function setMix(r, cur) {
-    if (new Set(cur).size > 1) { r.mix = cur.slice(0, 24); r.t = cur[0]; delete r.mixOn; }
+    if (!cur.some(c => c !== '-')) cur = [r.t];
+    if (new Set(cur).size > 1) { r.mix = cur.slice(0, 24); r.t = cur.find(c => c !== '-'); delete r.mixOn; }
     else { r.t = cur[0] || r.t; delete r.mix; delete r.mixOn; for (const id of r.ids) { const m = massById(id); if (m) m.home = r.t; } }
   }
   const placeHome = c => placeHomes([c]);
@@ -2396,7 +2397,7 @@ export function createSketch(ctx) {
       t.blur();
     }
     if (k === 'rowMix' && sk.sel.kind === 'drive' && o.rows) {
-      const ids = homeTypes().map(q => q.id), cur = [...t.value.toUpperCase()].filter(c => ids.includes(c));
+      const ids = homeTypes().map(q => q.id), cur = [...t.value.toUpperCase().replace(/[ _.]/g, '-')].filter(c => c === '-' || ids.includes(c)); if (cur[0] === '-') { const k = cur.findIndex(c => c !== '-'); if (k > 0) cur.push(...cur.splice(0, k)); else cur.length = 0; }
       for (const r of Object.values(o.rows)) { if (cur.length === 1) { r.t = cur[0]; delete r.mix; delete r.mixOn; for (const id of r.ids) { const m = massById(id); if (m) m.home = r.t; } } else if (!cur.length) { delete r.mix; delete r.mixOn; for (const id of r.ids) { const m = massById(id); if (m) m.home = r.t; } } else setMix(r, cur); }
     }
     if (k === 'culR') { if (t.value === '' || !(v > 0)) delete o.culR; else o.culR = Math.min(200, v); }
