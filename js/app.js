@@ -5505,11 +5505,13 @@ function optCompare() {
   const num = t => { const q = String(t).replace(/,/g, '').replace(/\u2212/g, '-').match(/-?\d+(\.\d+)?/); return q ? { v: Number(q[0]), dp: (q[1] || '').length - (q[1] ? 1 : 0) } : null; };
   const ci = Math.max(0, rows.findIndex(r => r.cur));
   const delta = (k, i) => {
-    if (i === ci || k === 'mix') return '';
+    if (i === ci) return '';
+    const none = '<i class="cmp-d"></i>';         // keeps the figures in a column lined up
+    if (k === 'mix') return none;
     const a = num(vals[i].get(k)?.[0] ?? ''), b = num(vals[ci].get(k)?.[0] ?? '');
-    if (!a || !b) return '';
+    if (!a || !b) return none;
     const d = a.v - b.v, dp = Math.max(a.dp, b.dp);
-    if (Math.abs(d) < 0.5 * 10 ** -dp) return '';
+    if (Math.abs(d) < 0.5 * 10 ** -dp) return none;
     return `<i class="cmp-d">${d > 0 ? '+' : '\u2212'}${fmt(Math.abs(d), dp)}</i>`;
   };
   const same = k => vals.every(v => (v.get(k)?.[0] ?? '—') === (vals[0].get(k)?.[0] ?? '—'));
