@@ -1288,3 +1288,9 @@ body.presenting .panel-fold { display: none; }
 .mstrip.slim { gap: 3px; }
 .mstrip.slim .opt-chip, .mstrip.slim .opt-add, .mstrip.slim .opt-more, .mstrip.slim .opt-cmp, .mstrip.slim .opt-cost { min-width: 22px; padding: 0 5px; }
 .mstrip.slim .ms-c { padding: 2px 4px; }
+.mstrip.xs .ms-nums { gap: 0; padding: 0 2px; }
+.mstrip.xs .opt-chips.many { display: grid; grid-template-rows: 1fr 1fr; grid-auto-flow: column; gap: 2px; }
+.mstrip.xs .opt-chips.many .opt-chip { min-width: 20px; padding: 0 4px; border-radius: 5px; font-size: 10.5px; line-height: 1; }
+.mstrip.xs .ms-c { padding: 2px 3px; }
+.mstrip.xs .ms-c small { font-size: 8px; letter-spacing: .02em; }
+.mstrip.xs .ms-c b { font-size: 11px; letter-spacing: -.02em; }

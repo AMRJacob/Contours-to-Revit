@@ -5443,11 +5443,24 @@ function optRenderNums() {
   if (!cells.length) cells.push(['none', 'Plan', '—', '']);
   const box = $('ms-nums');
   // squeeze: the unit moves up into the label and long labels shorten (the full label stays on hover).
-  const cellHtml = sq => cells.map(([k, l, t, st, hint]) => {
+  // Last squeeze before a second row: pairs share a cell (Cut / fill, Floor / FAR), the worse state of the two shown.
+  const PAIRS = [['cut', 'fill'], ['gfa', 'far'], ['park', 'ada'], ['store', 'drain']], SEV = { '': 0, ok: 1, warn: 2, bad: 3 };
+  const paired = () => {
+    const out = [], SH = { 'Floor area': 'Floor', Detention: 'Det.', 'To pond': 'pond', Fill: 'fill' }, U = /^(.+?) (cy|sf|cf|ac|ha|m³|m²|cfs)$/;
+    for (const c of cells) {
+      const P = PAIRS.find(q => q[1] === c[0]), A = P && out.find(x => x[0] === P[0] && !x.pair);
+      if (!A) { out.push(c.slice()); continue; }
+      const a = U.exec(A[2]) || [, A[2], ''], b = U.exec(c[2]) || [, c[2], ''], la = SH[A[1]] || A[1], lb = SH[c[1]] || c[1];
+      const L = a[2] && a[2] === b[2] ? `${la} · ${lb} ${a[2]}` : `${la}${a[2] ? ' ' + a[2] : ''} · ${lb}${b[2] ? ' ' + b[2] : ''}`;
+      Object.assign(A, [A[0], L, `${a[1]} · ${b[1]}`, (SEV[c[3] || ''] || 0) > (SEV[A[3] || ''] || 0) ? c[3] : A[3], [A[4], c[4]].filter(Boolean).join(' · '), c[0]]); A.pair = 1; A.full = `${A[1]} · ${c[1]}`;
+    }
+    return out;
+  };
+  const cellHtml = (sq, pr) => (pr ? paired() : cells).map(([k, l, t, st, hint, k2]) => {
     let L = l, T = t; const full = l;
-    if (sq) { const u = /^([−+]?[$\d.,]+) (cy|sf|cf|ac|ha|m³|m²|cfs)$/.exec(t); if (u) { T = u[1]; L = `${l} ${u[2]}`; } L = L.replace(/^Homes \/ ac \(.*\)$/, 'Homes / ac').replace(/^Floor area/, 'Floor').replace(/^Impervious/, 'Imperv.').replace(/^Open space/, 'Open').replace(/^Detention/, 'Det.').replace(/^Setbacks/, 'Setback').replace(/^Homes \/ ac$/, 'Homes/ac').replace(/^Other bldgs/, 'Bldgs'); }
+    if (sq) { const u = /^([−+]?[$\d.,]+(?: · [−+]?[$\d.,]+)?) (cy|sf|cf|ac|ha|m³|m²|cfs)$/.exec(T); if (u) { T = u[1]; L = `${L} ${u[2]}`; } L = L.replace(/^Homes \/ ac \(.*\)$/, 'Homes / ac').replace(/^Floor area/, 'Floor').replace(/^Impervious/, 'Imperv.').replace(/^Open space/, 'Open').replace(/^Detention/, 'Det.').replace(/^Setbacks/, 'Setback').replace(/^Homes \/ ac$/, 'Homes/ac').replace(/^Other bldgs/, 'Bldgs'); }
     const ttl = [sq && L !== full ? full : '', hint || ''].filter(Boolean).join(' — ');
-    return `<span class="ms-c${st ? ' ' + st : ''}" data-k="${k}"${k === 'ph' ? ' data-tip="phase-view"' : ''}${ttl ? ` title="${escapeHtml(ttl)}"` : ''}><small>${L}</small><b>${k === 'ph' ? T.split(' · ').map((x, i) => `<i style="color:${PH_COL[i % PH_COL.length]};font-style:normal">${escapeHtml(x)}</i>`).join(' · ') : escapeHtml(T)}</b></span>`;
+    return `<span class="ms-c${st ? ' ' + st : ''}" data-k="${k}"${k2 ? ` data-k2="${k2}"` : ''}${k === 'ph' ? ' data-tip="phase-view"' : ''}${ttl ? ` title="${escapeHtml(ttl)}"` : ''}><small>${L}</small><b>${k === 'ph' ? T.split(' · ').map((x, i) => `<i style="color:${PH_COL[i % PH_COL.length]};font-style:normal">${escapeHtml(x)}</i>`).join(' · ') : escapeHtml(T)}</b></span>`;
   }).join('');
   const html = cellHtml(false);
   if (box.dataset.html === html && box.dataset.w === String(box.clientWidth)) return;
@@ -5455,10 +5468,12 @@ function optRenderNums() {
   box.dataset.text = cells.map(([, l, t]) => `${l.toUpperCase()} ${t}`).join(' ');   // the numbers in full, whatever the squeeze
   box.innerHTML = html;
   // Too many numbers for the width: tighter cells, then units in the labels, then a second row — never a number cut off.
-  box.classList.remove('tight', 'wrap'); optEl.classList.remove('slim');
+  box.classList.remove('tight', 'wrap'); optEl.classList.remove('slim', 'xs');
   if (box.scrollWidth > box.clientWidth + 1) box.classList.add('tight');
   if (box.scrollWidth > box.clientWidth + 1) box.innerHTML = cellHtml(true);
   if (box.scrollWidth > box.clientWidth + 1) optEl.classList.add('slim');      // narrower option chips and buttons
+  if (box.scrollWidth > box.clientWidth + 1) box.innerHTML = cellHtml(true, true);
+  if (box.scrollWidth > box.clientWidth + 1) optEl.classList.add('xs');        // smaller type
   if (box.scrollWidth > box.clientWidth + 1) box.classList.add('wrap');
   const sh = $('mstrip')?.offsetHeight; if (sh !== optRenderNums.h) { optRenderNums.h = sh; sketch.fitBar(); if (!dzBar.hidden) dzBarShow(); }     // the toolbar keeps clear of a taller strip
   for (const [k, , t] of cells) {               // a brief flash on each number that changed
@@ -5476,7 +5491,7 @@ function optRender() {
     box.dataset.sig = sig;
     box.innerHTML = OPTS.list.map(o => `<button type="button" class="opt-chip" data-oid="${o.id}" data-tip="opt-chip">${escapeHtml(o.name.replace(/^Option /, ''))}</button>`).join('');
   }
-  box.querySelectorAll('.opt-chip').forEach(b => b.classList.toggle('on', b.dataset.oid === OPTS.cur));
+  box.querySelectorAll('.opt-chip').forEach(b => b.classList.toggle('on', b.dataset.oid === OPTS.cur)); box.classList.toggle('many', OPTS.list.length > 2);
   optRenderNums();
   if (!$('opt-cmp-pop').hidden) optCompare();
   costRender();
@@ -5532,7 +5547,7 @@ document.addEventListener('mousedown', e => { if (!e.target.closest('#mstrip')) 
 // Click Impervious / Peak Q on the strip: the Rational Method inputs (the user's own C and i; nothing built in).
 $('ms-nums').addEventListener('click', e => {
   if (e.target.closest('[data-k="ph"]')) { sketch.phaseView = !sketch.phaseView; optRenderNums(); return; }
-  if (e.target.closest('[data-k="dens"], [data-k="far"]')) {          // the site area behind density, FAR, impervious and Q: measured, or his own
+  if (e.target.closest('[data-k="dens"], [data-k="far"], [data-k2="far"]')) {          // the site area behind density, FAR, impervious and Q: measured, or his own
     const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true; if (p.hidden) return;
     const r = sketch.runoff;
     p.innerHTML = `<table><tbody><tr><td style="text-align:left" data-tip="site-area">Site area (ac)</td><td><input type="text" inputmode="decimal" data-q="siteAc" value="${Number.isFinite(r.siteAc) ? r.siteAc : ''}" placeholder="${(sketch.boundSf?.() || 0) > 0 ? fmt(sketch.boundSf() / SQFT_PER_ACRE, 2) : state.siteAcres ? fmt(state.siteAcres, 2) : 'ac'}"></td></tr></tbody></table>`;
