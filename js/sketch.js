@@ -481,7 +481,7 @@ export function createSketch(ctx) {
       }
       // Front wall: of the front and back walls (0–1, 2–3), the one nearer the road.
       const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], dTo = p => { let v = Infinity; for (let i = 0; i < d.pts.length - 1; i++) { const a = d.pts[i], b = d.pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)); v = Math.min(v, Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1])); } return v; };
-      const [p, q] = dTo(mid(P[0], P[1])) <= dTo(mid(P[2], P[3])) ? [P[0], P[1]] : [P[2], P[3]], f = mid(p, q);
+      const [p, q] = m.rd ? (dTo(mid(P[0], P[1])) <= dTo(mid(P[2], P[3])) ? [P[0], P[1]] : [P[2], P[3]]) : [0, 1, 2, 3].map(i => [P[i], P[(i + 1) % 4]]).sort((x, y) => dTo(mid(...x)) - dTo(mid(...y)))[0], f = mid(p, q);      // on its own: whichever wall faces the road
       const tl = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, tx = (q[0] - p[0]) / tl, ty = (q[1] - p[1]) / tl;
       let ux = f[0] - c[0], uy = f[1] - c[1]; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
       // On its own: front wall to the back of the curb (or of the stalls along that side), straight out from the wall.

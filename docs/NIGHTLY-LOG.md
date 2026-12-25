@@ -640,7 +640,7 @@ Run started 22:41 CST Dec 24. Projects tool not available — `claude/build-note
   any type fits any place, and each home keeps its front wall on the setback line. A home retyped by hand keeps its type until the pattern
   changes. A plain click (or Shift / Alt + click for one side) goes back to one type. Saved in the project, undoable.
 - **Drives for homes placed on their own** (open since night 6): the home card has 0-car / 1-car / 2-car for a home that is not in a road's
-  rows. The drive runs from its front wall straight to the nearest road within 200 ft, 9 ft per space. Spaces count as parking where the drive
+  rows. The drive runs straight out from whichever wall faces the nearest road (within 200 ft) to that road, 9 ft per space. Spaces count as parking where the drive
   is at least 18 ft long (the same usual starting figures as the road's drives, not a code). With *all* ticked, every home of that type placed
   on its own gets the setting. Counts in parking, impervious %, take-off (`home.dwsf`), plan, 3D and DXF (`C-PRKG-DRWY`).
 - **Setback per building type** (open since night 5): Home tool ▾ › **SB**, for a home type or a shared building. The type's own distance from
@@ -682,7 +682,8 @@ Friction found and fixed: the Option hover tip covered the strip and blocked `+`
 last row; strip on two rows at 1366 px; no way to vary home types along a row (or leave gaps for green space) without hand edits; homes placed
 one by one had no drives; a shed or dumpster enclosure had to meet the homes' setback.
 Still open: Site design edits (a pond's elevation, a pad) take ~90 ms each, most of it in Site design's own tie-in rebuild (`design.js` `_auto`).
-The drive of a home on its own goes straight out from its front wall, so a home turned away from the road gets a drive that misses the road.
+A drive goes straight out from the wall facing the road, so a home well off to one side of a road's end gets a drive square to that wall, not
+angled to the road.
 
 ### Checks
 - All 28 harness scenarios pass with no console errors (new: mix; added to: meeting, driveways, setbacks). Run three at a time, `dims` failed once
@@ -692,7 +693,7 @@ The drive of a home on its own goes straight out from its front wall, so a home 
   (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c / 9098e3c68bbf).
 - Numbers checked in the scenarios: AB / AAB / AAAA- sequences along both rows; spacing 30 ft = widest type (B, 20 ft) + 10; open lots 52 ft = two
   places of 26; a hand-retyped home stays C after the road moves; a home on its own 50 ft from the road centre: drive 50 − 12 (half depth) − 12
-  (half road) = 26 ft (25.9 measured), 2 spaces, 466 sf, parking +2; type setback 10 ft: 14 over by an independent count = the app's 14 (16 at the
+  (half road) = 26 ft (25.9 measured), 2 spaces, 466 sf, parking +2; turned 90°: 50 − 8 − 12 = 30 ft (29.9) off the side wall, ending at the road edge; type setback 10 ft: 14 over by an independent count = the app's 14 (16 at the
   property's 25 ft), blank goes back to 16.
 - In-page medians (ms), alternated v0.94.1 / before the draw change / v0.95.0: option switch 38–51 / 48–67 / 18–37, undo + redo 20–30 / 30–39 /
   7–13, metrics 2.4–3.2 / 2.3–7.8 / 2.4–6.0, take-off ~1 for all. The *frame* figure read higher on v0.95.0 (41–52 vs 20–34) because the
@@ -708,7 +709,7 @@ The drive of a home on its own goes straight out from its front wall, so a home 
 - See the commits after `4ab1e51` (before tonight, v0.94.1). Push / tag result recorded below.
 
 ### Next
-- Drive for a home on its own that turns toward the road (or a typed drive angle); drive width per type.
+- A typed drive angle for a home on its own; drive width per type.
 - Site design edit time (~90 ms): the tie-in rebuild in `design.js`.
 - Vertical curves only with a cited K source; swale ↔ pond sizing only with a cited method.
 
