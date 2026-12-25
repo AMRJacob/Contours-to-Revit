@@ -646,6 +646,8 @@ Run started 22:41 CST Dec 24. Projects tool not available — `claude/build-note
 - **Setback per building type** (open since night 5): Home tool ▾ › **SB**, for a home type or a shared building. The type's own distance from
   the property line, on every edge, replaces the property's setbacks in the Setbacks check and for rows of homes. Blank = the property's
   setbacks. None ship.
+- **Drive width per home type**: Home tool ▾ › **Drive** (ft per car) for a home type; blank = 9 ft. Applies to that type's drives in rows and on
+  their own (area and take-off follow; the space count doesn't change).
 - **Home mix by type**: once a plan has two or more home types, the Homes number's hover reads *by type: A 29 · B 27*, and Compare and the
   summary sheet get a *Home mix* row (no difference figure on that row).
 - **Numbers strip on one row at 1366 px with four or five options and every number on** (open since night 5). Before it wraps, pairs share a cell
@@ -668,6 +670,7 @@ Run started 22:41 CST Dec 24. Projects tool not available — `claude/build-note
 | Open lots in a row | — (delete homes by hand) | `-` in the pattern |
 | Drive for a home on its own | — | home card, beside *all n* |
 | Setback by building type | — | Home tool ▾ › SB |
+| Drive width by home type | — (9 ft per space) | Home tool ▾ › Drive |
 | Home mix | left panel list only | also Homes hover, Compare, sheet |
 | New option position | after the current one | at the end |
 | Settings hints (swatches, hosted data, imagery catalogs) | paragraph | hover tips |
@@ -694,7 +697,7 @@ angled to the road.
 - Numbers checked in the scenarios: AB / AAB / AAAA- sequences along both rows; spacing 30 ft = widest type (B, 20 ft) + 10; open lots 52 ft = two
   places of 26; a hand-retyped home stays C after the road moves; a home on its own 50 ft from the road centre: drive 50 − 12 (half depth) − 12
   (half road) = 26 ft (25.9 measured), 2 spaces, 466 sf, parking +2; turned 90°: 50 − 8 − 12 = 30 ft (29.9) off the side wall, ending at the road edge; type setback 10 ft: 14 over by an independent count = the app's 14 (16 at the
-  property's 25 ft), blank goes back to 16.
+  property's 25 ft), blank goes back to 16; 12 ft per car on a 2-car drive 25.9 ft long = 622 sf.
 - In-page medians (ms), alternated v0.94.1 / before the draw change / v0.95.0: option switch 38–51 / 48–67 / 18–37, undo + redo 20–30 / 30–39 /
   7–13, metrics 2.4–3.2 / 2.3–7.8 / 2.4–6.0, take-off ~1 for all. The *frame* figure read higher on v0.95.0 (41–52 vs 20–34) because the
   debounced work after the faster undo test now lands inside the frame test; measured 1.5 s later it is the same (19.3 vs 19.7). Road drag in
@@ -709,12 +712,12 @@ angled to the road.
 - See the commits after `4ab1e51` (before tonight, v0.94.1). Push / tag result recorded below.
 
 ### Next
-- A typed drive angle for a home on its own; drive width per type.
+- A typed drive angle for a home on its own.
 - Site design edit time (~90 ms): the tie-in rebuild in `design.js`.
 - Vertical curves only with a cited K source; swale ↔ pond sizing only with a cited method.
 
 ### Needs Jacob
 - Setbacks by building type (accessory structures vs homes) are his to enter from the zoning code; none ship.
-- Home types and shared-building footprints, spacing, drive width (9 ft per space) and the 18 ft drive length are still placeholders, not code.
+- Home types and shared-building footprints, spacing, drive width (9 ft per space unless he types one per type) and the 18 ft drive length are still placeholders, not code.
 - Unit costs, runoff C and i, hydrant reach and spacing, light spacing, minimum pipe slope and cover, and grade limits are his to enter; none ship.
 - His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).

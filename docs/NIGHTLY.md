@@ -47,7 +47,7 @@ The Hot Springs site he has been working on: ~1,550 ft box between the US-270 by
 
 ## Target feature set (build toward, roughly in this order)
 Status after night 7 (v0.95.0): done — **mixed home types within a road's rows (Ctrl+click a type, or a typed pattern like AAB; `-` = an open
-lot, AAAA- = clusters of four)**, **drives for homes placed one by one (home card, to the nearest road)**, **setback per building type**, **home mix
+lot, AAAA- = clusters of four)**, **drives for homes placed one by one (home card, to the nearest road)**, **setback and drive width per building type**, **home mix
 by type (Homes hover, Compare, sheet)**, **numbers strip on one row at 1366 px with four or five options**, Compare without a scroll at 768 px tall,
 new options added at the end of the strip, option switch ~36 ms / undo+redo ~10 ms; driveways on a road's rows (0- / 1- / 2-car) counted as parking, accessible spaces along a road by
 PROWAG Table R211, dragging the road profile, home type per side of a road, Open space %,
@@ -68,7 +68,7 @@ light poles beside a road) that follow the line; landscape area types; **precisi
 dimensions, placed dimensions, copy at a spacing, offset by a distance, snap grid — **now also for the Site design tools**; one
 grouped toolbar (four columns on short screens), one key map, **one Select for Sketch and Site design**, one undo history.
 Open — swale ↔ pond sizing beyond the drainage area (needs a cited method), vertical curves (needs a cited K), plugin round-trip of curbs /
-pads, drive width per type, Site design edits (pad / pond elevation) ~90 ms each (its tie-in rebuild).
+pads, a typed drive angle for a home on its own, Site design edits (pad / pond elevation) ~90 ms each (its tie-in rebuild).
 
 1. **Interface overhaul (first, and revisited every night).**
    - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.
