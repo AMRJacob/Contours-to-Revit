@@ -52,6 +52,16 @@ module.exports = async ({ page, shot, log, errors }) => {
   const m2 = await page.evaluate(() => { const d = window.__c2r.sketch._sk.model.drives[0]; return [d.rows.L.t, d.rows.R.t]; }); log('Alt+click A: ' + m2); if (m2.join() !== 'C,A') fail('Alt+click: right-hand row only');
   await page.click('.sk-card [data-k="rowT"][data-ht="B"]'); await page.waitForTimeout(200); await page.keyboard.press('Escape');
   { const h2 = await st(); if (h2.dwN !== h2.homes) fail('drives after mixed types'); }
+  // A home placed on its own beside a second road: its own drive (home card), to the nearest road, counted as parking.
+  const p0 = await st();
+  const scr = await page.evaluate(() => { const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box, X = (b.xmin + b.xmax) / 2, Y = (b.ymin + b.ymax) / 2, m = JSON.parse(S.getPlan()); m.drives.push({ id: 'r2', w: 24, r: 15, pts: [[X - 100 * f, Y + 300 * f], [X + 100 * f, Y + 300 * f]] }); S.setPlan(JSON.stringify(m)); const q = window.__c2r.toScreen([X, Y + 250 * f]), r = window.__c2r.map.getContainer().getBoundingClientRect(); return [q[0] + r.left, q[1] + r.top]; });
+  await page.keyboard.press('Escape'); await page.keyboard.press('h'); await page.keyboard.press('1'); await page.mouse.click(scr[0], scr[1], { modifiers: ['Alt'] }); await page.keyboard.press('v'); await page.mouse.click(scr[0], scr[1]);
+  await page.waitForSelector('.sk-card [data-k="hdw"]', { timeout: 5000 }).catch(() => fail('drive select on a home placed on its own'));
+  await page.selectOption('.sk-card [data-k="hdw"]', '2').catch(() => {}); await page.waitForTimeout(200);
+  const own = await page.evaluate(() => { const S = window.__c2r.sketch, M = S._sk.model, m = M.masses.find(q => q.home && !q.rd), D = m && S._drivewayOf(m), T = m && S._sk.model; return { dw: m?.dw, len: D?.len, n: D?.n, sf: Math.round(D?.sf || 0), rd: D?.rd, d: m && Math.round(Math.hypot(m.prm.pts[1][0] - m.prm.pts[2][0], m.prm.pts[1][1] - m.prm.pts[2][1]) / S._perFt()) }; });
+  const p1 = await st(); log('home on its own, 2-car: ' + JSON.stringify(own) + ' · parking ' + p0.prov + ' → ' + p1.prov);
+  if (own.rd !== 'r2' || Math.abs(own.len - (50 - own.d / 2 - 12)) > 0.6 || own.n !== 2 || p1.prov !== p0.prov + 2 || Math.abs(p1.dwsf - p0.dwsf - own.sf) > 1) fail('drive for a home on its own');
+  await shot('d2b-own-drive');
   // Proposed DXF has them; 3D draws them.
   const dx = await page.evaluate(() => window.__c2r.sketch.dxfItems().filter(i => i.layer === 'C-PRKG-DRWY').length), hn = (await st()).homes; log('DXF driveways: ' + dx); if (dx !== hn) fail('driveways in the proposed DXF');
   await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1300); await page.evaluate(() => { const v = window.__c2r.v3(), S = window.__c2r.sketch, b = S.extent(); v.aim([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, window.__c2r.dz.design.proposedAt((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)], (b[2] - b[0]) / 3.5, -30, 35); }); await page.waitForTimeout(400); await shot('d3-driveways-3d');

@@ -26,7 +26,7 @@ export const CATALOG = {
     C('walkup', 'Walk to door', 'EA', m => 1, false),
     C('drive', 'Driveway (curb to house, along a road)', 'LF', m => m.drv || 0, false),
     C('curbcut', 'Curb cut (along a road)', 'EA', m => (m.drv ? 1 : 0), false),
-    C('dwsf', 'Driveway paving (road set to driveways)', 'SF', m => m.dwSf || 0),
+    C('dwsf', 'Driveway paving', 'SF', m => m.dwSf || 0),
   ],
   mass: [
     C('gfa', 'Building floor area', 'SF', m => m.gfa),
