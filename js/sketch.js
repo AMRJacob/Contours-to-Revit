@@ -4260,12 +4260,12 @@ export function createSketch(ctx) {
    *  ground at its far end — the ground itself, a building, a new tree or an existing one kept. { rays: [{ th, s, by }], open, by: Map }. */
   const VIEWC = new WeakMap();
   function viewCalc(o) {
-    const key = `${sk.ver}|${ctx.groundVer?.() || 0}|${o.pts.flat().join(',')}|${o.fov}|${o.eye}`;
+    const key = `${sk.ver}|${ctx.groundVer?.() || 0}|${o.pts.flat().join(',')}|${o.fov}|${o.eye}|${tl().y}`;
     const c0 = VIEWC.get(o); if (c0?.key === key) return c0;
     const [a, e] = o.pts, L = Math.hypot(e[0] - a[0], e[1] - a[1]), th0 = Math.atan2(e[1] - a[1], e[0] - a[0]), fov = (o.fov || 60) * Math.PI / 180;
     const ft = perFt(), zf = outPerFt(), z0 = zGround(a) + (o.eye ?? 5.5) * zf, N = Math.max(9, Math.min(41, Math.round((o.fov || 60) / 3) + 1)), step = Math.max(2 * ft, L / 150);
-    const M = sk.model.masses.map(m => { const F = m.prm?.pts || info(m).foot; return F?.length > 2 ? { F, b: bbox(F), top: massTop(m), label: m.home ? `Home ${m.home}` : massTitle(m) } : null; }).filter(Boolean);
-    const TR = [...sk.model.trees.map(t => ({ x: t.pts[0][0], y: t.pts[0][1], r: t.d / 2 * ft, top: zGround(t.pts[0]) + t.h * zf, label: 'new tree' })), ...(ctx.viewTrees?.() || []).map(t => ({ ...t, label: 'tree' }))];
+    const M = sk.model.masses.filter(builtAt).map(m => { const F = m.prm?.pts || info(m).foot; return F?.length > 2 ? { F, b: bbox(F), top: massTop(m), label: m.home ? `Home ${m.home}` : massTitle(m) } : null; }).filter(Boolean);
+    const TR = [...sk.model.trees.filter(builtAt).map(t => ({ x: t.pts[0][0], y: t.pts[0][1], r: treeDia(t) / 2 * ft, top: zGround(t.pts[0]) + t.h * treeDia(t) / (t.d || 1) * zf, label: 'new tree' })), ...(ctx.viewTrees?.() || []).map(t => ({ ...t, label: 'tree' }))];
     const rays = [], by = new Map();
     for (let i = 0; i < N; i++) {
       const th = th0 - fov / 2 + fov * i / (N - 1), c = Math.cos(th), sn = Math.sin(th), zE = zGround([a[0] + L * c, a[1] + L * sn]);
