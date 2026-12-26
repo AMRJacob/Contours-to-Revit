@@ -5378,7 +5378,7 @@ function planMetrics() {
     const P = sketch.phases(); if (P.length > 1) m.phHomes = P.map(p => sketch.model.masses.filter(o => o.home && sketch.phaseOf(o) === p).length);
     { const c = new Map(); for (const q of sketch.model.masses) if (q.home) c.set(q.home, (c.get(q.home) || 0) + 1); if (c.size > 1) m.mix = [...c].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([t, n]) => `${t} ${n}`).join(' · '); }   // homes by type
     { const V = sketch.viewStats(); if (V.length) m.views = V; }
-    { const T = sketch.timeline(), P = sketch.phases(); if (T.y != null || P.length > 1 || sketch.model.trees.some(t => t.d0 > 0 && t.g > 0)) { m.year = T.y; m.built = sketch.builtHomes(); } }
+    { const T = sketch.timeline(), P = sketch.phases(); if (T.y != null || P.length > 1 || sketch.model.trees.some(t => t.d0 > 0 && t.g > 0) || Object.keys(sketch.lives).length) { m.year = T.y; m.built = sketch.builtHomes(); if (T.y != null) { const a = replacements().by.get(Math.round(T.y)) || []; if (a.length) { const c = a.reduce((t, x) => t + (x.cost || 0), 0); m.repl = `${a.length} replaced${c ? ` (${money(c)})` : ''}`; } } } }
     { const T = treeProtInfo(); if (T?.site_n) { m.treesN = T.site_n; m.treesKept = T.kept; m.protN = T.n; m.protReached = T.reached; m.plantedN = sketch.model.trees.length;
       const hit = T.list.filter(z => z.hit), why = new Map(); for (const z of hit) for (const w of z.why) why.set(w, (why.get(w) || 0) + 1);
       m.treeTip = `Existing trees kept / on the site${m.plantedN ? ` · ${fmt(m.plantedN, 0)} new` : ''}${T.n ? ` · ${fmt(T.n, 0)} protected${hit.length ? `, ${fmt(hit.length, 0)} reached: ${[...why].slice(0, 4).map(([w, n]) => n > 1 ? `${w} ×${n}` : w).join(', ')}` : ', all clear'}` : ''}`; } }
@@ -5467,7 +5467,7 @@ function metricCells(m) {
   const u = m.u || state.result?.units || 'ft', cells = [];   // (m.units = homes)
   if (m.treesN) cells.push(['trees', 'Trees', `${fmt(m.treesKept, 0)} / ${fmt(m.treesN, 0)}`, m.protReached ? 'bad' : m.protN ? 'ok' : '', m.treeTip || '']);
   if (m.openPct != null) cells.push(['open', 'Open space', `${fmt(m.openPct, m.openPct < 10 ? 1 : 0)}%`, '', 'Landscape areas drawn (beds, lawn, patios, playgrounds, dog parks, gardens, rain gardens) ÷ site area — not a code definition']);
-  if (m.year !== undefined) cells.push(['year', 'Year', m.year == null ? 'now' : `+${fmt(m.year, 0)}`, m.year == null ? '' : 'on', m.year == null ? '' : `Homes built by then: ${fmt(m.built?.built || 0, 0)} of ${fmt(m.built?.all || 0, 0)}`]);
+  if (m.year !== undefined) cells.push(['year', 'Year', m.year == null ? 'now' : `+${fmt(m.year, 0)}`, m.year == null ? '' : 'on', m.year == null ? '' : `Homes built by then: ${fmt(m.built?.built || 0, 0)} of ${fmt(m.built?.all || 0, 0)}${m.repl ? ` · that year: ${m.repl}` : ''}`]);
   if (m.views?.length) cells.push(['views', 'Views', `${fmt(m.views.reduce((t, v) => t + v.open, 0) / m.views.length * 100, 0)}%`, '', `Open share of ${m.views.length === 1 ? 'the view' : `the ${m.views.length} views (average)`}: ${m.views.map(v => v.read).join(' | ')}`]);
   if (m.units) {
     cells.push(['units', 'Homes', fmt(m.units, 0), '', m.mix ? `by type: ${m.mix}` : '']);
@@ -5594,7 +5594,7 @@ optEl.addEventListener('click', async e => {
   if (b.id === 'opt-more') { $('opt-menu').hidden = !$('opt-menu').hidden; $('opt-cmp-pop').hidden = true; return; }
   if (b.id === 'opt-cmp') { const p = $('opt-cmp-pop'); p.hidden = !p.hidden; $('opt-menu').hidden = true; $('cost-pop').hidden = true; if (!p.hidden) optCompare(); return; }
   if (b.id === 'opt-cost') { const p = $('cost-pop'); p.hidden = !p.hidden; $('opt-menu').hidden = true; $('opt-cmp-pop').hidden = true; if (!p.hidden) costRender(); return; }
-  if (b.dataset.cost === 'export') { const b2 = budget(takeoffAll(), sketch.costs, sketch.contingency); saveBlob(`${state.result ? baseName(state.result) : 'site'}_budget.csv`, budgetCsv(b2, sketch.contingency), 'text/csv'); return; }
+  if (b.dataset.cost === 'export') { const b2 = budget(takeoffAll(), sketch.costs, sketch.contingency); saveBlob(`${state.result ? baseName(state.result) : 'site'}_budget.csv`, budgetCsv(b2, sketch.contingency, sketch.lives), 'text/csv'); return; }
   if (b.dataset.cost === 'import') { costImport(); return; }
   const a = b.dataset.oa; if (!a) return;
   $('opt-menu').hidden = true;
@@ -5612,8 +5612,8 @@ $('ms-nums').addEventListener('click', e => {
     const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true; if (p.hidden) return;
     const T = sketch.timeline(), y = T.y ?? 0, P = sketch.phases();
     p.innerHTML = `<table class="yr-pop"><tbody><tr><td style="text-align:left" data-tip="year-shown">Year</td><td><input type="range" min="0" max="60" step="1" value="${y}" data-yr="r" style="width:150px"></td><td><input type="text" inputmode="decimal" value="${T.y ?? ''}" placeholder="now" data-yr="n" style="width:44px"></td><td><button type="button" class="btn-small" data-yr="now">now</button></td></tr>`
-      + P.map(ph => `<tr><td style="text-align:left" data-tip="phase-year">Phase ${ph}</td><td colspan="2"><input type="text" inputmode="decimal" data-phy="${ph}" value="${Number.isFinite(T.ph?.[ph]) ? T.ph[ph] : ''}" placeholder="${ph === 1 ? '0' : '—'}" style="width:44px"> yr</td><td></td></tr>`).join('') + '</tbody></table>';
-    return;
+      + P.map(ph => `<tr><td style="text-align:left" data-tip="phase-year">Phase ${ph}</td><td colspan="2"><input type="text" inputmode="decimal" data-phy="${ph}" value="${Number.isFinite(T.ph?.[ph]) ? T.ph[ph] : ''}" placeholder="${ph === 1 ? '0' : '—'}" style="width:44px"> yr</td><td></td></tr>`).join('') + '</tbody><tbody class="yr-repl"></tbody></table>';
+    yearPopRepl(); return;
   }
   if (e.target.closest('[data-k="dens"], [data-k="far"], [data-k2="far"]')) {          // the site area behind density, FAR, impervious and Q: measured, or his own
     const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true; if (p.hidden) return;
@@ -5634,12 +5634,14 @@ $('ms-nums').addEventListener('click', e => {
 });
 $('q-pop').addEventListener('input', e => {
   const k = e.target.dataset?.yr; if (k !== 'r') return;
-  const v = Number(e.target.value); sketch.setYear(v); const n = $('q-pop').querySelector('[data-yr="n"]'); if (n) n.value = String(v);
+  const v = Number(e.target.value); sketch.setYear(v); const n = $('q-pop').querySelector('[data-yr="n"]'); if (n) n.value = String(v); yearPopRepl();
 });
-$('q-pop').addEventListener('click', e => { if (e.target.dataset?.yr === 'now') { sketch.setYear(null); const p = $('q-pop'); p.querySelector('[data-yr="n"]').value = ''; p.querySelector('[data-yr="r"]').value = '0'; } });
+$('q-pop').addEventListener('click', e => {
+  const ry = e.target.closest?.('[data-ry]'); if (ry) { const v = Number(ry.dataset.ry); sketch.setYear(v); const p = $('q-pop'); p.querySelector('[data-yr="n"]').value = String(v); p.querySelector('[data-yr="r"]').value = String(v); yearPopRepl(); return; }
+  if (e.target.dataset?.yr === 'now') { sketch.setYear(null); const p = $('q-pop'); p.querySelector('[data-yr="n"]').value = ''; p.querySelector('[data-yr="r"]').value = '0';  yearPopRepl(); } });
 $('q-pop').addEventListener('change', e => {
-  if (e.target.dataset?.yr === 'n') { const v = e.target.value.trim() === '' ? null : Number(e.target.value); sketch.setYear(Number.isFinite(v) ? v : null); const r = $('q-pop').querySelector('[data-yr="r"]'); if (r) r.value = String(v ?? 0); return; }
-  if (e.target.dataset?.phy) { const v = e.target.value.trim() === '' ? NaN : Number(e.target.value); sketch.setPhYear(Number(e.target.dataset.phy), v); return; }
+  if (e.target.dataset?.yr === 'n') { const v = e.target.value.trim() === '' ? null : Number(e.target.value); sketch.setYear(Number.isFinite(v) ? v : null); const r = $('q-pop').querySelector('[data-yr="r"]'); if (r) r.value = String(v ?? 0); yearPopRepl(); return; }
+  if (e.target.dataset?.phy) { const v = e.target.value.trim() === '' ? NaN : Number(e.target.value); sketch.setPhYear(Number(e.target.dataset.phy), v); yearPopRepl(); return; }
   const t = e.target; if (!t.dataset.q) return;
   const r = { ...sketch.runoff }, n = costNum(t.value);
   if (n == null) delete r[t.dataset.q]; else r[t.dataset.q] = n;
@@ -5647,32 +5649,66 @@ $('q-pop').addEventListener('change', e => {
 });
 $('q-pop').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur?.(); });
 
+// ----- Lifespans: each take-off line with his service life is replaced every n years after its phase is built -----
+/** { by: Map(year → [{ key, label, cat, q, unit, cost }]), any } over 0…horizon years from now. Phase years from the timeline (none = year 0). */
+function replacements(horizon = 60) {
+  const L = sketch.lives, by = new Map(); if (!Object.keys(L).length) return { by, any: false };
+  const b = budget(takeoffAll(), sketch.costs, null), ph = sketch.timeline().ph || {};
+  for (const l of b.lines) {
+    const life = L[l.key]; if (!(life > 0)) continue;
+    for (const [p, q] of Object.entries(l.ph && Object.keys(l.ph).length ? l.ph : { 1: l.qty })) {
+      const y0 = Number.isFinite(ph[p]) ? ph[p] : 0;
+      for (let y = y0 + life; y <= horizon + 1e-9; y += life) { const Y = Math.round(y); const a = by.get(Y) || []; a.push({ key: l.key, label: l.label, cat: l.cat, q, unit: l.unit, cost: l.unitCost != null ? q * l.unitCost : null }); by.set(Y, a); }
+    }
+  }
+  return { by, any: by.size > 0 };
+}
+/** Replacements by year as a row of bars (cost where priced, else item count); the year shown is marked. Click a bar: that year. */
+function replBars(R, Y) {
+  const W = 300, H = 46, n = 61, bw = W / n, val = a => { const c = a.reduce((t, x) => t + (x.cost || 0), 0); return c > 0 ? c : a.length; };
+  const priced = [...R.by.values()].some(a => a.some(x => x.cost)), mx = Math.max(1, ...[...R.by.values()].map(val));
+  let bars = '';
+  for (let y = 0; y < n; y++) { const a = R.by.get(y); if (!a) continue; const v = val(a), h = Math.max(2, v / mx * (H - 4)), tip = `Year ${y}: ${a.length} item${a.length === 1 ? '' : 's'}${priced ? ` · ${money(a.reduce((t, x) => t + (x.cost || 0), 0))}` : ''}`;
+    bars += `<rect data-ry="${y}" x="${(y * bw + 1).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${y === Y ? '#f59e0b' : '#60a5fa'}"><title>${escapeHtml(tip)}</title></rect><rect data-ry="${y}" x="${(y * bw).toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${H}" fill="transparent"><title>${escapeHtml(tip)}</title></rect>`; }
+  const mk = Y != null ? `<line x1="${(Y * bw + bw / 2).toFixed(1)}" x2="${(Y * bw + bw / 2).toFixed(1)}" y1="0" y2="${H}" stroke="rgba(245,158,11,.6)" stroke-dasharray="2 2"/>` : '';
+  return `<svg class="repl-bars" viewBox="0 0 ${W} ${H + 10}" width="${W}" height="${H + 10}">${mk}${bars}<text x="0" y="${H + 9}" font-size="8" fill="#8b93a7">0</text><text x="${W / 2}" y="${H + 9}" font-size="8" fill="#8b93a7" text-anchor="middle">30</text><text x="${W}" y="${H + 9}" font-size="8" fill="#8b93a7" text-anchor="end">60 yr</text></svg>`;
+}
+function replRows(R, Y) {
+  const a = Y != null ? R.by.get(Y) || [] : []; if (!a.length) return '';
+  return a.slice(0, 5).map(x => `<tr><td style="text-align:left" colspan="3">${escapeHtml(KIND_LABEL[x.cat] || x.cat)} — ${escapeHtml(x.label)}</td><td class="cq">${x.cost != null ? money(x.cost) : `${fmt(x.q, x.q >= 100 ? 0 : 1)} ${x.unit}`}</td></tr>`).join('') + (a.length > 5 ? `<tr><td colspan="4" style="text-align:left">+${a.length - 5}</td></tr>` : '');
+}
+function yearPopRepl() {
+  const el = $('q-pop').querySelector('.yr-repl'); if (!el) return;
+  const R = replacements(), Y = sketch.timeline().y;
+  el.innerHTML = R.any ? `<tr><td style="text-align:left" data-tip="replacements">Replaced</td><td colspan="3">${replBars(R, Y)}</td></tr>${replRows(R, Y)}` : '';
+}
 // ----- Quantities and costs: the take-off from every item's components, priced only from the user's own table -----
 const money = v => v == null ? '' : `$${fmt(v, v < 100 ? 2 : 0)}`;
 function costRender() {
   const pop = $('cost-pop'); if (pop.hidden) return;
   const b = budget(takeoffAll(), sketch.costs, sketch.contingency);
-  const focus = document.activeElement?.dataset?.ck || (document.activeElement?.id === 'cost-cont' ? '#cont' : null);
+  const focus = document.activeElement?.dataset?.ck || (document.activeElement?.dataset?.lk ? `lk:${document.activeElement.dataset.lk}` : null) || (document.activeElement?.id === 'cost-cont' ? '#cont' : null);
   const P = Object.keys(b.byPh).sort((x, y) => x - y), multi = P.length > 1, phC = l => multi ? P.map(p => `<td class="cq cph">${l.ph?.[p] ? l.unitCost != null ? money(l.ph[p] * l.unitCost) : `${fmt(l.ph[p], l.ph[p] >= 100 || Number.isInteger(Math.round(l.ph[p] * 1000) / 1000) ? 0 : 1)} ${l.unit}` : ''}</td>`).join('') : '', phF = k => multi ? P.map(p => `<td class="cq cph">${money(b.byPh[p][k])}</td>`).join('') : '';
   { const order = new Map(); for (const l of b.lines) if (!order.has(KIND_LABEL[l.cat] || l.cat)) order.set(KIND_LABEL[l.cat] || l.cat, order.size); b.lines.sort((x, y) => order.get(KIND_LABEL[x.cat] || x.cat) - order.get(KIND_LABEL[y.cat] || y.cat)); }
   // A heading row per kind of item, with its subtotal (and each phase's) once anything in it is priced.
   const catOf = l => KIND_LABEL[l.cat] || l.cat, catSum = (c, f) => b.lines.filter(x => catOf(x) === c && x.unitCost != null).reduce((t, x) => t + f(x), 0);
   const catHead = (l, i) => { const c = catOf(l); if (i && catOf(b.lines[i - 1]) === c) return ''; const any = b.lines.some(x => catOf(x) === c && x.unitCost != null);
     return `<tr class="cost-cat"><td style="text-align:left">${escapeHtml(c)}</td><td></td><td></td><td class="cq">${any ? money(catSum(c, x => x.total)) : ''}</td>${multi ? P.map(p => `<td class="cq cph">${any ? money(catSum(c, x => (x.ph?.[p] || 0) * x.unitCost)) : ''}</td>`).join('') : ''}</tr>`; };
-  const html = `<table><thead><tr><th style="text-align:left">Item</th><th>Qty</th><th>$ / unit</th><th>Total</th>${multi ? P.map(p => `<th class="cph" data-tip="phase">Ph ${p}</th>`).join('') : ''}</tr></thead><tbody>${b.lines.map((l, i) => `${catHead(l, i)}<tr><td style="text-align:left">${DZC.includes(l.cat) ? `<input type="checkbox" class="cost-on" data-dzc="${l.key}" checked>` : ''}${escapeHtml(l.label)}</td><td class="cq">${fmt(l.qty, Number.isInteger(Math.round(l.qty * 1000) / 1000) || l.qty >= 100 ? 0 : 1)} ${l.unit}</td><td><input type="text" inputmode="decimal" data-ck="${l.key}" value="${l.unitCost ?? ''}" placeholder="no source"></td><td class="cq">${money(l.total) || '—'}</td>${phC(l)}</tr>`).join('')}${dzOffRows().map(l => `<tr class="cost-off"><td style="text-align:left"><input type="checkbox" class="cost-on" data-dzc="${l.key}">${escapeHtml(KIND_LABEL[l.cat] || l.cat)} — ${escapeHtml(l.label)}</td><td class="cq">${fmt(l.qty, l.qty >= 100 ? 0 : 1)} ${l.unit}</td><td></td><td></td>${multi ? P.map(() => '<td></td>').join('') : ''}</tr>`).join('') || (b.lines.length ? '' : '<tr><td colspan="4" style="text-align:left">—</td></tr>')}</tbody>
+  const html = `<table><thead><tr><th style="text-align:left">Item</th><th>Qty</th><th>$ / unit <span data-tip="life">· life</span></th><th>Total</th>${multi ? P.map(p => `<th class="cph" data-tip="phase">Ph ${p}</th>`).join('') : ''}</tr></thead><tbody>${b.lines.map((l, i) => `${catHead(l, i)}<tr><td style="text-align:left">${DZC.includes(l.cat) ? `<input type="checkbox" class="cost-on" data-dzc="${l.key}" checked>` : ''}${escapeHtml(l.label)}</td><td class="cq">${fmt(l.qty, Number.isInteger(Math.round(l.qty * 1000) / 1000) || l.qty >= 100 ? 0 : 1)} ${l.unit}</td><td><input type="text" inputmode="decimal" data-ck="${l.key}" value="${l.unitCost ?? ''}" placeholder="no source"><input type="text" inputmode="decimal" class="cost-life" data-lk="${l.key}" value="${sketch.lives[l.key] ?? ''}" placeholder="yr"></td><td class="cq">${money(l.total) || '—'}</td>${phC(l)}</tr>`).join('')}${dzOffRows().map(l => `<tr class="cost-off"><td style="text-align:left"><input type="checkbox" class="cost-on" data-dzc="${l.key}">${escapeHtml(KIND_LABEL[l.cat] || l.cat)} — ${escapeHtml(l.label)}</td><td class="cq">${fmt(l.qty, l.qty >= 100 ? 0 : 1)} ${l.unit}</td><td></td><td></td>${multi ? P.map(() => '<td></td>').join('') : ''}</tr>`).join('') || (b.lines.length ? '' : '<tr><td colspan="4" style="text-align:left">—</td></tr>')}</tbody>
     <tfoot><tr><td style="text-align:left">Subtotal <span class="src">${b.priced} of ${b.lines.length} priced</span></td><td></td><td></td><td class="cq">${money(b.subtotal)}</td>${phF('subtotal')}</tr>
     <tr><td style="text-align:left">Contingency</td><td></td><td><input type="text" inputmode="decimal" id="cost-cont" value="${sketch.contingency ?? ''}" placeholder="%"></td><td class="cq">${money(b.contingency)}</td>${phF('contingency')}</tr>
     <tr><td style="text-align:left">Total</td><td></td><td></td><td class="cq">${money(b.total)}</td>${phF('total')}</tr></tfoot></table>
     <div class="cost-acts"><button type="button" data-cost="import" data-tip="cost-import">Import costs…</button><button type="button" data-cost="export" data-tip="cost-export">Export CSV</button></div>`;
   if (pop.dataset.html === html) return;
   pop.dataset.html = html; pop.innerHTML = html;
-  if (focus) { const el = focus === '#cont' ? $('cost-cont') : pop.querySelector(`[data-ck="${focus}"]`); el?.focus(); }
+  if (focus) { const el = focus === '#cont' ? $('cost-cont') : focus.startsWith('lk:') ? pop.querySelector(`[data-lk="${focus.slice(3)}"]`) : pop.querySelector(`[data-ck="${focus}"]`); el?.focus(); }
 }
 function costNum(v) { const n = Number(String(v).replace(/[$,%\s]/g, '')); return String(v).trim() === '' || !Number.isFinite(n) ? null : n; }
 const DZC = ['earth', 'pond', 'dwall', 'swale'];
 optEl.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset?.dzc) { const [c, id] = t.dataset.dzc.split('.'); sketch.setDzComp(c, id, t.checked); costRender(); optRenderNums(); return; }
+  if (t.dataset?.lk) { const L = { ...sketch.lives }, n = costNum(t.value); if (n == null || n <= 0) delete L[t.dataset.lk]; else L[t.dataset.lk] = n; sketch.setLives(L); costRender(); optRenderNums(); return; }
   if (t.dataset?.ck) { const c = { ...sketch.costs }; const n = costNum(t.value); if (n == null) delete c[t.dataset.ck]; else c[t.dataset.ck] = n; sketch.setCosts(c); costRender(); optRenderNums(); }
   if (t.id === 'cost-cont') { sketch.setCosts({ ...sketch.costs }, costNum(t.value)); costRender(); optRenderNums(); }
 });
@@ -5681,7 +5717,7 @@ function costImport() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.csv,text/csv';
   inp.addEventListener('change', async () => {
     const f = inp.files?.[0]; if (!f) return;
-    try { const c = parseCostCsv(await f.text()); sketch.setCosts({ ...sketch.costs, ...c }); setStatus(`Imported ${Object.keys(c).length} unit costs from ${f.name}.`); costRender(); optRenderNums(); }
+    try { const c = parseCostCsv(await f.text()), L = c.lives || {}; sketch.setCosts({ ...sketch.costs, ...c }); if (Object.keys(L).length) sketch.setLives({ ...sketch.lives, ...L }); setStatus(`Imported ${Object.keys(c).length} unit costs${Object.keys(L).length ? ` and ${Object.keys(L).length} service lives` : ''} from ${f.name}.`); costRender(); optRenderNums(); }
     catch (err) { setStatus(`Couldn't read that cost table: ${err.message}.`, true); }
   });
   inp.click();

@@ -1179,6 +1179,7 @@ body.theme-legend .dz-opts-h b { font-family: var(--display); color: var(--brass
 .cost-pop td.cq { font-family: ui-monospace, Menlo, Consolas, monospace; }
 .cost-pop input { width: 84px; background: #0b0e15; color: #fff; border: 1px solid rgba(255,255,255,.18); border-radius: 5px; padding: 2px 5px; font: 12px ui-monospace, Menlo, Consolas, monospace; text-align: right; }
 .cost-pop input::placeholder { color: #6b7385; font-size: 10px; }
+.cost-pop input.cost-life { width: 38px; margin-left: 4px; }
 .cost-pop .cost-acts { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; align-items: center; }
 .cost-pop .cost-acts button { padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); }
 .cost-pop tfoot td { border-top: 1px solid rgba(255,255,255,.14); font-weight: 700; }

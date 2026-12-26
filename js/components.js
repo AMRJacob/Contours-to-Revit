@@ -217,9 +217,9 @@ export function budget(rows, costs = {}, contingencyPct = null) {
 const csvCell = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
 /** Takeoff + budget as CSV (key, item, quantity, unit, unit cost, total, source). */
-export function budgetCsv(b, contingencyPct) {
-  const rows = [['key', 'item', 'quantity', 'unit', 'unit_cost', 'total', 'cost_source']];
-  for (const l of b.lines) rows.push([l.key, `${KIND_LABEL[l.cat] || l.cat} — ${l.label}`, Math.round(l.qty * 100) / 100, l.unit, l.unitCost ?? '', l.total != null ? Math.round(l.total * 100) / 100 : '', l.unitCost != null ? 'yours' : 'no source - enter yours']);
+export function budgetCsv(b, contingencyPct, lives = {}) {
+  const rows = [['key', 'item', 'quantity', 'unit', 'unit_cost', 'total', 'cost_source', 'life_years']];
+  for (const l of b.lines) rows.push([l.key, `${KIND_LABEL[l.cat] || l.cat} — ${l.label}`, Math.round(l.qty * 100) / 100, l.unit, l.unitCost ?? '', l.total != null ? Math.round(l.total * 100) / 100 : '', l.unitCost != null ? 'yours' : 'no source - enter yours', lives[l.key] ?? '']);
   rows.push(['subtotal', '', '', '', '', Math.round(b.subtotal * 100) / 100, '']);
   if (Number.isFinite(contingencyPct)) rows.push(['contingency', `Contingency ${contingencyPct}%`, '', '', '', Math.round(b.contingency * 100) / 100, 'yours']);
   rows.push(['total', '', '', '', '', Math.round(b.total * 100) / 100, '']);
@@ -233,12 +233,14 @@ export function parseCostCsv(text) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
   const split = l => { const out = []; let cur = '', q = false; for (let i = 0; i < l.length; i++) { const ch = l[i]; if (q) { if (ch === '"' && l[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; } else if (ch === '"') q = true; else if (ch === ',') { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map(s => s.trim()); };
   const head = split(lines.shift() || '').map(h => h.toLowerCase());
-  const ki = head.indexOf('key'), ci = head.findIndex(h => h === 'unit_cost' || h === 'unit cost' || h === 'cost');
-  if (ki < 0 || ci < 0) throw new Error('the file needs "key" and "unit_cost" columns');
-  const out = {};
+  const ki = head.indexOf('key'), ci = head.findIndex(h => h === 'unit_cost' || h === 'unit cost' || h === 'cost'), li = head.findIndex(h => h === 'life_years' || h === 'life');
+  if (ki < 0 || (ci < 0 && li < 0)) throw new Error('the file needs "key" and "unit_cost" (or "life_years") columns');
+  const out = {}, lives = {};
+  Object.defineProperty(out, 'lives', { value: lives, enumerable: false });
   for (const l of lines) {
-    const c = split(l), k = c[ki], v = Number(String(c[ci] || '').replace(/[$,\s]/g, ''));
+    const c = split(l), k = c[ki], v = ci < 0 ? NaN : Number(String(c[ci] || '').replace(/[$,\s]/g, '')), y = li < 0 ? NaN : Number(String(c[li] || '').trim());
     if (k && /^[a-z]+\.[a-z]+$/.test(k) && Number.isFinite(v) && String(c[ci]).trim() !== '') out[k] = v;
+    if (k && /^[a-z]+\.[a-z]+$/.test(k) && y > 0 && String(c[li]).trim() !== '') lives[k] = y;
   }
   return out;
 }

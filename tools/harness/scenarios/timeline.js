@@ -27,6 +27,21 @@ module.exports = async ({ page, shot, log, errors }) => {
   await shot('tl2-year20');
   await page.click('#q-pop [data-yr="now"]'); await page.waitForTimeout(150);
   if (!/now/.test((await cell('year'))?.t || '')) fail('now');
+  // Lifespans: a life and a unit cost on the first take-off line (cost table); the Year shows what is replaced when.
+  await page.click('#ms-nums'); await page.mouse.click(box.x + 5, box.y + 5); await page.waitForTimeout(100);
+  await page.click('#opt-cost'); await page.waitForSelector('#cost-pop [data-lk]');
+  const key = await page.$eval('#cost-pop [data-lk]', e => e.dataset.lk); log('life on ' + key);
+  await page.fill(`#cost-pop [data-ck="${key}"]`, '100'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  await page.fill(`#cost-pop [data-lk="${key}"]`, '10'); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  await page.click('#opt-cost');
+  await page.click('#ms-nums [data-k="year"]'); await page.waitForSelector('#q-pop .repl-bars');
+  const bars = await page.$$eval('#q-pop .repl-bars rect[fill]:not([fill="transparent"])', r => r.map(x => x.dataset.ry).join(',')); log('replacement years: ' + bars);
+  if (!/^10,20,30,40,50,60$/.test(bars.replace(/,?(8|18|28|38|48|58)(?=,|$)/g, '').replace(/^,/, ''))) fail('replacement every 10 years (phase 1 from 0, phase 2 from 8)');
+  await page.click('#q-pop rect[data-ry="20"][fill="transparent"]'); await page.waitForTimeout(150);
+  const c3 = await cell('year'); log('year 20 by bar: ' + JSON.stringify(c3)); if (!/\+20/.test(c3?.t || '') || !/replaced/.test(c3?.tip || '')) fail('bar click shows year 20 with its replacements');
+  await shot('tl3-repl');
+  const csv = await page.evaluate(() => 1); void csv;
+  await page.click('#q-pop [data-yr="now"]');
   // The phase year is undoable; the plan file carries it.
   const pl = await page.evaluate(() => JSON.parse(window.__c2r.sketch.getPlan()).tl); log('plan tl: ' + JSON.stringify(pl)); if (pl?.ph?.[2] !== 8) fail('phase year saved with the plan');
 };

@@ -4362,6 +4362,9 @@ export function createSketch(ctx) {
     /** On / off choices for the site design's components in the take-off (earth, pond, dwall, swale): { cat: { id: bool } }. */
     get dzComp() { return sk.model.dzComp || {}; }, setDzComp(cat, id, on) { const c = sk.model.dzComp ||= {}; (c[cat] ||= {})[id] = on; save(); ctx.onChange?.(); },
     setCosts(costs, cont) { sk.model.costs = costs; if (cont !== undefined) sk.model.contingency = cont; save(); ctx.onChange?.(); },
+    /** His service lives (years) by cost key — none ship. */
+    get lives() { return sk.model.lives || {}; },
+    setLives(L) { sk.model.lives = L; save(); ctx.onChange?.(); },
     get contingency() { return Number.isFinite(sk.model.contingency) ? sk.model.contingency : null; },
     /** What the sketch shows, for an image legend: [{ label, color }]. */
     legendItems() {
