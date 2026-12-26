@@ -817,7 +817,9 @@ height may be wanted); the existing-tree layer isn't redrawn for trees injected 
   equivalent yet), the Revit plugin, the new DXF layers in AutoCAD / Revit, the sheet on paper, Cmd on a Mac.
 
 ### Ship
-- See the Ship note appended below this entry.
+- Pushed to main (checks passed): 15 commits after `63d100a` (rebased on origin/main — nothing new there), v0.96.0 at `aa9887c`. The
+  `nightly-2026-12-25` tag push was cut off by the session's git proxy and the API route is refused (HTTP 403), same as nights 1–7. Rollback
+  points: `63d100a` (before tonight, v0.95.0), `aa9887c` (v0.96.0).
 
 ### Sources
 - None new tonight. The 5.5 ft eye height is an assumption (said so in its hover), not a sourced figure.
