@@ -673,11 +673,11 @@ export function createSketch(ctx) {
   // ---------------------------------------------------------------- undo / change
   const SAVED = ['masses', 'lots', 'islands', 'drives', 'notes', 'walks', 'plants', 'trees', 'rvbs', 'utils', 'upts', 'dims', 'bounds', 'tprot', 'views'];
   const SAVEDO = ['dg', 'paint'];                    // diagram colours: undoable too
-  function snapshot() { return JSON.stringify(Object.fromEntries([...SAVED, ...SAVEDO].map(k => [k, sk.model[k]]))); }
+  function snapshot() { return JSON.stringify(Object.fromEntries([...SAVED, ...SAVEDO, 'homeTypes', 'sharedTypes'].map(k => [k, sk.model[k]]))); }
   /** Take back a before() that led to no change. */
   function unBefore() { sk.undo.pop(); ctx.onUnBefore?.(); }
   function before() { ctx.onBefore?.(); sk.undo.push(snapshot()); if (sk.undo.length > 80) sk.undo.shift(); sk.redo.length = 0; }
-  function restore(s) { const o = JSON.parse(s); for (const k of SAVED) sk.model[k] = o[k] || []; sk.model.dg = o.dg || { ...DG0 }; sk.model.paint = o.paint || {}; if (sk.sel && !findSel()) sk.sel = null; changed(); }
+  function restore(s) { const o = JSON.parse(s); for (const k of SAVED) sk.model[k] = o[k] || []; sk.model.dg = o.dg || { ...DG0 }; sk.model.paint = o.paint || {}; if (o.homeTypes) sk.model.homeTypes = o.homeTypes; if (o.sharedTypes) sk.model.sharedTypes = o.sharedTypes; if (sk.sel && !findSel()) sk.sel = null; changed(); }
   function changed(soft = false) {
     sk.ver++;
     follow();
@@ -1815,7 +1815,7 @@ export function createSketch(ctx) {
     if (t.dataset.fly === 'homeSep') { if (t.value === '' || !(v > 0)) delete sk.model.homeSep; else sk.model.homeSep = v; changed(true); }
     if (t.dataset.fly === 'homeOC') { sk.homeOC = Number.isFinite(v) && v > 0 ? v : null; draw(); }
     if (t.dataset.fly === 'homeRot') { sk.homeRot = Number.isFinite(v) ? ((v % 360) + 360) % 360 : 0; draw(); }
-    if (t.dataset.fly === 'homeW' || t.dataset.fly === 'homeD') { const T = placeT(); if (Number.isFinite(v) && v >= 4) { T[t.dataset.fly === 'homeW' ? 'w' : 'd'] = v; changed(true); } homeFlyRefresh(); }
+    if (t.dataset.fly === 'homeW' || t.dataset.fly === 'homeD') { const T = placeT(), k = t.dataset.fly === 'homeW' ? 'w' : 'd'; if (Number.isFinite(v) && v >= 4 && T[k] !== v) { before(); T[k] = v; typeFollow(T, !!sk.shared); changed(true); } homeFlyRefresh(); }
     if (t.dataset.fly === 'sbDef') sk.lastSb = Number.isFinite(v) && v > 0 ? v : 0;
     if (t.dataset.fly === 'treeD') sk.treeD = Math.max(3, Number.isFinite(v) ? v : 25);
     if (t.dataset.fly === 'radius') sk.radius = Math.max(0, Number.isFinite(v) ? v : 10);
@@ -1933,7 +1933,18 @@ export function createSketch(ctx) {
   function homeCardRow(o) {
     const n = sk.model.masses.filter(m => m.home === o.home).length;
     return `<div class="skc-row skc-home"><span>Home</span>${homeTypes().map(t => `<button type="button" class="hm-t${t.id === o.home ? ' on' : ''}" data-k="htype" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}
-      <label class="skc-chk" title="Swap every home of type ${o.home} (${n})"><input type="checkbox" data-k="hall"${sk.homeAll ? ' checked' : ''}> all ${n}</label>${o.rd ? '' : `<select data-k="hdw" data-tip="home-drive">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`}</div>`;
+      <label class="skc-chk" title="Swap every home of type ${o.home} (${n})"><input type="checkbox" data-k="hall"${sk.homeAll ? ' checked' : ''}> all ${n}</label>${o.rd ? '' : `<label class="skc-chk" data-tip="home-apart"><input type="checkbox" data-k="hapart"${o.apart ? ' checked' : ''}> own</label>`}${o.rd ? '' : `<select data-k="hdw" data-tip="home-drive">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`}</div>`;
+  }
+  /** A type was edited: every placed copy on its own follows (same centre and turn), except copies set apart. Rows re-lay themselves. */
+  function typeFollow(T, shared) {
+    const keep = sk.homeRot;
+    for (const m of sk.model.masses) {
+      if (m.apart || m.rd || (shared ? m.shared !== T.id : m.home !== T.id) || m.prm?.pts?.length !== 4) continue;
+      const P = m.prm.pts, c = [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2];
+      sk.homeRot = Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]) * 180 / Math.PI;
+      m.prm.pts = homeRing(c, T); if (!shared && T.floors) m.prm.floors = T.floors; regen(m);
+    }
+    sk.homeRot = keep;
   }
   /** Re-size a placed home to another type, keeping its centre and turn. */
   function retypeHome(m, id) {
@@ -2243,7 +2254,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb, o.rows.L?.mix, o.rows.R?.mix], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, o.rowsOut, kind === 'bound' && overSetback().size, kind === 'view' && [o.fov, o.eye, o.pts]])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb, o.rows.L?.mix, o.rows.R?.mix], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, o.rowsOut, kind === 'bound' && overSetback().size, kind === 'view' && [o.fov, o.eye, o.pts], o.apart])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + copyHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -2441,6 +2452,7 @@ export function createSketch(ctx) {
       if (!o.rows) { unBefore(); return; }
       for (const r of Object.values(o.rows)) if (k === 'setback') r.sb = V || 0; else r.oc = V || null;
     }
+    if (k === 'hapart' && o.home) { if (t.checked) o.apart = true; else { delete o.apart; typeFollow(homeTypeOf(o.home), false); } }
     if (k === 'hdw' && o.home && !o.rd) {             // a home on its own: drive to the nearest road (with "all", every home of its type on its own)
       for (const m of sk.homeAll ? sk.model.masses.filter(q => q.home === o.home && !q.rd) : [o]) { if (t.value) m.dw = Number(t.value); else delete m.dw; }
       t.blur();
