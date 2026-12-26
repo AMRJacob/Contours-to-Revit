@@ -1,0 +1,48 @@
+// The site-first owner meeting (Jacob's Dec 25 direction), by mouse and keys: a stand of existing trees (a stand-in for the lidar's,
+// which the harness can't read), protect the best ones, look from the gathering spot toward the valley, lay a lane, then site homes
+// one by one along the contours and clear of the protected trees; Option B pushes a home into a drip line; Compare. Logs actions / time.
+module.exports = async ({ page, shot, log, errors, timings }) => {
+  const box = await page.locator('#map').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
+  let n = 0;
+  const key = async k => { n++; await page.keyboard.press(k); };
+  const click = async (x, y) => { n++; await page.mouse.click(x, y); };
+  const altDrag = async (a, b, c, d) => { n++; await page.mouse.move(a, b); await page.keyboard.down('Alt'); await page.mouse.down(); await page.mouse.move(c, d, { steps: 10 }); await page.mouse.up(); await page.keyboard.up('Alt'); };
+  const drag = async (a, b, c, d) => { n++; await page.mouse.move(a, b); await page.mouse.down(); await page.mouse.move(c, d, { steps: 8 }); await page.mouse.up(); };
+  const nums = () => page.$eval('#ms-nums', e => e.dataset.text);
+  const cell = k => page.$eval(`#ms-nums [data-k="${k}"]`, e => ({ t: e.innerText.replace(/\s+/g, ' '), cls: e.className, tip: e.getAttribute('title') || e.dataset.tipText || '' })).catch(() => null);
+  const step = async (name, fn) => { n = 0; const t = Date.now(); await fn(); await page.waitForTimeout(120); timings['concept-' + name] = Date.now() - t; log(`${name}: ${n} actions, ${Date.now() - t} ms — ${await nums()}`); };
+  // A loose stand of 24 trees in a band across the upper middle of the site, crowns 30–50 ft.
+  const S = await page.evaluate(() => {
+    const { state, sketch } = window.__c2r, s = state.result, b = s.box, f = sketch._perFt(), cx = (b.xmin + b.xmax) / 2, cy = (b.ymin + b.ymax) / 2, T = [];
+    for (let i = 0; i < 24; i++) { const x = cx + (-460 + (i % 8) * 125 + (i * 37 % 40)) * f, y = cy + (170 + Math.floor(i / 8) * 60 + (i * 53 % 30)) * f, r = (15 + (i * 7 % 11)) * f; T.push({ x, y, z: window.__c2r.dz.design.proposedAt(x, y), h: 45, hM: 14, r, rM: r / f * 0.3048, ev: 0, e: 1, ang: 0, ox: 0, oy: 0 }); }
+    s.context.trees = T; return { f, cx, cy, scr: T.map(t => window.__c2r.toScreen([t.x, t.y])) };
+  });
+  const at = (dx, dy) => page.evaluate(([dx, dy, S]) => window.__c2r.toScreen([S.cx + dx * S.f, S.cy + dy * S.f]), [dx, dy, S]);
+  await page.click('.mode[data-mode="sketch"]');
+  // Protect the middle row of the stand: Trees (X), Alt+drag along it.
+  await step('protect', async () => { await key('x'); const a = S.scr[8], b = S.scr[15]; await altDrag(box.x + a[0] - 4, box.y + a[1], box.x + b[0] + 4, box.y + b[1]); });
+  const prot = await page.evaluate(() => window.__c2r.sketch.model.tprot.length); log('protected: ' + prot); if (!(prot >= 6 && prot <= 10)) fail('Alt+drag along the row protects the row (and not the next rows)');
+  if ((await nums()).indexOf('TREES 24 / 24') !== 0) fail('Trees 24 / 24 leads the strip');
+  // The gathering spot looks south-east down the slope.
+  await step('view', async () => { await page.click('.m-bar:not([hidden]) [data-tool="view"], .m-bar:not([hidden]) [data-xtool="view"]'); n++; const a = await at(-100, 40), b = await at(250, -260); await drag(box.x + a[0], box.y + a[1], box.x + b[0], box.y + b[1]); });
+  const v0 = (await cell('views'))?.t; log('view: ' + v0); if (!/VIEWS \d+%/.test(v0 || '')) fail('Views on the strip');
+  // A lane below the stand.
+  await step('lane', async () => { await key('d'); const a = await at(-480, 60), b = await at(420, 60); await click(box.x + a[0], box.y + a[1]); await click(box.x + b[0], box.y + b[1]); await key('Enter'); await key('Escape'); });
+  // Homes by hand along the contours between the lane and the stand: hover, 0, click.
+  await step('homes-by-hand', async () => {
+    await key('h');
+    for (const dx of [-400, -320, -240, -160, 80, 160, 240, 320]) { const p = await at(dx, 110); await page.mouse.move(box.x + p[0], box.y + p[1]); await key('0'); await click(box.x + p[0], box.y + p[1]); }
+    await key('Escape');
+  });
+  const c1 = await cell('trees'); log('trees after homes: ' + JSON.stringify(c1));
+  await shot('c1-concept-A');
+  // Option B: one more home pushed up into the protected row.
+  await step('B-home-in-drip-line', async () => { n++; await page.click('#opt-add'); await key('h'); const p = S.scr[11]; await click(box.x + p[0], box.y + p[1] + 6); await key('Escape'); });
+  const c2 = await cell('trees'); log('trees in B: ' + JSON.stringify(c2)); if (!/bad/.test(c2?.cls || '') || !/Home/.test(c2?.tip || '')) fail('a home in a drip line turns Trees red with the home named');
+  await shot('c2-concept-B');
+  await step('compare', async () => { n++; await page.click('#opt-cmp'); });
+  const cmp = await page.$eval('#opt-cmp-pop', e => e.innerText.replace(/\s+/g, ' ')); log('compare: ' + cmp.slice(0, 400)); if (!/TREES/i.test(cmp) || !/VIEWS/i.test(cmp)) fail('Trees and Views in Compare');
+  await shot('c3-compare'); await page.click('#opt-cmp');
+  await step('back-to-A', async () => { n++; await page.click('.opt-chip'); });
+};

@@ -3883,7 +3883,17 @@ function dzTreeMove(ev) {
   const gone = kind === 'bldgs' ? bldgsRemoved() : treesRemoved(), restore = st ? !st.remove : !!ev.shift || (!!keys[0] && gone.has(keys[0]));
   dz.cp3 = in3 ? { x: ev.cp.x, y: ev.cp.y } : null;
   dz.demoHover = { kind, keys: new Set(keys), restore };
-  if (st?.prot) { for (const k of keys) st.keys.add(k); dzDraw(); return; }
+  if (st?.prot) {
+    // Protecting: every tree whose crown comes within ~5 px of the cursor's path, so one sweep along a row takes the row.
+    for (const k of keys) st.keys.add(k);
+    if (ev.xy && !in3) {
+      const tol = 5 / (dzAffine(state.result).scale || 1), a = st.last || ev.xy, b = ev.xy, dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+      for (const t of dz.site.context?.trees || []) { const u = Math.max(0, Math.min(1, ((t.x - a[0]) * dx + (t.y - a[1]) * dy) / L2)); if (Math.hypot(a[0] + u * dx - t.x, a[1] + u * dy - t.y) < t.r + tol) st.keys.add(treeKey(t)); }
+      st.last = b;
+    }
+    dz.demoHover = { kind, keys: new Set(st.keys), restore: true };
+    dzDraw(); return;
+  }
   if (st) {
     for (const k of keys) {
       if (kind === 'bldgs') {
