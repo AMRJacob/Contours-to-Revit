@@ -41,6 +41,16 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: â
 | driveways | 0- / 1- / 2-car drives on a road's rows: spaces count where a stall long and no parking along that side, area in impervious and take-off, short drives amber, type swap, Shift / Alt+click a type for one side's row, a home placed on its own with its own drive to the nearest road, undo, DXF, 3D |
 | layout | the side panel folds away (\ or its tab) and comes back; the map takes the width |
 | setbacks | property line (Y) by typed sides, typed side by Tab, setback, rows kept inside / let past, buildings over the setback line counted independently, per-edge setback, a home type's own setback, site area, DXF layers, undo, from a parcel, 3D dashes |
+| trees | protected trees: Alt+click in the Trees tool, Trees kept / on the site on the strip, a road / a home in the drip line turn it red with the reason, undo, release, options keep it, a utility line through the zone (trees injected: no lidar here) |
+| views | View tool: fan from a spot, open share on the plan / card / strip, a home blocking part of it, typed angle / length / bearing, undo, options |
+| siting | a home on its own: fall tag, 0 turns it along the contours, the card's fall, 0 on a selected home, undo |
+| types | editing a type resizes every copy (rows too), own homes kept, type floors / roof, undo |
+| concept | the site-first owner meeting (Dec 25): protect a row of trees, a view, a lane, homes by hand along the contours, Option B into a drip line, Compare, 3D, DXF |
+| timeline | Year on the strip: phase years, veiled phases, tree growth by year, service life in the cost table and replacements by year (bars, click a year) |
+| landscape | meadow, woodland edge, gathering space: components, open space, hard surface, DXF; a line's length through the meadow |
+
+`run.js` opens the road card's Homes â–¸ fold before older scenarios (as for a user who opened it once); a scenario exporting
+`foldsClosed = true` (meeting) starts with it closed. Playwright's `mouse.click` ignores `modifiers`: hold Alt with `keyboard.down('Alt')`.
 
 The terrain is synthetic, the lidar point cloud is absent (that error is expected and filtered), and imagery
 is a stand-in, so screenshots show layout and behaviour, not real site data.

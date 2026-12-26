@@ -728,3 +728,108 @@ angled to the road.
 - Home types and shared-building footprints, spacing, drive width (9 ft per space unless he types one per type) and the 18 ft drive length are still placeholders, not code.
 - Unit costs, runoff C and i, hydrant reach and spacing, light spacing, minimum pipe slope and cover, and grade limits are his to enter; none ship.
 - His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).
+
+## 2026-12-25 — night 8 (v0.95.0 → v0.96.0), first night on the Dec 25 direction
+Run started 22:41 CST Dec 25. Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated.
+
+### What changed
+- **Protected trees** (A). In the Trees tool (X), **Alt+click** a tree, or **Alt+drag** along a row, to protect it (Alt again releases). A
+  protected tree is never removed by grading or parking paving. Its drip line (the crown drawn) is dashed green, and turns red, filled, when
+  anything the plan builds is inside it: a home or building, a pad, a road, parking, a drive, a walk, a utility line or service, or a grade
+  change. The sweep takes every crown within ~5 px of the cursor's path. One undo step; saved with the option and the project. Shown in plan,
+  on the 3D ground and in the proposed DXF (`L-PLNT-TREE-PROT`, `-HIT`). The tool button reads *Trees* now (it was *Remove*).
+- **Trees leads the strip**: existing trees kept / on the site, green while every protected tree is clear, red when one is reached; the hover
+  names what reaches it (*Road*, *Home A*, *grade change*…). Open space moved up beside it. Yield numbers keep their place after these
+  (right-click still picks what shows). Compare and the summary sheet carry both.
+- **View tool** (A), Landscape group: drag from a spot toward what it should look at. Rays across the fan stop at the first building, tree
+  (new, or existing and kept) or rise of ground above the line from the eye to the ground at the ray's far end; the open part is tinted, the
+  blocked part dashed grey, the share open on the plan, in its card and on the strip (*Views*, the average). Card: angle, length, bearing (typed),
+  eye height (blank = 5.5 ft, an assumed standing eye height, not from a standard — said so in the hover). DXF `L-ANNO-VIEW`. A view follows
+  the timeline year (buildings not yet built don't block; trees at that year's size).
+- **Siting a single home against the slope** (A). The Home tool's ghost carries a tag: the ground's fall under the footprint and its slope
+  across the width ↔ and depth ↕. **`0`** turns the home along the contours (width across the fall line) before you click; with a home on its
+  own selected, `0` turns it (undoable). The home card reads the same fall / slopes.
+- **Rows of homes folded** (A): in the road card, the Homes buttons and the spacing / setback / drive row sit under **Homes ▸**, closed for a
+  road with no rows, open for one that has them (and once opened it stays open).
+- **Building types that repeat** (B). Editing a type's width × depth in the Home tool now resizes every placed copy, on its own or in a road's
+  rows, each keeping its centre and turn; before, only homes placed afterwards changed. New in the Home tool ▾: the type's **floors, roof
+  shape and pitch**, followed by every copy. A home on its own can be ticked **own** in its card: type edits leave it. Type edits are one undo
+  step; home and shared-building types are now part of each option and the project's plan (before, they were global across options).
+- **One timeline, first cut** (C). A **Year** cell on the strip (once there are phases, tree growth figures or service lives): click it for a
+  slider (0–60), a typed year, *now*, and the year each phase is built (phase 1 = 0 unless typed; a phase with no year counts as built). At a
+  year, what isn't built yet is veiled on the plan, and planted trees take their size for that year from the tree card's **Planted ⌀** and
+  **grows ft / yr** (his figures; none ship) up to the crown ⌀; in 3D the height scales with the crown. The hover: homes built by then.
+- **Service lives and replacements** (C). The cost table has a **life** field (years) beside each unit cost; CSV export adds `life_years`, and
+  import reads it. None ship. Under the Year popover, a row of bars shows what is replaced in each year 0–60 (from its phase's year, every
+  life), by cost where priced, else by count; click a bar to show that year; the Year hover reads *that year: n replaced ($…)*.
+- **Utilities for concept decisions** (D): a utility line's card names the protected trees whose zone it crosses (in red) and the length it runs
+  through each landscape area (*through meadow 322 ft*).
+- **Landscape concept areas** (E): Planting tool types **Meadow**, **Woodland edge** and **Gathering space** (hard surface), each with its own
+  components (seed mix, blanket, mown edge / trees, mulch, groundcover / paving, base, seating, shade, lighting; no costs), in Open space,
+  plan and DXF (`L-PLNT-MDOW`, `L-PLNT-WOOD`, `L-SITE-GATH`).
+- **Tool options open at the top of the toolbar** instead of beside the tool's button: the Home tool's bar used to sit across the middle-left of
+  the map (with ▾ open it ran the full width), where clicks meant for the site landed on it.
+
+### Controls moved / added (all existing functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| Homes along a road (type buttons, L / R / Both, spacing, setback, drives) | road card, always shown | road card › Homes ▸ (open when the road has rows) |
+| Remove trees tool | toolbar *Remove* | toolbar *Trees* (same key X; Alt protects) |
+| Tool option bars | beside each tool's button | at the top of the toolbar |
+| Trees, Open space on the strip | Open space after Impervious | first two cells |
+| Type width × depth | homes placed after | every copy (own homes excepted) |
+| View, Year, life, own, planted ⌀ / growth, 0 (turn along contours), type floors / roof | — | new |
+
+### Ease-of-use run
+Owner meeting as before (`meeting`, developer path, mouse and keys): property line 8 / 0.50 s · road 9 / 0.81 s · **homes 3 / 0.50 s (one more:
+opening Homes ▸)** · parking along 1 / 0.25 s · drives 1 / 0.15 s · main 5 / 0.43 s · services + hydrants 7 / 0.60 s · community + lot 6 / 0.84 s ·
+playground 4 / 0.84 s · pond 3 / 2.04 s · B swing road 4 / 1.26 s · C swap type 2 / 0.45 s · D bigger pond 4 / 1.00 s · compare 1 / 0.39 s · back to A 1 /
+0.60 s · fit 2 / 0.52 s · E mix 4 / 0.90 s — all passing.
+New site-first run (`concept`; 24 stand-in trees, since the harness has no lidar): protect a row 2 / 1.06 s (8 trees) · view from the gathering
+spot 2 / 0.90 s · lane 5 / 0.25 s · 8 homes by hand along the contours (hover, 0, click each) 18 / 1.0 s · Option B, one home into a drip line 4 /
+0.29 s (Trees red, *Home A* on the hover) · compare 1 / 0.19 s · back to A 1 / 0.28 s.
+Friction found and fixed: the sweep only took crowns directly under the cursor (3 of 8 in a row); the Trees tool said *Remove* and protection had
+no place; automatic rows were the first thing in the road card; nothing showed how a home sits on the slope before placing it; type size edits
+reached only homes placed later and weren't undoable; the Home tool's option bar covered the map where homes were being placed (clicks fell on
+it); adding the View tool to the Site group widened the toolbar to three columns (moved to Landscape, back to two).
+Still open: Compare shows the Trees state by colour only (how many protected trees are reached is on the hover); the view fan looks at the
+ground at its far end, so a one-storey home in front of a rising slope doesn't block it (geometrically right, but a distant-view target
+height may be wanted); the existing-tree layer isn't redrawn for trees injected after a survey (harness only).
+
+### Checks
+- All 36 harness scenarios pass with no console errors (new: trees, views, siting, types, concept, timeline, landscape; changed: meeting opens
+  Homes ▸; `run.js` opens that fold for the older scenarios, as for a user who opened it once). Run three at a time, `budget`, `dims` and
+  `setbacks` timed out once under load and passed alone; `structures` and `village` failed on the three-column toolbar (clicks under the Home bar)
+  and passed after the View tool moved. After the version bump: exports, meeting, concept, toolbar, trees re-run, passing.
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to v0.95.0 on the synthetic site with an empty Sketch
+  (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c / 9098e3c68bbf).
+- Numbers checked in the scenarios: protected zone = crown radius; a road / a home / a grade change inside it named on the hover; a protected
+  tree survives a click and the road's grading; tree 6 ft + 1.5 ft / yr = 13.5 ft at year 5 and capped at its 30 ft crown at year 20; phase 2 at
+  year 8: 2 of 4 homes at year 5, 4 of 4 at 20; life 10 yr: replacements at 10, 20 … 60 (phase 1) and 18, 28 … 58 (phase 2), $200 at year 20 for
+  two homes at $100; a line across a 322 ft meadow reads 322 ft; `0` leaves 0.01 % across the width (6 % before); type width 16 → 22 ft on 32
+  copies, the own home 16, centres unchanged, undo back to 16; a typed view of 90° × 600 ft at bearing 0 points due north 600.0 ft.
+- In-page medians (ms), v0.95.0 / v0.96.0 alternated: metrics 6.3 / 5.9, 5.9 / 6.2 · take-off 0.8 / 0.8, 0.7 / 1.3 · option switch 32.8 / 31.2,
+  32.5 / 32.4 · undo + redo 10.9 / 9.9, 10.9 / 8.8 · frame 16.2 / 17.7, 21.5 / 25.8 — same within noise.
+- Screenshots looked at: protected rings green / red in plan and on the 3D ground, the strip with Trees first, the view fan (blocked by ground,
+  then typed), the fall tag and a home turned along the contours, the Home option bar at the top, the Year popover with phase years and
+  replacement bars, veiled phase-2 homes, meadow / woodland / gathering areas, Compare with Trees and Views.
+- Not verified: real lidar trees on the live site (the harness has none; trees were injected), a real GPU, mobile / touch (Alt+drag has no touch
+  equivalent yet), the Revit plugin, the new DXF layers in AutoCAD / Revit, the sheet on paper, Cmd on a Mac.
+
+### Ship
+- See the Ship note appended below this entry.
+
+### Sources
+- None new tonight. The 5.5 ft eye height is an assumption (said so in its hover), not a sourced figure.
+
+### Next
+- (B) porch / decks, FFE and components per type; a type editor card of its own.
+- (C) Year in 3D (phasing), lifespans for components / MEP by building type (his figures), replacement CSV by year.
+- (D) capacity and length per phase per line; (E) concept areas on the summary sheet; touch equivalent for Alt+drag protect.
+
+### Needs Jacob
+- Service lives, tree growth figures and unit costs are his to enter; none ship.
+- Whether the protected zone should be the drip line (as built) or a radius from trunk size (needs a cited method and a trunk size per tree;
+  lidar gives crowns, not trunks).
+- Eye height for views (5.5 ft assumed until he types one).
+- His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).

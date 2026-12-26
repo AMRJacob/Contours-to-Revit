@@ -106,6 +106,18 @@ behind ▾; (B) repeatable building types with a type editor; (C) one timeline: 
 gathering spaces) carried into plan, 3D and sheet. Everything already built stays reachable. The list below is kept as the record of the
 Dec 18 scope.
 
+Status after night 8 (v0.96.0), against the Dec 25 order: (A) **protected trees** (Trees tool, Alt+click / Alt+drag; drip line green / red
+when anything is built, paved, laid or regraded inside it; never removed by grading or paving; plan, 3D ground, DXF), **Trees kept / on the site
+leads the strip** with Open space next, **View tool** (Landscape group: a fan from a spot, open share past buildings / trees / ground, typed angle,
+length, bearing, eye; strip, Compare, DXF), **siting a single home against the slope** (fall / slope tag on the ghost and in the card; `0` turns it
+along the contours), **rows of homes folded under Homes ▸ in the road card** — done. (B) **type edits follow every placed copy** (width × depth,
+floors, roof; rows too; a home ticked *own* keeps its shape), type edits undoable, home types saved per option — done; porch / decks, FFE and
+components per type still open. (C) first cut: **Year on the strip** (plan n years out: phases not yet built veiled, planted trees at their size
+from his planted ⌀ + ft / yr, phase years), **service life per take-off line** (cost table, CSV `life_years`) and **replacements by year** (bars
+under Year, cost where priced) — done; Year in 3D for phasing, plant growth by species with a cited source, and MEP / component lifespans by
+building type still open. (D) utility card names protected trees and landscape areas a line runs through — done; capacity per phase open.
+(E) meadow, woodland edge and gathering space as landscape areas — done; carried into the sheet only as Open space so far.
+
 1. **Interface overhaul (first, and revisited every night).**
    - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.
    - Each tool's essentials in a slim context bar; esoteric options in a ▾ drop-down. Collapse the long side panel: Existing-site setup/export become a menu, not the main view.
