@@ -1124,6 +1124,14 @@ export function createSketch(ctx) {
     return best || I.c;
   }
   function drawLabels3d(g) {
+    // Protected trees' zones on the ground: dashed, green while clear, red where the plan reaches them.
+    for (const z of ctx.protTrees?.() || []) {
+      const Q = Array.from({ length: 33 }, (_, k) => { const a = k / 32 * Math.PI * 2, p = [z.x + z.r * Math.cos(a), z.y + z.r * Math.sin(a)]; return scr(p, zGround(p) + 0.3 * outPerFt()); });
+      if (Q.some(q => !q)) continue;
+      g.beginPath(); Q.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]));
+      g.setLineDash([]); g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,0.45)'; g.stroke();
+      g.setLineDash([6, 4]); g.lineWidth = 2; g.strokeStyle = z.hit ? '#f05252' : '#4ade80'; g.stroke(); g.setLineDash([]);
+    }
     if (!showTags()) return;
     for (const l of sk.model.lots) {
       const L = lotLayout(l), c = centroid(l.pts);
@@ -1878,7 +1886,7 @@ export function createSketch(ctx) {
     bar.querySelectorAll('.sk-fly').forEach(f => {
       f.hidden = f.dataset.for === 'style' ? t === 'select' : f.dataset.for !== t;
       f.querySelector('.dg-row')?.toggleAttribute('hidden', t === 'paint');
-      if (!f.hidden) { const b = bar.querySelector(`[data-tool="${f.dataset.for === 'style' ? 'arrow' : t}"]`); f.style.top = `${b.offsetTop}px`; }
+      if (!f.hidden) { const b = bar.querySelector(`[data-tool="${f.dataset.for === 'style' ? 'arrow' : t}"]`); f.style.top = "0px"; void b; }
     });
     bar.querySelectorAll('.sk-u').forEach(u => { u.textContent = uLen(); });
     setShape(sk.shape, true);

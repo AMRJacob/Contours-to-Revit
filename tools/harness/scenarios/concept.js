@@ -35,7 +35,7 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
     for (const dx of [-400, -320, -240, -160, 80, 160, 240, 320]) { const p = await at(dx, 110); await page.mouse.move(box.x + p[0], box.y + p[1]); await key('0'); await click(box.x + p[0], box.y + p[1]); }
     await key('Escape');
   });
-  const c1 = await cell('trees'); log('trees after homes: ' + JSON.stringify(c1));
+  const c1 = await cell('trees'); log('trees after homes: ' + JSON.stringify(c1)); if (await page.evaluate(() => window.__c2r.sketch.model.masses.length) !== 8) fail('eight homes placed by hand');
   await shot('c1-concept-A');
   // Option B: one more home pushed up into the protected row.
   await step('B-home-in-drip-line', async () => { n++; await page.click('#opt-add'); await key('h'); const p = S.scr[11]; await click(box.x + p[0], box.y + p[1] + 6); await key('Escape'); });
@@ -45,6 +45,7 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   const cmp = await page.$eval('#opt-cmp-pop', e => e.innerText.replace(/\s+/g, ' ')); log('compare: ' + cmp.slice(0, 400)); if (!/TREES/i.test(cmp) || !/VIEWS/i.test(cmp)) fail('Trees and Views in Compare');
   await shot('c3-compare'); await page.click('#opt-cmp');
   await step('back-to-A', async () => { n++; await page.click('.opt-chip'); });
+  await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1500); await page.evaluate(() => { const S = window.__c2r.sketch, b = S.extent(), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; window.__c2r.v3().aim([...c, window.__c2r.dz.design.proposedAt(...c)], (b[2] - b[0]) / 2.2, -25, 35); }); await page.waitForTimeout(600); await shot('c4-3d'); await page.click('.tab[data-view="map"]'); await page.waitForTimeout(400);
   const dx = await page.evaluate(() => { const L = window.__c2r.sketch.dxfItems().map(x => x.layer); return ['L-ANNO-VIEW', 'L-PLNT-TREE-PROT', 'L-PLNT-TREE-PROT-HIT'].map(k => L.filter(l => l === k).length); });
   log('DXF view / protected / reached: ' + dx.join(' / ')); if (!(dx[0] === 1 && dx[1] >= 6 && dx[2] === 0)) fail('view and protected zones in the proposed DXF (none reached in A)');
 };
