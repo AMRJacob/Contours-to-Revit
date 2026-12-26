@@ -1549,6 +1549,19 @@ export function createSketch(ctx) {
     const hw = T.w * perFt() / 2, hd = T.d * perFt() / 2;
     return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([x, y]) => [c[0] + x * ca - y * sa, c[1] + x * sa + y * ca]);
   }
+  /** Turn (degrees) that lays a home's width along the contours at c: across the fall line (null on flat ground). */
+  function contourRot(c) {
+    const h = 10 * perFt(), gx = zGround([c[0] + h, c[1]]) - zGround([c[0] - h, c[1]]), gy = zGround([c[0], c[1] + h]) - zGround([c[0], c[1] - h]);
+    if (Math.hypot(gx, gy) < 1e-6) return null;
+    return ((Math.atan2(gx, -gy) * 180 / Math.PI) + 360) % 360;
+  }
+  /** The ground under a footprint: fall (output units, highest corner − lowest) and the slope along its width and depth (%). */
+  function siteFall(P) {
+    const z = P.map(zGround), fall = Math.max(...z) - Math.min(...z), W = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) / perFt() * outPerFt(), D = Math.hypot(P[3][0] - P[0][0], P[3][1] - P[0][1]) / perFt() * outPerFt();
+    const sw = Math.abs((z[1] + z[2]) - (z[0] + z[3])) / 2 / (W || 1) * 100, sd = Math.abs((z[3] + z[2]) - (z[0] + z[1])) / 2 / (D || 1) * 100;
+    return { fall, sw, sd };
+  }
+  const fallTag = F => `${fmtLen(F.fall / outPerFt() * perFt())} fall · ${F.sw.toFixed(0)}% ↔ ${F.sd.toFixed(0)}% ↕`;
   /** On-centre spacing along a row (feet): typed, else the type's width + 10 ft (a placeholder gap). */
   const homeOC = T => Math.max(T.w + 2, sk.homeOC || T.w + 10);
   /** Centres of a row from a to b (native), one every on-centre spacing. */
@@ -1736,6 +1749,7 @@ export function createSketch(ctx) {
       if (sPath(g, P, zf, true)) { g.fillStyle = colorOf(scheme(), 'residential'); g.globalAlpha = 0.5; g.fill(); g.globalAlpha = 1; g.setLineDash([5, 3]); g.strokeStyle = ORANGE; g.lineWidth = 2; g.stroke(); g.setLineDash([]); }
     }
     if (d?.row) { const q = scr(d.b); if (q) tag(g, q, `${cs.length} × ${T.code || T.id} @ ${fmtLen(homeOC(T) * perFt())}`); }
+    else if (cs.length === 1 && !sk.v3) { const P = homeRing(cs[0], T), q = scr(P[2]); if (q) tag(g, [q[0] + 6, q[1] + 14], fallTag(siteFall(P))); }
   }
   function buildBar() {
     const T = tools();
@@ -2235,7 +2249,7 @@ export function createSketch(ctx) {
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
       const I = info(o), fl = cardEl.querySelector('[data-o="floors"]');
       if (fl) fl.textContent = String(I.floors);
-      read.textContent = I.sheet ? fmtArea(area(I.foot) * sfPerNative2()) : `${fmtArea(massGfa(o))} total · ${I.floors ? `${fmtArea(I.P[0].area * sfPerNative2())} ground floor · ` : ''}${fmtLen(I.zmax)} tall`;
+      read.textContent = (I.sheet ? fmtArea(area(I.foot) * sfPerNative2()) : `${fmtArea(massGfa(o))} total · ${I.floors ? `${fmtArea(I.P[0].area * sfPerNative2())} ground floor · ` : ''}${fmtLen(I.zmax)} tall`) + (o.home && o.prm?.pts?.length === 4 ? ` · ${fallTag(siteFall(o.prm.pts))}` : '');
     } else if (kind === 'lot') {
       const Lr = lotLayout(o);
       read.textContent = `${Lr.total} spaces (${Lr.acc} accessible${Lr.van ? `, ${Lr.van} van` : ''}) · ${Math.round(area(o.pts) * sfPerNative2() / Math.max(1, Lr.total))} sf per space${o.gr && ctx.autoOut?.(o.id) ? ` · ${(ctx.autoOut(o.id).slope * 100).toFixed(1)}%` : ''}`;
@@ -3791,6 +3805,8 @@ export function createSketch(ctx) {
     if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'y') { e.preventDefault(); doRedo(); return true; }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (sk.tool === 'home' && (k === '[' || k === ']')) { e.preventDefault(); sk.homeRot = (sk.homeRot + (k === ']' ? 15 : 345)) % 360; homeFlyRefresh(); draw(); return true; }
+    if (sk.tool === 'home' && k === '0' && sk.homeAt) { e.preventDefault(); const r = contourRot(sk.homeAt); if (r != null) { sk.homeRot = Math.round(r); homeFlyRefresh(); draw(); } return true; }
+    if (k === '0' && sk.set === 'sketch' && sk.tool === 'select' && sk.sel?.kind === 'mass') { const m = findSel(); if (m?.home && m.prm?.pts && !m.rd) { e.preventDefault(); const P = m.prm.pts, c = [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2], r = contourRot(c); if (r == null) return true; before(); const keep = sk.homeRot; sk.homeRot = r; m.prm.pts = homeRing(c, homeTypeOf(m.home)); regen(m); sk.homeRot = keep; changed(); return true; } }
     if (sk.tool === 'home' && /^[1-9]$/.test(k) && homeTypes()[Number(k) - 1]) { e.preventDefault(); sk.homeType = homeTypes()[Number(k) - 1].id; sk.shared = null; homeFlyRefresh(); draw(); return true; }
     if (k === 'Tab' && sk.set === 'sketch' && !sk.draw && !e.shiftKey) { const L = selDims(); if (L.length) { e.preventDefault(); openDim(L[0]); return true; } }
     if (k.toLowerCase() === 'z' && sk.set === 'sketch') { e.preventDefault(); setGrid(!sk.grid); return true; }
