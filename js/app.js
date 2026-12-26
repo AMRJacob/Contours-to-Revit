@@ -4207,10 +4207,10 @@ const MAP_TOOLS = [
   { g: 'Roads', t: [['sketch', 'drive'], ['sketch', 'radius'], ['sketch', 'walk']] },
   { g: 'Parking', t: [['sketch', 'lot'], ['sketch', 'island']] },
   { g: 'Buildings', t: [['sketch', 'home'], ['sketch', 'mass'], ['sketch', 'pen'], ['sketch', 'point'], ['sketch', 'push'], ['sketch', 'slope']] },
-  { g: 'Landscape', t: [['sketch', 'plant'], ['sketch', 'tree'], ['design', 'trees']] },
+  { g: 'Landscape', t: [['sketch', 'plant'], ['sketch', 'tree'], ['design', 'trees'], ['sketch', 'view']] },
   { g: 'Water', t: [['design', 'pond'], ['design', 'swale']] },
   { g: 'Utilities', t: [['sketch', 'util']] },
-  { g: 'Site', t: [['sketch', 'bound'], ['design', 'bldgs'], ['sketch', 'view']] },
+  { g: 'Site', t: [['sketch', 'bound'], ['design', 'bldgs']] },
 ];
 var dzBar = document.createElement('div'); dzBar.className = 'sketch-bar dz-bar m-bar'; dzBar.hidden = true;
 var dzOpts = document.createElement('div'); dzOpts.className = 'dz-opts'; dzOpts.hidden = true;

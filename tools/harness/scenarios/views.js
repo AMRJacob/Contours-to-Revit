@@ -1,4 +1,4 @@
-// Views: the View tool (Site group) drags a fan from a spot; the open share reads on the plan, in the card and on the strip;
+// Views: the View tool (Landscape group) drags a fan from a spot; the open share reads on the plan, in the card and on the strip;
 // a home set in front of it blocks part of it (named on the hover); typed angle / length / bearing; undo; options keep it.
 module.exports = async ({ page, shot, log, errors, timings }) => {
   const box = await page.locator('#map').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
