@@ -2763,6 +2763,7 @@ const sketch = createSketch({
   mode: () => dz.mode,
   onNumbers: () => optLater(),
   protTrees: () => treeProtInfo()?.list || [],
+  viewTrees: () => { const site = state.result, T = site?.context?.trees; if (!T?.length || !visibility.trees) return []; const rm = dz.site === site && dz.design ? treesRemoved() : TREE_EMPTY; return T.filter(t => !rm.has(treeKey(t))).map(t => ({ x: t.x, y: t.y, r: t.r, top: t.z + t.h })); },
   onChange: () => { projTouch(); optLater(); syncWalkGrades(); syncAuto(); try { dzTreeSummary(); } catch { /* (before the design is set up) */ } v3Dirty(); if (sunS?.on) sunLater(); dgMapStyle(); if (windS?.on) windKick(); if (dz.mode === 'design') dzDraw(); },
   // Diagram paint bucket: keys for existing trees and buildings, and what's under a plan point.
   treeKey: t => treeKey(t),
@@ -4199,7 +4200,7 @@ const MAP_TOOLS = [
   { g: 'Landscape', t: [['sketch', 'plant'], ['sketch', 'tree'], ['design', 'trees']] },
   { g: 'Water', t: [['design', 'pond'], ['design', 'swale']] },
   { g: 'Utilities', t: [['sketch', 'util']] },
-  { g: 'Site', t: [['sketch', 'bound'], ['design', 'bldgs']] },
+  { g: 'Site', t: [['sketch', 'bound'], ['design', 'bldgs'], ['sketch', 'view']] },
 ];
 var dzBar = document.createElement('div'); dzBar.className = 'sketch-bar dz-bar m-bar'; dzBar.hidden = true;
 var dzOpts = document.createElement('div'); dzOpts.className = 'dz-opts'; dzOpts.hidden = true;
@@ -5366,6 +5367,7 @@ function planMetrics() {
     const os = sketch.openSf?.() || 0; if (os > 0 && m.acres) m.openPct = Math.min(100, os / (m.acres * SQFT_PER_ACRE) * 100);
     const P = sketch.phases(); if (P.length > 1) m.phHomes = P.map(p => sketch.model.masses.filter(o => o.home && sketch.phaseOf(o) === p).length);
     { const c = new Map(); for (const q of sketch.model.masses) if (q.home) c.set(q.home, (c.get(q.home) || 0) + 1); if (c.size > 1) m.mix = [...c].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([t, n]) => `${t} ${n}`).join(' · '); }   // homes by type
+    { const V = sketch.viewStats(); if (V.length) m.views = V; }
     { const T = treeProtInfo(); if (T?.site_n) { m.treesN = T.site_n; m.treesKept = T.kept; m.protN = T.n; m.protReached = T.reached; m.plantedN = sketch.model.trees.length;
       const hit = T.list.filter(z => z.hit), why = new Map(); for (const z of hit) for (const w of z.why) why.set(w, (why.get(w) || 0) + 1);
       m.treeTip = `Existing trees kept / on the site${m.plantedN ? ` · ${fmt(m.plantedN, 0)} new` : ''}${T.n ? ` · ${fmt(T.n, 0)} protected${hit.length ? `, ${fmt(hit.length, 0)} reached: ${[...why].slice(0, 4).map(([w, n]) => n > 1 ? `${w} ×${n}` : w).join(', ')}` : ', all clear'}` : ''}`; } }
@@ -5454,6 +5456,7 @@ function metricCells(m) {
   const u = m.u || state.result?.units || 'ft', cells = [];   // (m.units = homes)
   if (m.treesN) cells.push(['trees', 'Trees', `${fmt(m.treesKept, 0)} / ${fmt(m.treesN, 0)}`, m.protReached ? 'bad' : m.protN ? 'ok' : '', m.treeTip || '']);
   if (m.openPct != null) cells.push(['open', 'Open space', `${fmt(m.openPct, m.openPct < 10 ? 1 : 0)}%`, '', 'Landscape areas drawn (beds, lawn, patios, playgrounds, dog parks, gardens, rain gardens) ÷ site area — not a code definition']);
+  if (m.views?.length) cells.push(['views', 'Views', `${fmt(m.views.reduce((t, v) => t + v.open, 0) / m.views.length * 100, 0)}%`, '', `Open share of ${m.views.length === 1 ? 'the view' : `the ${m.views.length} views (average)`}: ${m.views.map(v => v.read).join(' | ')}`]);
   if (m.units) {
     cells.push(['units', 'Homes', fmt(m.units, 0), '', m.mix ? `by type: ${m.mix}` : '']);
     if (m.mix) cells.push(['mix', 'Home mix', m.mix, '']);       // Compare and the sheet (on the strip: the Homes hover)

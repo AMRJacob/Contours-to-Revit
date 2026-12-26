@@ -35,6 +35,7 @@ const TOOLS = [
   { id: 'tree', key: 'T', label: 'Tree', icon: '<circle cx="12" cy="10" r="7"/><path d="M12 17v4M9 10a3 3 0 0 1 3-3" opacity=".7"/>' },
   { id: 'dim', key: 'R', group: 'Annotate', label: 'Dimension', icon: '<path d="M3 8v8M21 8v8M3 12h18"/><path d="M5 14l-4-4M23 14l-4-4" opacity=".7"/>' },
   { id: 'bound', key: 'Y', label: 'Property', icon: '<path d="M4 5h16v14H4z" stroke-dasharray="6 2 1.5 2"/><path d="M8 9h8v6H8z" opacity=".55" stroke-dasharray="2 2"/>' },
+  { id: 'view', key: '', label: 'View', icon: '<path d="M4 18L20 6M4 18l16 4" opacity=".55"/><path d="M4 18l15-6" stroke-dasharray="2 2"/><circle cx="4" cy="18" r="1.8" fill="currentColor"/>' },
   { id: 'util', key: 'N', label: 'Utility', icon: '<path d="M3 17h6l3-8 3 8h6" stroke-dasharray="3 2"/><circle cx="12" cy="9" r="1.6" fill="currentColor"/>' },
 ];
 // Utility lines (schematic). Colours: APWA Uniform Color Code for marking underground utilities.
@@ -136,6 +137,7 @@ const HINTS = {
   island: 'Drag or click out a planter island — it snaps to stall lines, aisles and the lot edge; the stalls under it go away.',
   walk: 'Drag a straight sidewalk, or click points and double-click. Set the width in the box. It snaps to lots, blocks and the site lines.',
   plant: 'Drag a rectangle or click an outline and double-click: a planting bed or lawn.',
+  view: 'Drag from a spot toward what it should look at: the fan shows what stays open — buildings, trees (new and existing) and the ground that rise above the line of sight block it. Angle, length, bearing and eye height in its card.',
   tree: 'Click to plant a tree (the crown size in the box), or drag out its crown. Alt+drag a tree with Select to copy it.',
   drive: 'Drag a straight drive aisle, or click points and double-click. It snaps to aisle centres and lot edges; stalls it crosses are cleared; an end off the paving gets a curb cut.',
 };
@@ -144,7 +146,7 @@ const DEFAULT_RATIOS = {   // examples only — every jurisdiction sets its own
   civic: { mode: 'ksf', r: 2.5 }, hospitality: { mode: 'unit', r: 1, unitSf: 450 }, mixed: { mode: 'ksf', r: 3 },
   industrial: { mode: 'ksf', r: 1 }, parking: { mode: 'ksf', r: 0 },
 };
-const LISTS = { bound: 'bounds', dim: 'dims', upt: 'upts', util: 'utils', mass: 'masses', lot: 'lots', island: 'islands', drive: 'drives', note: 'notes', walk: 'walks', plant: 'plants', tree: 'trees', revit: 'rvbs' };
+const LISTS = { bound: 'bounds', dim: 'dims', upt: 'upts', util: 'utils', mass: 'masses', lot: 'lots', island: 'islands', drive: 'drives', note: 'notes', walk: 'walks', plant: 'plants', tree: 'trees', revit: 'rvbs', view: 'views' };
 const svg = i => `<svg viewBox="0 0 24 24">${i}</svg>`;
 const ORANGE = '#e8913f';
 
@@ -162,7 +164,7 @@ export function createSketch(ctx) {
   /** What the Home tool places: the chosen shared building, else the home type. */
   const placeT = () => (sk.shared && sharedOf(sk.shared)) || homeTypeOf(sk.homeType);
   function blank() {
-    return { v: 3, masses: [], lots: [], islands: [], drives: [], notes: [], walks: [], plants: [], trees: [], rvbs: [], utils: [], upts: [], dims: [], bounds: [], tprot: [], dg: { ...DG0 }, paint: {}, scheme: JSON.parse(JSON.stringify(BUILTIN_SCHEMES[0])), ratios: JSON.parse(JSON.stringify(DEFAULT_RATIOS)) };
+    return { v: 3, masses: [], lots: [], islands: [], drives: [], notes: [], walks: [], plants: [], trees: [], rvbs: [], utils: [], upts: [], dims: [], bounds: [], tprot: [], views: [], dg: { ...DG0 }, paint: {}, scheme: JSON.parse(JSON.stringify(BUILTIN_SCHEMES[0])), ratios: JSON.parse(JSON.stringify(DEFAULT_RATIOS)) };
   }
   const scheme = () => sk.model.scheme;
   const uid = () => Math.random().toString(36).slice(2, 9);
@@ -669,7 +671,7 @@ export function createSketch(ctx) {
   }
 
   // ---------------------------------------------------------------- undo / change
-  const SAVED = ['masses', 'lots', 'islands', 'drives', 'notes', 'walks', 'plants', 'trees', 'rvbs', 'utils', 'upts', 'dims', 'bounds', 'tprot'];
+  const SAVED = ['masses', 'lots', 'islands', 'drives', 'notes', 'walks', 'plants', 'trees', 'rvbs', 'utils', 'upts', 'dims', 'bounds', 'tprot', 'views'];
   const SAVEDO = ['dg', 'paint'];                    // diagram colours: undoable too
   function snapshot() { return JSON.stringify(Object.fromEntries([...SAVED, ...SAVEDO].map(k => [k, sk.model[k]]))); }
   /** Take back a before() that led to no change. */
@@ -1076,6 +1078,7 @@ export function createSketch(ctx) {
       g.setLineDash([6, 4]); g.lineWidth = 2; g.strokeStyle = z.hit ? '#f05252' : '#4ade80'; g.stroke(); g.setLineDash([]);
       g.beginPath(); g.arc(q[0], q[1], 3, 0, Math.PI * 2); g.fillStyle = z.hit ? '#f05252' : '#4ade80'; g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.stroke();
     }
+    for (const v of sk.model.views || []) drawView(g, v, sk.sel?.id === v.id);
     if (showTags()) for (const m of ms) {
       if ((m.home || m.shared) && (!homeBig(m) || sk.sel?.id === m.id)) continue;          // a home too small on screen for its tag: the footprint says enough
       if (sharedSmall(g, m)) { label(g, scr(labelPt(m)), sharedOf(m.shared)?.code || massTitle(m)); continue; }
@@ -1142,7 +1145,7 @@ export function createSketch(ctx) {
   // ---------------------------------------------------------------- selection handles
   /** Handles of the selection: corners (v), edge midpoints (m), rotate (r), scale (s). Free solids: rotate and scale. */
   function handles(kind, o) {
-    if (kind === 'tree' || kind === 'upt' || kind === 'revit' || kind === 'dim') return [];
+    if (kind === 'tree' || kind === 'upt' || kind === 'revit' || kind === 'dim' || kind === 'view') return [];
     const zf = handleZ(kind, o), out = [];
     const editable = kind !== 'mass' || o.prm;
     const P = edgePts(kind, o), n = P.length, cl = closed(kind);
@@ -1198,6 +1201,7 @@ export function createSketch(ctx) {
   }
   function drawInProgress(g) {
     const d = sk.draw; if (!d) return;
+    if (d.viewDraw) { if (d.e) { drawView(g, { pts: [d.c, d.e], fov: sk.viewFov || 60 }, true); const a = scr(d.c); if (a) tag(g, a, fmtLen(Math.hypot(d.e[0] - d.c[0], d.e[1] - d.c[1]))); } return; }
     if (d.treeDraw) {
       const q = scr(d.c), e = scr([d.c[0] + d.r, d.c[1]]); if (!q || !e) return;
       const rr = Math.hypot(e[0] - q[0], e[1] - q[1]);
@@ -1267,7 +1271,7 @@ export function createSketch(ctx) {
   /** Edges of the selected item to dimension: [{ kind, id, i, a, b, L }] — a rectangle shows its two sides once. */
   function selDims() {
     const o = findSel(); if (!o || sk.set !== 'sketch') return [];
-    const kind = sk.sel.kind; if (['tree', 'upt', 'revit', 'note', 'dim'].includes(kind)) return [];
+    const kind = sk.sel.kind; if (['tree', 'upt', 'revit', 'note', 'dim', 'view'].includes(kind)) return [];
     const P = dimBase(kind, o), cl = closed(kind); if (!P || P.length < 2 || P.length > 40) return [];
     const n = isRect(P) && cl ? 2 : cl ? P.length : P.length - 1;
     return Array.from({ length: n }, (_, i) => { const a = P[i], b = P[(i + 1) % P.length]; return { kind, id: o.id, i, a, b, L: Math.hypot(b[0] - a[0], b[1] - a[1]) }; });
@@ -1737,7 +1741,7 @@ export function createSketch(ctx) {
     const T = tools();
     bar.dataset.set = sk.set;
     // Tools in groups (Building / Parking), each with its hotkey. Undo / redo are Ctrl+Z / Ctrl+Y.
-    const btn = t => `<button type="button" class="sk-tool" data-tool="${t.id}" data-tip="${sk.set === 'diagram' ? 'dg' : 'sk'}-${t.id}" aria-label="${t.label} (${t.key})">${svg(t.icon)}<kbd>${t.key}</kbd><span>${t.label}</span></button>`;
+    const btn = t => `<button type="button" class="sk-tool" data-tool="${t.id}" data-tip="${sk.set === 'diagram' ? 'dg' : 'sk'}-${t.id}" aria-label="${t.label}${t.key ? ` (${t.key})` : ''}">${svg(t.icon)}${t.key ? `<kbd>${t.key}</kbd>` : ''}<span>${t.label}</span></button>`;
     // One map toolbar for Site design and Sketch (app.js gives the layout): tools of the other mode are
     // proxies (data-xmode / data-xtool) that switch mode and tool in one click.
     const lay = sk.set === 'sketch' && sk.layout;
@@ -2038,6 +2042,10 @@ export function createSketch(ctx) {
     if (kind === 'plant') return `<div class="skc-row"><select data-k="ls">${LSCAPE.map(x => `<option value="${x.id}"${lsOf(o).id === x.id ? ' selected' : ''}>${x.label}</option>`).join('')}</select><button type="button" data-k="del" title="Delete (Del)">🗑</button></div><div class="skc-row skc-read" data-o="read"></div>
       ${['bed', 'rain'].includes(lsOf(o).id) ? `<div class="skc-row"><span title="${lsOf(o).id === 'rain' ? 'Soil media' : 'Planting mix'} depth — blank counts it by area">${lsOf(o).id === 'rain' ? 'Media' : 'Mix'} depth</span>${num('mixIn', o.mixIn ?? '', 0, 48, 1, 42)}<span>in</span><span title="Plants in the bed">Plants</span>${num('plants', o.plants ?? '', 0, 9999, 1, 50)}</div>` : ''}`;
     if (kind === 'upt') return `<div class="skc-row"><select data-k="st">${STRUCTS.map(x => `<option value="${x.id}"${o.st === x.id ? ' selected' : ''}>${x.code} · ${x.label}</option>`).join('')}</select><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>`;
+    if (kind === 'view') { const L = Math.hypot(o.pts[1][0] - o.pts[0][0], o.pts[1][1] - o.pts[0][1]) / perFt(), b = (90 - Math.atan2(o.pts[1][1] - o.pts[0][1], o.pts[1][0] - o.pts[0][0]) * 180 / Math.PI + 360) % 360;
+      return `<div class="skc-row" data-tip="view-card"><span>View</span>${num('fov', o.fov || 60, 5, 180, 5, 40)}<span>°</span>${num('vlen', Math.round(L), 10, 20000, 10, 54)}<span>${uLen()}</span><span title="Bearing of the centre line, degrees clockwise from the top of the plan">→</span>${num('vbrg', Math.round(b), 0, 360, 1, 40)}<span>°</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
+        <div class="skc-row"><span title="Eye height above the ground at the spot (blank = 5.5 ft, an assumed standing eye height, not from a standard)">Eye</span>${num('veye', o.eye ?? '', 0, 300, 0.5, 44).replace('>', ' placeholder="5.5">')}<span>${uLen()}</span></div>
+        <div class="skc-row skc-read" data-o="read"></div>`; }
     if (kind === 'tree') return `<div class="skc-row"><select data-k="form">${[['broadleaf', 'Broadleaf'], ['pine', 'Pine'], ['cedar', 'Cedar']].map(([k, l]) => `<option value="${k}"${(o.form || 'broadleaf') === k ? ' selected' : ''}>${l}</option>`).join('')}</select><span>crown ⌀</span>${num('d', o.d, 3, 120, 1, 42)}<span>height</span>${num('h', o.h, 5, 150, 1, 42)}<span>${uLen()}</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>`;
     return `<div class="skc-row"><span>Planter island</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
       <div class="skc-row skc-note skc-how">Round its corners with the Radius tool (F).</div><div class="skc-row skc-read" data-o="read"></div>`;
@@ -2221,7 +2229,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb, o.rows.L?.mix, o.rows.R?.mix], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, o.rowsOut, kind === 'bound' && overSetback().size])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb, o.rows.L?.mix, o.rows.R?.mix], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, o.rowsOut, kind === 'bound' && overSetback().size, kind === 'view' && [o.fov, o.eye, o.pts]])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + copyHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -2231,6 +2239,7 @@ export function createSketch(ctx) {
     } else if (kind === 'lot') {
       const Lr = lotLayout(o);
       read.textContent = `${Lr.total} spaces (${Lr.acc} accessible${Lr.van ? `, ${Lr.van} van` : ''}) · ${Math.round(area(o.pts) * sfPerNative2() / Math.max(1, Lr.total))} sf per space${o.gr && ctx.autoOut?.(o.id) ? ` · ${(ctx.autoOut(o.id).slope * 100).toFixed(1)}%` : ''}`;
+    } else if (kind === 'view') { const V = viewCalc(o); read.textContent = viewRead(V);
     } else if (kind === 'tree' || kind === 'upt' || kind === 'revit' || kind === 'dim') { /* nothing to read out */
     } else if (kind === 'util') {
       const G = gravity(o); const SV = o.svc && services().n.get(o.id); read.textContent = `${fmtLen(lenOf(o.pts))} long${SV ? ` · ${SV.n} services, ${fmtLen(SV.lf * perFt())}` : ''}${G ? ` · ${G.i0.toFixed(2)} → ${G.i1.toFixed(2)} at ${G.slope.toFixed(2)}% · cover ${G.cov[0].toFixed(1)} to ${G.cov[1].toFixed(1)} ${uLen()}` : ''}`; read.style.color = G && (G.low || G.shallow) ? '#ff8a8a' : '';
@@ -2388,6 +2397,13 @@ export function createSketch(ctx) {
     if (k === 'endIslands') o.endIslands = t.checked;
     if (k === 'islandEvery') o.islandEvery = Math.max(0, Math.round(v) || 0);
     if (k === 'w') o.w = sk.sel.kind === 'walk' ? Math.max(2, Math.min(40, v || 5)) : Math.max(10, Math.min(60, v || 24));
+    if (sk.sel.kind === 'view' && ['fov', 'vlen', 'vbrg', 'veye'].includes(k)) {
+      const [a, e] = o.pts, L0 = Math.hypot(e[0] - a[0], e[1] - a[1]), th0 = Math.atan2(e[1] - a[1], e[0] - a[0]);
+      if (k === 'fov') { o.fov = Math.max(5, Math.min(180, v || 60)); sk.viewFov = o.fov; }
+      if (k === 'veye') { if (Number.isFinite(v) && t.value !== '') o.eye = Math.max(0, v); else delete o.eye; }
+      const L = k === 'vlen' && v > 0 ? v * perFt() : L0, th = k === 'vbrg' && Number.isFinite(v) ? (90 - v) * Math.PI / 180 : th0;
+      o.pts[1] = [a[0] + L * Math.cos(th), a[1] + L * Math.sin(th)];
+    }
     if (k === 'd' && sk.sel.kind === 'tree') o.d = Math.max(3, Math.min(120, v || o.d));
     if (k === 'h' && sk.sel.kind === 'tree') o.h = Math.max(5, Math.min(150, v || o.h));
     if (k === 'form' && sk.sel.kind === 'tree') { o.form = t.value; sk.treeForm = t.value; }
@@ -2533,7 +2549,7 @@ export function createSketch(ctx) {
     }
     return best;
   }
-  const editable = (kind, o) => kind !== 'tree' && kind !== 'dim' && kind !== 'upt' && kind !== 'revit' && (kind !== 'mass' || !!o.prm);
+  const editable = (kind, o) => kind !== 'tree' && kind !== 'view' && kind !== 'dim' && kind !== 'upt' && kind !== 'revit' && (kind !== 'mass' || !!o.prm);
   /** The edge the Add point tool would split: any outline object or block edge. → { kind, id, i | a,b, t } */
   function pointTarget(ev) {
     let best = null;
@@ -2672,6 +2688,7 @@ export function createSketch(ctx) {
     const rb = rvHit(xy); if (rb) return { kind: 'revit', id: rb.id, z: zg };
     for (const t of sk.model.trees) if (Math.hypot(xy[0] - t.pts[0][0], xy[1] - t.pts[0][1]) < Math.max(t.d / 2 * perFt(), tol * 2)) return { kind: 'tree', id: t.id, z: zg };
     for (const st of sk.model.upts || []) if (Math.hypot(xy[0] - st.pts[0][0], xy[1] - st.pts[0][1]) < tol * 1.5) return { kind: 'upt', id: st.id, z: zg };
+    for (const v of sk.model.views || []) if (Math.hypot(xy[0] - v.pts[0][0], xy[1] - v.pts[0][1]) < tol * 3 || distSeg(xy, v.pts[0], v.pts[1]) < tol * 1.5) return { kind: 'view', id: v.id, z: zg };
     // A main beside a road's centreline: whichever line is nearer the cursor.
     const dl = P => { let m = Infinity; for (let i = 1; i < P.length; i++) m = Math.min(m, distSeg(xy, P[i - 1], P[i])); return m; };
     const un = (sk.model.utils || []).map(u => ({ u, d: dl(u.pts) })).filter(q => q.d < tol).sort((a, b) => a.d - b.d)[0];
@@ -3339,6 +3356,7 @@ export function createSketch(ctx) {
       return true;
     }
     if (t === 'util' && sk.utilPt) { const xy = groundSnap(ev, null); if (!xy) return true; before(); const o = { id: uid(), st: sk.utilPt, pts: [xy] }; (sk.model.upts ||= []).push(o); changed(); return true; }
+    if (t === 'view') { const xy = groundSnap(ev, null); if (!xy) return true; sk.draw = { viewDraw: true, c: xy, e: null, cp: [ev.sx, ev.sy] }; draw(); return true; }
     if (t === 'tree') { const xy = groundSnap(ev, null); if (!xy) return true; sk.draw = { treeDraw: true, c: xy, r: sk.treeD / 2 * perFt(), cp: [ev.sx, ev.sy] }; draw(); return true; }
     if (t === 'pen') {
       if (sk.draw?.face) {                       // clicking out a line on a face
@@ -3439,6 +3457,7 @@ export function createSketch(ctx) {
       }
       draw(); return;
     }
+    if (d?.viewDraw) { if (ev.xy) d.e = ev.xy; draw(); return; }
     if (d?.treeDraw) {
       if (!d.sized && Math.hypot(ev.sx - d.cp[0], ev.sy - d.cp[1]) > 6) d.sized = true;
       if (d.sized && ev.xy) d.r = Math.max(1.5 * perFt(), Math.hypot(ev.xy[0] - d.c[0], ev.xy[1] - d.c[1]));
@@ -3588,6 +3607,12 @@ export function createSketch(ctx) {
       placeHomes(d.row ? homeRow(d.a, d.b, placeT()) : [d.a]);
       homeFlyRefresh();
       return;
+    }
+    if (d?.viewDraw) {
+      sk.draw = null;
+      if (!d.e || Math.hypot(d.e[0] - d.c[0], d.e[1] - d.c[1]) < 10 * perFt()) { draw(); return; }
+      before(); const o = { id: uid(), pts: [d.c.slice(), d.e.slice()], fov: sk.viewFov || 60 };
+      (sk.model.views ||= []).push(o); sk.sel = { kind: 'view', id: o.id }; changed(); setTool('select'); return;
     }
     if (d?.treeDraw) {
       sk.draw = null; before();
@@ -4156,6 +4181,54 @@ export function createSketch(ctx) {
   function trees3d() {
     return sk.model.trees.map(t => ({ x: t.pts[0][0], y: t.pts[0][1], z: zGround(t.pts[0]), h: t.h * outPerFt(), r: t.d / 2 * perFt(), form: t.form || 'broadleaf', sketch: true }));
   }
+  /** A view from a spot: rays across the field of view, each clear until something rises above the line from the eye to the
+   *  ground at its far end — the ground itself, a building, a new tree or an existing one kept. { rays: [{ th, s, by }], open, by: Map }. */
+  const VIEWC = new WeakMap();
+  function viewCalc(o) {
+    const key = `${sk.ver}|${ctx.groundVer?.() || 0}|${o.pts.flat().join(',')}|${o.fov}|${o.eye}`;
+    const c0 = VIEWC.get(o); if (c0?.key === key) return c0;
+    const [a, e] = o.pts, L = Math.hypot(e[0] - a[0], e[1] - a[1]), th0 = Math.atan2(e[1] - a[1], e[0] - a[0]), fov = (o.fov || 60) * Math.PI / 180;
+    const ft = perFt(), zf = outPerFt(), z0 = zGround(a) + (o.eye ?? 5.5) * zf, N = Math.max(9, Math.min(41, Math.round((o.fov || 60) / 3) + 1)), step = Math.max(2 * ft, L / 150);
+    const M = sk.model.masses.map(m => { const F = m.prm?.pts || info(m).foot; return F?.length > 2 ? { F, b: bbox(F), top: massTop(m), label: m.home ? `Home ${m.home}` : massTitle(m) } : null; }).filter(Boolean);
+    const TR = [...sk.model.trees.map(t => ({ x: t.pts[0][0], y: t.pts[0][1], r: t.d / 2 * ft, top: zGround(t.pts[0]) + t.h * zf, label: 'new tree' })), ...(ctx.viewTrees?.() || []).map(t => ({ ...t, label: 'tree' }))];
+    const rays = [], by = new Map();
+    for (let i = 0; i < N; i++) {
+      const th = th0 - fov / 2 + fov * i / (N - 1), c = Math.cos(th), sn = Math.sin(th), zE = zGround([a[0] + L * c, a[1] + L * sn]);
+      let hit = null, s = step;
+      for (; s < L - step * 0.5 && !hit; s += step) {
+        const x = a[0] + s * c, y = a[1] + s * sn, zl = z0 + (zE - z0) * s / L;
+        if (zGround([x, y]) > zl + 0.05 * zf) { hit = 'ground'; break; }
+        for (const m of M) if (x >= m.b[0] && x <= m.b[2] && y >= m.b[1] && y <= m.b[3] && m.top > zl && inPoly(m.F, x, y)) { hit = m.label; break; }
+        if (hit) break;
+        for (const t of TR) if ((x - t.x) ** 2 + (y - t.y) ** 2 < t.r * t.r && t.top > zl) { hit = t.label; break; }
+        if (hit) break;
+      }
+      if (hit) by.set(hit, (by.get(hit) || 0) + 1);
+      rays.push({ th, s: hit ? Math.min(s, L) : L, by: hit });
+    }
+    const open = rays.filter(r => !r.by).length / rays.length;
+    const R = { key, rays, open, by, L }; VIEWC.set(o, R);
+    return R;
+  }
+  const viewRead = V => `${Math.round(V.open * 100)}% open${V.by.size ? ` · blocked: ${[...V.by].sort((p, q) => q[1] - p[1]).slice(0, 4).map(([w, n]) => `${w}${n > 1 ? ` ×${n}` : ''}`).join(', ')}` : ''}`;
+  /** A view on plan: the open part of the fan tinted, the blocked part of each ray grey, the centre line dashed. */
+  function drawView(g, o, sel) {
+    const V = viewCalc(o), a = o.pts[0], q0 = scr(a); if (!q0) return;
+    const at = (th, s) => scr([a[0] + s * Math.cos(th), a[1] + s * Math.sin(th)]);
+    const Q = V.rays.map(r => at(r.th, r.s)); if (Q.some(q => !q)) return;
+    g.save();
+    g.beginPath(); g.moveTo(q0[0], q0[1]); for (const q of Q) g.lineTo(q[0], q[1]); g.closePath();
+    g.fillStyle = 'rgba(56,189,248,0.22)'; g.fill(); g.lineWidth = sel ? 2 : 1.2; g.strokeStyle = sel ? ORANGE : 'rgba(56,189,248,0.9)'; g.stroke();
+    g.beginPath(); V.rays.forEach((r, i) => { if (!r.by) return; const e = at(r.th, V.L); if (!e) return; g.moveTo(Q[i][0], Q[i][1]); g.lineTo(e[0], e[1]); });
+    g.strokeStyle = 'rgba(160,160,160,0.55)'; g.lineWidth = 1; g.setLineDash([3, 3]); g.stroke();
+    const e = scr(o.pts[1]); if (e) { g.beginPath(); g.moveTo(q0[0], q0[1]); g.lineTo(e[0], e[1]); g.strokeStyle = 'rgba(255,255,255,0.7)'; g.setLineDash([6, 4]); g.stroke(); }
+    g.setLineDash([]);
+    g.beginPath(); g.arc(q0[0], q0[1], 4, 0, Math.PI * 2); g.fillStyle = '#38bdf8'; g.fill(); g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 1; g.stroke();
+    g.restore();
+    tag(g, [q0[0], q0[1] - 12], `${Math.round(V.open * 100)}%`);
+  }
+  /** Views: [{ id, open (0–1), read }] for the strip. */
+  function viewStats() { return (sk.model.views || []).map(v => { const V = viewCalc(v); return { id: v.id, open: V.open, read: viewRead(V) }; }); }
   /** What the plan puts inside a circle (native x, y, r): [{ kind, label }] — buildings, paving, walks, utility lines and services.
    *  For protected trees: anything built inside the protected zone. Cached per plan version; candidates found by box first. */
   function treeHits(x, y, r) {
@@ -4215,7 +4288,7 @@ export function createSketch(ctx) {
     },
     /** Select an item ({ kind, id }) or nothing (null). */
     select(s) { sk.sel = s; draw(); panel(); card(); },
-    autoGrades, trees3d, exportShapes, revit3d, pavedAreas, treeHits, protKeys, toggleProt, quantities, dxfItems, imperviousSf, openSf, phases, phaseOf,
+    autoGrades, trees3d, exportShapes, revit3d, pavedAreas, treeHits, protKeys, toggleProt, viewStats, quantities, dxfItems, imperviousSf, openSf, phases, phaseOf,
     get phaseView() { return !!sk.phView; }, set phaseView(v) { sk.phView = !!v; draw(); },
     /** Rational Method inputs (the user's own): { ci, cp, i } — C for hard surface, C for the rest, intensity in/hr. */
     get runoff() { return sk.model.runoff || {}; },
