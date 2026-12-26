@@ -673,11 +673,11 @@ export function createSketch(ctx) {
   // ---------------------------------------------------------------- undo / change
   const SAVED = ['masses', 'lots', 'islands', 'drives', 'notes', 'walks', 'plants', 'trees', 'rvbs', 'utils', 'upts', 'dims', 'bounds', 'tprot', 'views'];
   const SAVEDO = ['dg', 'paint'];                    // diagram colours: undoable too
-  function snapshot() { return JSON.stringify(Object.fromEntries([...SAVED, ...SAVEDO, 'homeTypes', 'sharedTypes'].map(k => [k, sk.model[k]]))); }
+  function snapshot() { return JSON.stringify(Object.fromEntries([...SAVED, ...SAVEDO, 'homeTypes', 'sharedTypes', 'tl'].map(k => [k, sk.model[k]]))); }
   /** Take back a before() that led to no change. */
   function unBefore() { sk.undo.pop(); ctx.onUnBefore?.(); }
   function before() { ctx.onBefore?.(); sk.undo.push(snapshot()); if (sk.undo.length > 80) sk.undo.shift(); sk.redo.length = 0; }
-  function restore(s) { const o = JSON.parse(s); for (const k of SAVED) sk.model[k] = o[k] || []; sk.model.dg = o.dg || { ...DG0 }; sk.model.paint = o.paint || {}; if (o.homeTypes) sk.model.homeTypes = o.homeTypes; if (o.sharedTypes) sk.model.sharedTypes = o.sharedTypes; if (sk.sel && !findSel()) sk.sel = null; changed(); }
+  function restore(s) { const o = JSON.parse(s); for (const k of SAVED) sk.model[k] = o[k] || []; sk.model.dg = o.dg || { ...DG0 }; sk.model.paint = o.paint || {}; if (o.homeTypes) sk.model.homeTypes = o.homeTypes; if (o.tl) sk.model.tl = o.tl; if (o.sharedTypes) sk.model.sharedTypes = o.sharedTypes; if (sk.sel && !findSel()) sk.sel = null; changed(); }
   function changed(soft = false) {
     sk.ver++;
     follow();
@@ -1059,9 +1059,19 @@ export function createSketch(ctx) {
       for (const o of [...sk.model.drives, ...sk.model.walks, ...(sk.model.utils || [])]) { if (!path(o.pts, false)) continue; g.lineWidth = sk.model.drives.includes(o) ? 9 : 4; g.globalAlpha = 0.6; g.strokeStyle = col(o); g.stroke(); g.globalAlpha = 1; }
       g.restore();
     }
+    // The year shown: what isn't built yet is veiled, with a dashed outline.
+    if (tl().y != null) {
+      g.save(); g.setLineDash([4, 4]); g.lineJoin = 'round'; g.lineCap = 'round';
+      const veil = () => { g.fillStyle = 'rgba(16,18,24,0.72)'; g.fill(); g.lineWidth = 1.2; g.strokeStyle = 'rgba(255,255,255,0.45)'; g.stroke(); };
+      for (const m of sk.model.masses) { if (builtAt(m)) continue; const P = m.prm?.pts || info(m).foot; if (P?.length > 2 && path(P)) veil(); }
+      for (const [k, arr] of [['lot', sk.model.lots], ['island', sk.model.islands], ['plant', sk.model.plants]]) for (const o of arr) if (!builtAt(o) && path(shapeOf(o, k))) veil();
+      for (const o of [...sk.model.drives, ...sk.model.walks, ...(sk.model.utils || [])]) { if (builtAt(o) || !path(o.pts, false)) continue; g.setLineDash([]); g.lineWidth = sk.model.drives.includes(o) ? 14 : 6; g.strokeStyle = 'rgba(16,18,24,0.72)'; g.stroke(); g.setLineDash([4, 4]); }
+      g.restore();
+    }
     // Trees on top: crown, a few branch strokes, trunk dot.
     for (const t of sk.model.trees) {
-      const q = scr(t.pts[0]), e = scr([t.pts[0][0] + t.d / 2 * perFt(), t.pts[0][1]]); if (!q || !e) continue;
+      if (!builtAt(t)) continue;
+      const q = scr(t.pts[0]), e = scr([t.pts[0][0] + treeDia(t) / 2 * perFt(), t.pts[0][1]]); if (!q || !e) continue;
       const rr = Math.hypot(e[0] - q[0], e[1] - q[1]), col = diagramOn() ? paintOr(`t:${treeKeyOf(t)}`) : '#3f8a4a', sel = sk.sel?.id === t.id;
       g.beginPath(); for (let k = 0; k <= 20; k++) { const a = k / 20 * Math.PI * 2, w = rr * (1 + 0.06 * Math.sin(5 * a + t.pts[0][0])); const x = q[0] + w * Math.cos(a), y = q[1] + w * Math.sin(a); k ? g.lineTo(x, y) : g.moveTo(x, y); }
       g.fillStyle = col; g.globalAlpha = 0.72; g.fill(); g.globalAlpha = 1; g.strokeStyle = sel ? ORANGE : 'rgba(20,60,30,0.9)'; g.lineWidth = sel ? 2.5 : 1; g.stroke();
@@ -2079,7 +2089,8 @@ export function createSketch(ctx) {
       return `<div class="skc-row" data-tip="view-card"><span>View</span>${num('fov', o.fov || 60, 5, 180, 5, 40)}<span>°</span>${num('vlen', Math.round(L), 10, 20000, 10, 54)}<span>${uLen()}</span><span title="Bearing of the centre line, degrees clockwise from the top of the plan">→</span>${num('vbrg', Math.round(b), 0, 360, 1, 40)}<span>°</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
         <div class="skc-row"><span title="Eye height above the ground at the spot (blank = 5.5 ft, an assumed standing eye height, not from a standard)">Eye</span>${num('veye', o.eye ?? '', 0, 300, 0.5, 44).replace('>', ' placeholder="5.5">')}<span>${uLen()}</span></div>
         <div class="skc-row skc-read" data-o="read"></div>`; }
-    if (kind === 'tree') return `<div class="skc-row"><select data-k="form">${[['broadleaf', 'Broadleaf'], ['pine', 'Pine'], ['cedar', 'Cedar']].map(([k, l]) => `<option value="${k}"${(o.form || 'broadleaf') === k ? ' selected' : ''}>${l}</option>`).join('')}</select><span>crown ⌀</span>${num('d', o.d, 3, 120, 1, 42)}<span>height</span>${num('h', o.h, 5, 150, 1, 42)}<span>${uLen()}</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>`;
+    if (kind === 'tree') return `<div class="skc-row"><select data-k="form">${[['broadleaf', 'Broadleaf'], ['pine', 'Pine'], ['cedar', 'Cedar']].map(([k, l]) => `<option value="${k}"${(o.form || 'broadleaf') === k ? ' selected' : ''}>${l}</option>`).join('')}</select><span>crown ⌀</span>${num('d', o.d, 3, 120, 1, 42)}<span>height</span>${num('h', o.h, 5, 150, 1, 42)}<span>${uLen()}</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
+      <div class="skc-row" data-tip="tree-growth"><span>Planted ⌀</span>${num('d0', o.d0 ?? '', 0, 120, 0.5, 42).replace('>', ' placeholder="—">')}<span>grows</span>${num('tg', o.g ?? '', 0, 20, 0.1, 42).replace('>', ' placeholder="—">')}<span>${uLen()} / yr</span></div>`;
     return `<div class="skc-row"><span>Planter island</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
       <div class="skc-row skc-note skc-how">Round its corners with the Radius tool (F).</div><div class="skc-row skc-read" data-o="read"></div>`;
   }
@@ -2262,7 +2273,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb, o.rows.L?.mix, o.rows.R?.mix], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, o.rowsOut, kind === 'bound' && overSetback().size, kind === 'view' && [o.fov, o.eye, o.pts], o.apart])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb, o.rows.L?.mix, o.rows.R?.mix], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, o.rowsOut, kind === 'bound' && overSetback().size, kind === 'view' && [o.fov, o.eye, o.pts], o.apart, o.d0, o.g])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + copyHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -2437,6 +2448,7 @@ export function createSketch(ctx) {
       const L = k === 'vlen' && v > 0 ? v * perFt() : L0, th = k === 'vbrg' && Number.isFinite(v) ? (90 - v) * Math.PI / 180 : th0;
       o.pts[1] = [a[0] + L * Math.cos(th), a[1] + L * Math.sin(th)];
     }
+    if ((k === 'd0' || k === 'tg') && sk.sel.kind === 'tree') { const f = k === 'd0' ? 'd0' : 'g'; if (t.value === '' || !(v > 0)) delete o[f]; else o[f] = v; }
     if (k === 'd' && sk.sel.kind === 'tree') o.d = Math.max(3, Math.min(120, v || o.d));
     if (k === 'h' && sk.sel.kind === 'tree') o.h = Math.max(5, Math.min(150, v || o.h));
     if (k === 'form' && sk.sel.kind === 'tree') { o.form = t.value; sk.treeForm = t.value; }
@@ -4218,8 +4230,21 @@ export function createSketch(ctx) {
   }
   /** New trees for the 3D view (same form as lidar trees): { x, y, z (ground), h (output units), r (native), sketch }. */
   function trees3d() {
-    return sk.model.trees.map(t => ({ x: t.pts[0][0], y: t.pts[0][1], z: zGround(t.pts[0]), h: t.h * outPerFt(), r: t.d / 2 * perFt(), form: t.form || 'broadleaf', sketch: true }));
+    return sk.model.trees.filter(builtAt).map(t => ({ x: t.pts[0][0], y: t.pts[0][1], z: zGround(t.pts[0]), h: t.h * outPerFt() * treeDia(t) / (t.d || 1), r: treeDia(t) / 2 * perFt(), form: t.form || 'broadleaf', sketch: true }));
   }
+  // ---------------------------------------------------------------- timeline: years from now
+  /** { y: year shown (null = now, everything as drawn), ph: { phase: year it is built } } — all his figures. */
+  const tl = () => (sk.model.tl ||= { y: null, ph: {} });
+  /** Year an item is built: its phase's year (phase 1 = year 0 unless typed); null = no year given. */
+  function phYear(o) { const p = phaseOf(o), y = tl().ph?.[p]; return Number.isFinite(y) ? y : p === 1 ? 0 : null; }
+  /** Built by the year shown (always, with no year shown or no year for its phase). */
+  function builtAt(o) { const Y = tl().y; if (Y == null) return true; const py = phYear(o); return py == null || py <= Y; }
+  /** A planted tree's crown ⌀ (ft) at the year shown: from its planted ⌀ growing his ft / yr up to its mature ⌀ (its crown ⌀). */
+  function treeDia(t) { const Y = tl().y; if (Y == null || !(t.d0 > 0) || !(t.g > 0)) return t.d; return Math.min(t.d, t.d0 + t.g * Math.max(0, Y - (phYear(t) ?? 0))); }
+  function setYear(y) { tl().y = Number.isFinite(y) ? Math.max(0, Math.min(200, y)) : null; sk.ver++; draw(); clearTimeout(sk.saveT); sk.saveT = setTimeout(save, 400); ctx.onNumbers?.(); clearTimeout(sk.softT); sk.softT = setTimeout(() => ctx.onChange?.(), 150); }
+  function setPhYear(p, y) { before(); const P = tl().ph ||= {}; if (Number.isFinite(y)) P[p] = Math.max(0, Math.min(200, y)); else delete P[p]; changed(); }
+  /** For the strip: homes built by the year shown / all homes. */
+  function builtHomes() { const H = sk.model.masses.filter(m => m.home); return { built: H.filter(builtAt).length, all: H.length }; }
   /** A view from a spot: rays across the field of view, each clear until something rises above the line from the eye to the
    *  ground at its far end — the ground itself, a building, a new tree or an existing one kept. { rays: [{ th, s, by }], open, by: Map }. */
   const VIEWC = new WeakMap();
@@ -4327,7 +4352,7 @@ export function createSketch(ctx) {
     },
     /** Select an item ({ kind, id }) or nothing (null). */
     select(s) { sk.sel = s; draw(); panel(); card(); },
-    autoGrades, trees3d, exportShapes, revit3d, pavedAreas, treeHits, protKeys, toggleProt, viewStats, quantities, dxfItems, imperviousSf, openSf, phases, phaseOf,
+    autoGrades, trees3d, exportShapes, revit3d, pavedAreas, treeHits, protKeys, toggleProt, viewStats, setYear, setPhYear, builtHomes, timeline: () => tl(), quantities, dxfItems, imperviousSf, openSf, phases, phaseOf,
     get phaseView() { return !!sk.phView; }, set phaseView(v) { sk.phView = !!v; draw(); },
     /** Rational Method inputs (the user's own): { ci, cp, i } — C for hard surface, C for the rest, intensity in/hr. */
     get runoff() { return sk.model.runoff || {}; },

@@ -5378,6 +5378,7 @@ function planMetrics() {
     const P = sketch.phases(); if (P.length > 1) m.phHomes = P.map(p => sketch.model.masses.filter(o => o.home && sketch.phaseOf(o) === p).length);
     { const c = new Map(); for (const q of sketch.model.masses) if (q.home) c.set(q.home, (c.get(q.home) || 0) + 1); if (c.size > 1) m.mix = [...c].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([t, n]) => `${t} ${n}`).join(' · '); }   // homes by type
     { const V = sketch.viewStats(); if (V.length) m.views = V; }
+    { const T = sketch.timeline(), P = sketch.phases(); if (T.y != null || P.length > 1 || sketch.model.trees.some(t => t.d0 > 0 && t.g > 0)) { m.year = T.y; m.built = sketch.builtHomes(); } }
     { const T = treeProtInfo(); if (T?.site_n) { m.treesN = T.site_n; m.treesKept = T.kept; m.protN = T.n; m.protReached = T.reached; m.plantedN = sketch.model.trees.length;
       const hit = T.list.filter(z => z.hit), why = new Map(); for (const z of hit) for (const w of z.why) why.set(w, (why.get(w) || 0) + 1);
       m.treeTip = `Existing trees kept / on the site${m.plantedN ? ` · ${fmt(m.plantedN, 0)} new` : ''}${T.n ? ` · ${fmt(T.n, 0)} protected${hit.length ? `, ${fmt(hit.length, 0)} reached: ${[...why].slice(0, 4).map(([w, n]) => n > 1 ? `${w} ×${n}` : w).join(', ')}` : ', all clear'}` : ''}`; } }
@@ -5466,6 +5467,7 @@ function metricCells(m) {
   const u = m.u || state.result?.units || 'ft', cells = [];   // (m.units = homes)
   if (m.treesN) cells.push(['trees', 'Trees', `${fmt(m.treesKept, 0)} / ${fmt(m.treesN, 0)}`, m.protReached ? 'bad' : m.protN ? 'ok' : '', m.treeTip || '']);
   if (m.openPct != null) cells.push(['open', 'Open space', `${fmt(m.openPct, m.openPct < 10 ? 1 : 0)}%`, '', 'Landscape areas drawn (beds, lawn, patios, playgrounds, dog parks, gardens, rain gardens) ÷ site area — not a code definition']);
+  if (m.year !== undefined) cells.push(['year', 'Year', m.year == null ? 'now' : `+${fmt(m.year, 0)}`, m.year == null ? '' : 'on', m.year == null ? '' : `Homes built by then: ${fmt(m.built?.built || 0, 0)} of ${fmt(m.built?.all || 0, 0)}`]);
   if (m.views?.length) cells.push(['views', 'Views', `${fmt(m.views.reduce((t, v) => t + v.open, 0) / m.views.length * 100, 0)}%`, '', `Open share of ${m.views.length === 1 ? 'the view' : `the ${m.views.length} views (average)`}: ${m.views.map(v => v.read).join(' | ')}`]);
   if (m.units) {
     cells.push(['units', 'Homes', fmt(m.units, 0), '', m.mix ? `by type: ${m.mix}` : '']);
@@ -5555,7 +5557,7 @@ function optRender() {
 }
 function optCompare() {
   const rows = OPTS.compare();
-  const keys = [], labels = new Map(), vals = rows.map(r => { const m = new Map(); for (const [k, l, t, st] of metricCells({ units: state.result?.units, ...r.m })) { if (!labels.has(k)) { labels.set(k, l); keys.push(k); } m.set(k, [t, st]); } return m; });
+  const keys = [], labels = new Map(), vals = rows.map(r => { const m = new Map(); for (const [k, l, t, st] of metricCells({ units: state.result?.units, ...r.m }).filter(([k]) => k !== 'year')) { if (!labels.has(k)) { labels.set(k, l); keys.push(k); } m.set(k, [t, st]); } return m; });
   // Each other option's change from the one on screen, under its figure; rows where every option is the same are dimmed.
   const num = t => { const q = String(t).replace(/,/g, '').replace(/\u2212/g, '-').match(/-?\d+(\.\d+)?/); return q ? { v: Number(q[0]), dp: (q[1] || '').length - (q[1] ? 1 : 0) } : null; };
   const ci = Math.max(0, rows.findIndex(r => r.cur));
@@ -5606,6 +5608,13 @@ document.addEventListener('mousedown', e => { if (!e.target.closest('#mstrip')) 
 // Click Impervious / Peak Q on the strip: the Rational Method inputs (the user's own C and i; nothing built in).
 $('ms-nums').addEventListener('click', e => {
   if (e.target.closest('[data-k="ph"]')) { sketch.phaseView = !sketch.phaseView; optRenderNums(); return; }
+  if (e.target.closest('[data-k="year"]')) {          // the year shown: slider, and the year each phase is built
+    const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true; if (p.hidden) return;
+    const T = sketch.timeline(), y = T.y ?? 0, P = sketch.phases();
+    p.innerHTML = `<table class="yr-pop"><tbody><tr><td style="text-align:left" data-tip="year-shown">Year</td><td><input type="range" min="0" max="60" step="1" value="${y}" data-yr="r" style="width:150px"></td><td><input type="text" inputmode="decimal" value="${T.y ?? ''}" placeholder="now" data-yr="n" style="width:44px"></td><td><button type="button" class="btn-small" data-yr="now">now</button></td></tr>`
+      + P.map(ph => `<tr><td style="text-align:left" data-tip="phase-year">Phase ${ph}</td><td colspan="2"><input type="text" inputmode="decimal" data-phy="${ph}" value="${Number.isFinite(T.ph?.[ph]) ? T.ph[ph] : ''}" placeholder="${ph === 1 ? '0' : '—'}" style="width:44px"> yr</td><td></td></tr>`).join('') + '</tbody></table>';
+    return;
+  }
   if (e.target.closest('[data-k="dens"], [data-k="far"], [data-k2="far"]')) {          // the site area behind density, FAR, impervious and Q: measured, or his own
     const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true; if (p.hidden) return;
     const r = sketch.runoff;
@@ -5623,7 +5632,14 @@ $('ms-nums').addEventListener('click', e => {
   </tbody></table>`;
   p.querySelector('input')?.focus();
 });
+$('q-pop').addEventListener('input', e => {
+  const k = e.target.dataset?.yr; if (k !== 'r') return;
+  const v = Number(e.target.value); sketch.setYear(v); const n = $('q-pop').querySelector('[data-yr="n"]'); if (n) n.value = String(v);
+});
+$('q-pop').addEventListener('click', e => { if (e.target.dataset?.yr === 'now') { sketch.setYear(null); const p = $('q-pop'); p.querySelector('[data-yr="n"]').value = ''; p.querySelector('[data-yr="r"]').value = '0'; } });
 $('q-pop').addEventListener('change', e => {
+  if (e.target.dataset?.yr === 'n') { const v = e.target.value.trim() === '' ? null : Number(e.target.value); sketch.setYear(Number.isFinite(v) ? v : null); const r = $('q-pop').querySelector('[data-yr="r"]'); if (r) r.value = String(v ?? 0); return; }
+  if (e.target.dataset?.phy) { const v = e.target.value.trim() === '' ? NaN : Number(e.target.value); sketch.setPhYear(Number(e.target.dataset.phy), v); return; }
   const t = e.target; if (!t.dataset.q) return;
   const r = { ...sketch.runoff }, n = costNum(t.value);
   if (n == null) delete r[t.dataset.q]; else r[t.dataset.q] = n;
@@ -5776,10 +5792,10 @@ async function summarySheet() {
     try { view = v3.renderImage(1410); } finally { v3.setBackdrop(null); v3.setCam(cam); }
   } catch (e) { console.warn('summary sheet: no 3D view', e); }
   if (was !== '3d') go(was);
-  const cells = metricCells(planMetrics()).map(([, l, t, st]) => [l, t, st]), rows = OPTS.compare();
+  const cells = metricCells(planMetrics()).filter(([k]) => k !== 'year').map(([, l, t, st]) => [l, t, st]), rows = OPTS.compare();
   let options = null;
   if (rows.length > 1) {
-    const keys = [], label = new Map(), vals = rows.map(r => new Map(metricCells({ units: site.units, ...r.m }).map(([k, l, t]) => { if (!label.has(k)) { label.set(k, l); keys.push(k); } return [k, t]; })));
+    const keys = [], label = new Map(), vals = rows.map(r => new Map(metricCells({ units: site.units, ...r.m }).filter(([k]) => k !== 'year').map(([k, l, t]) => { if (!label.has(k)) { label.set(k, l); keys.push(k); } return [k, t]; })));
     options = { names: rows.map(r => r.name), cur: rows.findIndex(r => r.cur), rows: keys.filter(k => k !== 'none').map(k => [label.get(k), vals.map(v => v.get(k) ?? '—')]) };
   }
   const B = budget(takeoffAll(), sketch.costs, sketch.contingency); let cost = null;
