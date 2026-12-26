@@ -15,5 +15,9 @@ module.exports = async ({ page, shot, log, errors }) => {
   if (!['meadow.seed', 'woodland.mulch', 'gather.paving', 'gather.seat'].every(k => r.keys.includes(k))) fail('their components in the take-off');
   if (!(r.imp > 0 && r.imp < r.open / 2)) fail('the gathering space alone counts as hard surface');
   if (r.dxf.length !== 3) fail('DXF layers');
-  const w = await page.$eval('.sk-fly[data-for="plant"]', e => e.getBoundingClientRect().width).catch(() => 0); log('planting bar width ' + w);
+  await page.keyboard.press('n'); await page.mouse.click(cx - 20, cy - 150); await page.mouse.click(cx + 160, cy - 150); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  await page.keyboard.press('v'); await page.mouse.click(cx - 10, cy - 150); await page.waitForTimeout(200);
+  const ur = await page.$eval('.sk-card [data-o="read"]', e => e.textContent).catch(() => ''); log('utility card: ' + ur);
+  const mft = Number((ur.match(/meadow (\d+)/) || [])[1]); const want = await page.evaluate(() => { const P = window.__c2r.sketch.model.plants[0].pts, f = window.__c2r.sketch._perFt(); return Math.abs(Math.max(...P.map(p => p[0])) - Math.min(...P.map(p => p[0]))) / f; });
+  log(`through meadow ${mft} ft, meadow width ${want.toFixed(1)} ft`); if (!(Math.abs(mft - want) <= 3)) fail('a line across the meadow: length through it');
 };

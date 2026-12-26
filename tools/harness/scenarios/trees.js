@@ -57,4 +57,10 @@ module.exports = async ({ page, shot, log, errors }) => {
   await page.click('.opt-chip'); await page.waitForTimeout(400);
   P = await page.evaluate(() => window.__c2r.sketch.model.tprot); log('back in A: ' + JSON.stringify(P)); if (P.length !== 1) fail('A keeps its protected tree');
   await shot('t3-home');
+  // A water line through the protected tree's zone: its card names it (red).
+  await page.keyboard.press('Escape'); await page.keyboard.press('n');
+  const u = await page.evaluate(({ cx, cy, f }) => [window.__c2r.toScreen([cx - 10 * f, cy + 60 * f]), window.__c2r.toScreen([cx + 10 * f, cy + 260 * f])], T);
+  await page.mouse.click(box.x + u[0][0], box.y + u[0][1]); await page.mouse.click(box.x + u[1][0], box.y + u[1][1]); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  await page.keyboard.press('v'); await page.mouse.click(box.x + (u[0][0] + u[1][0]) / 2 + 0.5, box.y + (u[0][1] * 0.8 + u[1][1] * 0.2)); await page.waitForTimeout(200);
+  const ur = await page.$eval('.sk-card [data-o="read"]', e => e.textContent).catch(() => ''); log('utility card: ' + ur); if (!/1 protected tree/.test(ur)) fail('a utility line through a protected zone says so in its card');
 };

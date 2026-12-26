@@ -2289,7 +2289,7 @@ export function createSketch(ctx) {
     } else if (kind === 'view') { const V = viewCalc(o); read.textContent = viewRead(V);
     } else if (kind === 'tree' || kind === 'upt' || kind === 'revit' || kind === 'dim') { /* nothing to read out */
     } else if (kind === 'util') {
-      const G = gravity(o); const SV = o.svc && services().n.get(o.id); read.textContent = `${fmtLen(lenOf(o.pts))} long${SV ? ` · ${SV.n} services, ${fmtLen(SV.lf * perFt())}` : ''}${G ? ` · ${G.i0.toFixed(2)} → ${G.i1.toFixed(2)} at ${G.slope.toFixed(2)}% · cover ${G.cov[0].toFixed(1)} to ${G.cov[1].toFixed(1)} ${uLen()}` : ''}`; read.style.color = G && (G.low || G.shallow) ? '#ff8a8a' : '';
+      const G = gravity(o); const SV = o.svc && services().n.get(o.id), X = utilCrossings(o); read.textContent = `${fmtLen(lenOf(o.pts))} long${SV ? ` · ${SV.n} services, ${fmtLen(SV.lf * perFt())}` : ''}${X.trees ? ` · ${X.trees} protected tree${X.trees === 1 ? '' : 's'}` : ''}${X.thru.size ? ` · through ${[...X.thru].map(([k, v]) => `${k.toLowerCase()} ${fmtLen(v * perFt())}`).join(', ')}` : ''}${G ? ` · ${G.i0.toFixed(2)} → ${G.i1.toFixed(2)} at ${G.slope.toFixed(2)}% · cover ${G.cov[0].toFixed(1)} to ${G.cov[1].toFixed(1)} ${uLen()}` : ''}`; read.style.color = (G && (G.low || G.shallow)) || X.trees ? '#ff8a8a' : '';
     } else if (kind === 'drive' || kind === 'walk') {
       let Ln = 0; for (let i = 1; i < o.pts.length; i++) Ln += Math.hypot(o.pts[i][0] - o.pts[i - 1][0], o.pts[i][1] - o.pts[i - 1][1]);
       read.textContent = kind === 'walk' ? `${fmtLen(Ln)} long · ${fmtArea(Ln * (o.w || 5) * perFt() * sfPerNative2())}` : `${fmtLen(Ln)} long · steepest ${steepest(o.pts).toFixed(1)}%${o.pk ? ` · ${roadStalls(o).stalls.length} spaces` : ''}${o.dw ? (() => { let n = 0, k = 0, b = 0; for (const m of sk.model.masses) if (m.rd === o.id) { const D = drivewayOf(m); if (D) { n += D.n; if (D.short) k++; else if (D.blocked) b++; } } return ` · ${n} in drives${k ? ` · ${k} short` : ''}${b ? ` · ${b} behind stalls` : ''}`; })() : ''}`;
@@ -4293,6 +4293,17 @@ export function createSketch(ctx) {
     g.beginPath(); g.arc(q0[0], q0[1], 4, 0, Math.PI * 2); g.fillStyle = '#38bdf8'; g.fill(); g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 1; g.stroke();
     g.restore();
     tag(g, [q0[0], q0[1] - 12], `${Math.round(V.open * 100)}%`);
+  }
+  /** What a utility line runs through: protected trees' zones (count) and landscape areas (length, by kind). */
+  function utilCrossings(u) {
+    const P = u.pts, ft = perFt(); let trees = 0; const thru = new Map();
+    for (const z of ctx.protTrees?.() || []) { let d = Infinity; for (let i = 1; i < P.length; i++) d = Math.min(d, distSeg([z.x, z.y], P[i - 1], P[i])); if (d < z.r) trees++; }
+    const areas = sk.model.plants.map(pl => ({ S: shapeOf(pl), L: lsOf(pl) })).filter(a => a.S?.length > 2);
+    if (areas.length) for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / (2 * ft)));
+      for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; for (const A of areas) if (inPoly(A.S, x, y)) { thru.set(A.L.label, (thru.get(A.L.label) || 0) + L / n / ft); break; } }
+    }
+    return { trees, thru };
   }
   /** Views: [{ id, open (0–1), read }] for the strip. */
   function viewStats() { return (sk.model.views || []).map(v => { const V = viewCalc(v); return { id: v.id, open: V.open, read: viewRead(V) }; }); }
