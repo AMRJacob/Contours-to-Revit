@@ -1540,7 +1540,7 @@ export function createSketch(ctx) {
       + `<select data-fly="shared" title="Buildings the homes share"><option value="">Other…</option>${sharedTypes().map(t => `<option value="${t.id}"${t.id === sk.shared ? ' selected' : ''}>${t.name}</option>`).join('')}</select>`
       + `<input type="number" step="1" min="8" max="80" value="${T.w}" data-fly="homeW" title="Width"><span>×</span><input type="number" step="1" min="8" max="120" value="${T.d}" data-fly="homeD" title="Depth"><span>ft</span>`
       + `<span>@</span><input type="number" step="1" min="6" max="200" value="${sk.homeOC || ''}" placeholder="${T.w + 10}" data-fly="homeOC" title="Row spacing on centre (ft)"><span>o.c.</span><button type="button" class="hm-t" data-act="homeMore" title="Parking per home, separation check, turn">▾</button>`
-      + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type"><span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span><span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span></span>`) + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span data-tip="type-dw">Drive</span><input type="number" step="0.5" min="6" max="20" value="${Number.isFinite(T.dwW) ? T.dwW : ''}" placeholder="${PARK_DEFAULTS.stallW}" data-fly="typeDw" data-tip="type-dw"><span>ft / car</span></span><span class="fly-more"><span data-tip="type-sb">SB</span><input type="number" step="1" min="0" max="500" value="${Number.isFinite(T.sb) ? T.sb : ''}" placeholder="site" data-fly="typeSb" data-tip="type-sb"><span>ft</span></span>`);
+      + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type"><span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span><span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span></span>`) + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span data-tip="type-dw">Drive</span><input type="number" step="0.5" min="6" max="20" value="${Number.isFinite(T.dwW) ? T.dwW : ''}" placeholder="${PARK_DEFAULTS.stallW}" data-fly="typeDw" data-tip="type-dw"><span>ft / car</span></span>${sh ? '' : `<span class="fly-more" data-tip="type-form"><span>Fl</span><input type="number" step="1" min="1" max="6" value="${T.floors || 1}" data-fly="typeFl"><select data-fly="typeRoof">${ROOFS.map(([k, l]) => `<option value="${k}"${(T.roof?.type || 'gable') === k ? ' selected' : ''}>${l}</option>`).join('')}</select><input type="number" step="1" min="1" max="24" value="${T.roof?.pitch ?? 6}" data-fly="typePitch" title="Roof pitch (in 12)"><span>:12</span></span>`}<span class="fly-more"><span data-tip="type-sb">SB</span><input type="number" step="1" min="0" max="500" value="${Number.isFinite(T.sb) ? T.sb : ''}" placeholder="site" data-fly="typeSb" data-tip="type-sb"><span>ft</span></span>`);
   }
   function homeFlyRefresh() { const f = bar.querySelector('[data-for="home"]'); if (f) f.innerHTML = homeFly(); }
   /** Corners of a home footprint centred at c (native units), turned by the tool's angle. */
@@ -1580,7 +1580,7 @@ export function createSketch(ctx) {
     for (const c of cs) {
       if (c.rot != null) sk.homeRot = c.rot;              // a home with its own turn (along a road)
       const at = c.c || c;
-      o = { id: uid(), use, ftf: metric() ? 3 : 10, home: T.id, prm: { pts: homeRing(at, T), floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } };
+      o = { id: uid(), use, ftf: metric() ? 3 : 10, home: T.id, prm: { pts: homeRing(at, T), floors: T.floors || 1, court: 0, step: null, roof: T.roof ? { ...T.roof } : { type: 'gable', pitch: 6 } } };
       if (sk.shared) { delete o.home; o.shared = T.id; if (uses.some(u => u.key === 'civic')) o.use = 'civic'; if (T.ftf) o.ftf = T.ftf * outPerFt(); if (T.roof === 'flat') o.prm.roof = null; }
       if (c.drv > 0) o.drv = Math.round(c.drv * 10) / 10;   // placed along a road: curb to front wall (ft)
       if (sk.phView && sk.lastPh > 1) o.ph = sk.lastPh;
@@ -1703,7 +1703,7 @@ export function createSketch(ctx) {
       const spots = homesAlong(d, side, row).map((q, j) => ({ ...q, j })).filter(q => !(mixK && mixT[q.j % mixT.length] === '-')), keep = sk.homeRot, uses = scheme().uses, use = uses.some(u => u.key === 'residential') ? 'residential' : uses[0].key;
       const made = spots.map((q, i) => {
         let m = old[i]; const like = m || old.at(-1);
-        if (!m) { m = { id: uid(), use: like?.use || use, ftf: like?.ftf || (metric() ? 3 : 10), home: mixK ? mixT[q.j % mixT.length] : row.t, prm: { floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } }; if (like) for (const k of ['comp', 'pad', 'ff', 'qtyOv']) if (like[k] != null) m[k] = JSON.parse(JSON.stringify(like[k])); if (like?.prm.roof) m.prm.roof = { ...like.prm.roof }; M.masses.push(m); }
+        if (!m) { m = { id: uid(), use: like?.use || use, ftf: like?.ftf || (metric() ? 3 : 10), home: mixK ? mixT[q.j % mixT.length] : row.t, prm: { floors: T.floors || 1, court: 0, step: null, roof: { type: 'gable', pitch: 6 } } }; { const Th = homeTypeOf(m.home); if (Th.roof) m.prm.roof = { ...Th.roof }; } if (like) for (const k of ['comp', 'pad', 'ff', 'qtyOv']) if (like[k] != null) m[k] = JSON.parse(JSON.stringify(like[k])); if (like?.prm.roof) m.prm.roof = { ...like.prm.roof }; M.masses.push(m); }
         if (mixK && row.mixOn !== mixK) m.home = mixT[q.j % mixT.length];      // a new pattern retypes the row once; a home retyped by hand afterwards keeps its type
         const Tm = homeTypeOf(m.home); sk.homeRot = q.rot;
         // A home of another type in the row keeps its front wall on the setback line.
@@ -1811,6 +1811,12 @@ export function createSketch(ctx) {
     if (t.dataset.fly === 'homePark') { const T = homeTypeOf(sk.homeType); if (t.value === '') delete T.park; else if (Number.isFinite(v) && v >= 0) T.park = v; changed(true); }
     if (t.dataset.fly === 'fhReach') { if (t.value === '' || !(v > 0)) delete sk.model.fhReach; else sk.model.fhReach = v; changed(true); }
     if (t.dataset.fly === 'typeDw') { const T = placeT(); if (t.value === '' || !(v >= 6)) delete T.dwW; else T.dwW = Math.min(20, v); changed(true); }
+    if (['typeFl', 'typeRoof', 'typePitch'].includes(t.dataset.fly) && !sk.shared) {
+      const T = placeT(), was = JSON.stringify([T.floors, T.roof]); before();
+      if (t.dataset.fly === 'typeFl') T.floors = Math.max(1, Math.min(6, Math.round(v) || 1));
+      else T.roof = { type: t.dataset.fly === 'typeRoof' ? t.value : (T.roof?.type || 'gable'), pitch: t.dataset.fly === 'typePitch' ? Math.max(1, Math.min(24, v || 6)) : (T.roof?.pitch ?? 6) };
+      if (JSON.stringify([T.floors, T.roof]) === was) unBefore(); else { typeFollow(T, false); changed(true); }
+    }
     if (t.dataset.fly === 'typeSb') { const T = placeT(); if (t.value === '' || !(v >= 0)) delete T.sb; else T.sb = v; changed(true); }
     if (t.dataset.fly === 'homeSep') { if (t.value === '' || !(v > 0)) delete sk.model.homeSep; else sk.model.homeSep = v; changed(true); }
     if (t.dataset.fly === 'homeOC') { sk.homeOC = Number.isFinite(v) && v > 0 ? v : null; draw(); }
@@ -1939,7 +1945,9 @@ export function createSketch(ctx) {
   function typeFollow(T, shared) {
     const keep = sk.homeRot;
     for (const m of sk.model.masses) {
-      if (m.apart || m.rd || (shared ? m.shared !== T.id : m.home !== T.id) || m.prm?.pts?.length !== 4) continue;
+      if (m.apart || (shared ? m.shared !== T.id : m.home !== T.id) || m.prm?.pts?.length !== 4) continue;
+      if (!shared && (m.prm.floors !== (T.floors || 1) || (T.roof && JSON.stringify(m.prm.roof) !== JSON.stringify(T.roof)))) { m.prm.floors = T.floors || 1; if (T.roof) m.prm.roof = { ...T.roof }; regen(m); }
+      if (m.rd) continue;
       const P = m.prm.pts, c = [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2];
       sk.homeRot = Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]) * 180 / Math.PI;
       m.prm.pts = homeRing(c, T); if (!shared && T.floors) m.prm.floors = T.floors; regen(m);

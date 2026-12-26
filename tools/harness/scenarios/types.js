@@ -22,6 +22,14 @@ module.exports = async ({ page, shot, log, errors }) => {
   if (W1.filter(x => x.rd).some(x => Math.abs(x.w - 22) > 0.01) || !W1.some(x => x.rd)) fail('rows follow the type');
   const moved = W0.filter(x => !x.rd).map((x, i) => Math.hypot(x.c[0] - W1.filter(y => !y.rd)[i].c[0], x.c[1] - W1.filter(y => !y.rd)[i].c[1])); if (moved.some(d => d > 1e-6)) fail('centres kept');
   await shot('ty1-after');
+  // Floors and roof of the type (Home tool ▾): every copy follows, rows too; the own home doesn't.
+  await page.keyboard.press('h'); if (!(await page.$('[data-fly="typeFl"]'))) await page.click('[data-act="homeMore"]').catch(() => {});
+  if (await page.$('[data-fly="typeFl"]')) {
+    await page.fill('[data-fly="typeFl"]', '2'); await page.keyboard.press('Enter'); await page.selectOption('[data-fly="typeRoof"]', 'hip'); await page.waitForTimeout(250); await page.keyboard.press('Escape');
+    const F = await page.evaluate(() => window.__c2r.sketch.model.masses.filter(m => m.home).map(m => `${m.prm.floors}${m.prm.roof?.type[0]}${m.apart ? 'o' : ''}`));
+    log('floors / roof: ' + F.join(' ')); if (F.some(x => !x.endsWith('o') && x !== '2h') || !F.some(x => x === '1go')) fail('floors and roof follow the type (not the own home)');
+    await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await page.waitForTimeout(250);
+  } else fail('type floors in the Home tool fold');
   await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
   const W2 = await widths(), tw = await page.evaluate(() => window.__c2r.sketch.model.homeTypes.find(t => t.id === 'A').w);
   log('undo: type ' + tw + ' ' + JSON.stringify(W2.map(x => x.w))); if (tw !== 16 || W2.some(x => Math.abs(x.w - 16) > 0.01)) fail('undo brings back the type and its copies');
