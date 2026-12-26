@@ -45,4 +45,6 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   const cmp = await page.$eval('#opt-cmp-pop', e => e.innerText.replace(/\s+/g, ' ')); log('compare: ' + cmp.slice(0, 400)); if (!/TREES/i.test(cmp) || !/VIEWS/i.test(cmp)) fail('Trees and Views in Compare');
   await shot('c3-compare'); await page.click('#opt-cmp');
   await step('back-to-A', async () => { n++; await page.click('.opt-chip'); });
+  const dx = await page.evaluate(() => { const L = window.__c2r.sketch.dxfItems().map(x => x.layer); return ['L-ANNO-VIEW', 'L-PLNT-TREE-PROT', 'L-PLNT-TREE-PROT-HIT'].map(k => L.filter(l => l === k).length); });
+  log('DXF view / protected / reached: ' + dx.join(' / ')); if (!(dx[0] === 1 && dx[1] >= 6 && dx[2] === 0)) fail('view and protected zones in the proposed DXF (none reached in A)');
 };

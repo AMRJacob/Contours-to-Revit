@@ -4198,6 +4198,9 @@ export function createSketch(ctx) {
       add(L, UC[S.ut], Array.from({ length: 12 }, (_, k) => [c[0] + r * Math.cos(k * Math.PI / 6), c[1] + r * Math.sin(k * Math.PI / 6)]), true);
       add(L + '-TEXT', UC[S.ut], [[c[0] + r * 1.5, c[1]]], false, S.code);
     }
+    // Views: the open part of each fan, and protected trees' zones (from the app: lidar trees).
+    for (const v of sk.model.views || []) { const V = viewCalc(v), a = v.pts[0]; add('L-ANNO-VIEW', 4, [a, ...V.rays.map(r => [a[0] + r.s * Math.cos(r.th), a[1] + r.s * Math.sin(r.th)])], true); add('L-ANNO-VIEW-TEXT', 4, [a], false, `VIEW ${Math.round(V.open * 100)}% OPEN`); }
+    for (const z of ctx.protTrees?.() || []) add(z.hit ? 'L-PLNT-TREE-PROT-HIT' : 'L-PLNT-TREE-PROT', z.hit ? 1 : 3, Array.from({ length: 24 }, (_, k) => [z.x + z.r * Math.cos(k * Math.PI / 12), z.y + z.r * Math.sin(k * Math.PI / 12)]), true);
     if (!sk.model.dimHide) for (const o of sk.model.dims || []) {
       const G = dimGeom(o); if (!G) continue;
       for (const l of [G.e1, G.e2, G.line, ...G.ticks]) add('C-ANNO-DIMS', 7, l);
