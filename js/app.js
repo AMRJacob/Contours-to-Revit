@@ -2762,6 +2762,7 @@ const sketch = createSketch({
   unitsPerFt: site => zoneUnitsPerMeter(site.zone) * 0.3048,
   mode: () => dz.mode,
   onNumbers: () => optLater(),
+  protTrees: () => treeProtInfo()?.list || [],
   onChange: () => { projTouch(); optLater(); syncWalkGrades(); syncAuto(); try { dzTreeSummary(); } catch { /* (before the design is set up) */ } v3Dirty(); if (sunS?.on) sunLater(); dgMapStyle(); if (windS?.on) windKick(); if (dz.mode === 'design') dzDraw(); },
   // Diagram paint bucket: keys for existing trees and buildings, and what's under a plan point.
   treeKey: t => treeKey(t),
@@ -3790,12 +3791,39 @@ function treesRemovedInfo() {
       if (PB.some(({ P, b }) => t.x >= b[0] - rad && t.x <= b[2] + rad && t.y >= b[1] - rad && t.y <= b[3] + rad && (inRingXY(P, t.x, t.y) || (rad > 0 && segD(t.x, t.y, P) <= rad)))) { auto.add(k); pave.add(k); }
     }
   }
-  for (const k of auto) if (!des.treesKeep.has(k)) set.add(k);
-  for (const k of des.treesOut) set.add(k);
+  const prot = sketch.protKeys();
+  for (const k of auto) if (!des.treesKeep.has(k) && !prot.has(k)) set.add(k);
+  for (const k of des.treesOut) if (!prot.has(k)) set.add(k);
   treeRm = { key, site, des, set, auto, pave };
   return treeRm;
 }
 function treesRemoved() { return treesRemovedInfo()?.set || TREE_EMPTY; }
+// ----- Protected trees: never removed by grading or paving; anything the plan builds inside the drip line turns them red -----
+let treeProt = null;
+/** { list: [{ x, y, r, k, hit, why }], n, reached, site, kept } for the trees on the site, or null. */
+function treeProtInfo() {
+  const site = state.result; if (!site) return null;
+  const trees = site.context?.trees || [], des = dz.site === site ? dz.design : null;
+  const key = `${sketch.version}|${des?.version}|${des?.treeVer || 0}|${trees.length}|${dz.params.treeAuto}`;
+  if (treeProt?.key === key && treeProt.site === site) return treeProt;
+  const prot = sketch.protKeys(), list = [], g = site.grid, D = des?.changed ? des.delta : null, thr = site.units === 'm' ? 0.03 : 0.1;
+  if (prot.size) for (const t of trees) {
+    const k = treeKey(t); if (!prot.has(k)) continue;
+    const why = sketch.treeHits(t.x, t.y, t.r).map(h => h.label);
+    if (D) {
+      const rad = Math.max(g.s * 0.75, t.r);
+      const i0 = Math.max(0, Math.ceil((t.x - rad - g.x0) / g.s)), i1 = Math.min(g.nx - 1, Math.floor((t.x + rad - g.x0) / g.s));
+      const j0 = Math.max(0, Math.ceil((t.y - rad - g.y0) / g.s)), j1 = Math.min(g.ny - 1, Math.floor((t.y + rad - g.y0) / g.s));
+      let hit = false;
+      for (let j = j0; j <= j1 && !hit; j++) for (let i = i0; i <= i1; i++) { const dx = g.x0 + i * g.s - t.x, dy = g.y0 + j * g.s - t.y; if (dx * dx + dy * dy <= rad * rad && Math.abs(D[j * g.nx + i]) >= thr) { hit = true; break; } }
+      if (hit) why.push('grade change');
+    }
+    list.push({ x: t.x, y: t.y, r: t.r, k, hit: why.length > 0, why: [...new Set(why)] });
+  }
+  const onSite = trees.filter(t => siteInside(site, t.x, t.y)), rm = des ? treesRemoved() : TREE_EMPTY;
+  treeProt = { key, site, list, n: list.length, reached: list.filter(z => z.hit).length, site_n: onSite.length, kept: onSite.filter(t => !rm.has(treeKey(t))).length };
+  return treeProt;
+}
 /** The design is what's on screen: Site design / Sketch / Diagram in plan, the proposed ground in 3D. */
 function treesDesignShown() { return curView() === '3d' ? v3Surf() === 'prop' : dz.mode !== 'existing'; }
 function treesRmKey() { try { return treesDesignShown() ? `${treesRemoved().size}:${treeRm?.key || ''}:${[...bldgsRemoved()].join(';')}` : '-'; } catch { return '-'; } }
@@ -3834,6 +3862,9 @@ function dzTreeDown(ev) {
   if (kind === 'bldgs' && !shownBuildings(dz.site).length) { setStatus('No buildings shown — turn on a building layer on the map first.', true); return; }
   // Click toggles the item under the cursor; dragging carries on the same way over each item it passes (Shift: bring back).
   const k0 = (dzIn3d() ? dzDemoKeys3d(ev, kind) : dzDemoKeysAt(ev.xy, kind))[0], gone = kind === 'bldgs' ? bldgsRemoved() : treesRemoved();
+  // Alt: protect (or release) the trees clicked or dragged over — one undo step, on the plan's own history.
+  if (kind === 'trees' && ev.alt) { dz.tstroke = { kind, prot: true, on: !(k0 && sketch.protKeys().has(k0)), keys: new Set(), n: 0 }; dzTreeMove(ev); return; }
+  if (kind === 'trees' && k0 && sketch.protKeys().has(k0) && !ev.shift) { setStatus('Protected tree (Alt+click releases it).'); return; }
   dz.design.checkpoint();
   dz.tstroke = { kind, remove: ev.shift ? false : k0 ? !gone.has(k0) : true, n: 0 };
   dzTreeMove(ev);
@@ -3851,6 +3882,7 @@ function dzTreeMove(ev) {
   const gone = kind === 'bldgs' ? bldgsRemoved() : treesRemoved(), restore = st ? !st.remove : !!ev.shift || (!!keys[0] && gone.has(keys[0]));
   dz.cp3 = in3 ? { x: ev.cp.x, y: ev.cp.y } : null;
   dz.demoHover = { kind, keys: new Set(keys), restore };
+  if (st?.prot) { for (const k of keys) st.keys.add(k); dzDraw(); return; }
   if (st) {
     for (const k of keys) {
       if (kind === 'bldgs') {
@@ -3870,6 +3902,12 @@ function dzTreeMove(ev) {
 }
 function dzTreeUp() {
   const st = dz.tstroke; dz.tstroke = null;
+  if (st?.prot) {
+    const n = sketch.toggleProt([...st.keys], st.on); if (!n) return;
+    treeRm = null; dgMapStyle(); dzTilesTrees(); dzDraw(); dzTreeSummary();
+    const P = treeProtInfo(); setStatus(`${n} tree${n === 1 ? '' : 's'} ${st.on ? 'protected' : 'released'} · ${P?.n || 0} protected${P?.reached ? `, ${P.reached} reached` : ''}.`);
+    return;
+  }
   if (!st.n) { dz.design.undo.pop(); return; }
   dzAfterChange();
   const what = st.kind === 'bldgs' ? 'building' : 'tree', all = st.kind === 'bldgs' ? bldgsRemoved().size : treesRemoved().size;
@@ -4108,7 +4146,7 @@ function dzApplyTool() {
   if (BRUSHES.includes(t)) { const bb = mtDz.brush; bb.querySelector('span').textContent = t[0].toUpperCase() + t.slice(1); bb.querySelector('svg').outerHTML = mtDz[t].querySelector('svg').outerHTML; }
   $('f-bkind').hidden = !BRUSHES.includes(t);
   $('f-bkind').querySelectorAll('[data-bk]').forEach(b => b.classList.toggle('on', b.dataset.bk === t));
-  const tOpt = document.getElementById('dz-opts-t'); if (tOpt) tOpt.textContent = { select: 'Select', raise: 'Raise', lower: 'Lower', flatten: 'Flatten', smooth: 'Smooth', slope: 'Slope', wall: 'Wall', pad: dz.pondTool ? 'Pond' : 'Pad', swale: 'Swale', trees: 'Remove trees', bldgs: 'Remove buildings' }[t] || '';
+  const tOpt = document.getElementById('dz-opts-t'); if (tOpt) tOpt.textContent = { select: 'Select', raise: 'Raise', lower: 'Lower', flatten: 'Flatten', smooth: 'Smooth', slope: 'Slope', wall: 'Wall', pad: dz.pondTool ? 'Pond' : 'Pad', swale: 'Swale', trees: 'Trees', bldgs: 'Remove buildings' }[t] || '';
   const brush = BRUSHES.includes(t);
   $('f-amount').hidden = !(t === 'raise' || t === 'lower');
   $('f-target').hidden = t !== 'flatten';
@@ -5328,6 +5366,9 @@ function planMetrics() {
     const os = sketch.openSf?.() || 0; if (os > 0 && m.acres) m.openPct = Math.min(100, os / (m.acres * SQFT_PER_ACRE) * 100);
     const P = sketch.phases(); if (P.length > 1) m.phHomes = P.map(p => sketch.model.masses.filter(o => o.home && sketch.phaseOf(o) === p).length);
     { const c = new Map(); for (const q of sketch.model.masses) if (q.home) c.set(q.home, (c.get(q.home) || 0) + 1); if (c.size > 1) m.mix = [...c].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([t, n]) => `${t} ${n}`).join(' · '); }   // homes by type
+    { const T = treeProtInfo(); if (T?.site_n) { m.treesN = T.site_n; m.treesKept = T.kept; m.protN = T.n; m.protReached = T.reached; m.plantedN = sketch.model.trees.length;
+      const hit = T.list.filter(z => z.hit), why = new Map(); for (const z of hit) for (const w of z.why) why.set(w, (why.get(w) || 0) + 1);
+      m.treeTip = `Existing trees kept / on the site${m.plantedN ? ` · ${fmt(m.plantedN, 0)} new` : ''}${T.n ? ` · ${fmt(T.n, 0)} protected${hit.length ? `, ${fmt(hit.length, 0)} reached: ${[...why].slice(0, 4).map(([w, n]) => n > 1 ? `${w} ×${n}` : w).join(', ')}` : ', all clear'}` : ''}`; } }
     Object.assign(m, { units: st.units, beds: st.beds, gfa: st.gfa, prov: st.prov, pkStreet: st.street || 0, pkDrive: st.dwN || 0, req: st.req, acc: st.acc, accReq: st.accReq, blocks: sketch.model.masses.length });
   } catch { /* (before the sketch is set up) */ }
   return m;
@@ -5411,6 +5452,8 @@ const optArea = (v, u) => v == null ? '—' : `${fmt(v, 0)} ${u === 'm' ? 'm²' 
 /** Each number: [key, label, text, state ('ok' | 'warn' | 'bad' | '')]. */
 function metricCells(m) {
   const u = m.u || state.result?.units || 'ft', cells = [];   // (m.units = homes)
+  if (m.treesN) cells.push(['trees', 'Trees', `${fmt(m.treesKept, 0)} / ${fmt(m.treesN, 0)}`, m.protReached ? 'bad' : m.protN ? 'ok' : '', m.treeTip || '']);
+  if (m.openPct != null) cells.push(['open', 'Open space', `${fmt(m.openPct, m.openPct < 10 ? 1 : 0)}%`, '', 'Landscape areas drawn (beds, lawn, patios, playgrounds, dog parks, gardens, rain gardens) ÷ site area — not a code definition']);
   if (m.units) {
     cells.push(['units', 'Homes', fmt(m.units, 0), '', m.mix ? `by type: ${m.mix}` : '']);
     if (m.mix) cells.push(['mix', 'Home mix', m.mix, '']);       // Compare and the sheet (on the strip: the Homes hover)
@@ -5429,7 +5472,6 @@ function metricCells(m) {
   if (m.graded) { cells.push(['cut', 'Cut', optVol(m.cut, u), '']); cells.push(['fill', 'Fill', optVol(m.fill, u), '']); }
   if (m.graded) { const n = m.fill - m.cut; cells.push(['net', 'Net', `${n > 0 ? '+' : n < 0 ? '−' : ''}${optVol(Math.abs(n), u)}`, '']); }
   if (m.impPct != null) cells.push(['imp', 'Impervious', `${fmt(m.impPct, 0)}%`, '']);
-  if (m.openPct != null) cells.push(['open', 'Open space', `${fmt(m.openPct, m.openPct < 10 ? 1 : 0)}%`, '', 'Landscape areas drawn (beds, lawn, patios, playgrounds, dog parks, gardens, rain gardens) ÷ site area — not a code definition']);
   if (m.qPeak != null) cells.push(['q', 'Peak Q', `${fmt(m.qPeak, 1)} cfs`, '']);
   if (m.storage != null) cells.push(['store', 'Detention', u === 'm' ? `${fmt(m.storage, 0)} m³` : `${fmt(m.storage, 0)} cf`, '']);
   if (m.storage != null && m.drain != null) cells.push(['drain', 'To pond', u === 'm' ? `${fmt(m.drain / 10000, 2)} ha` : `${fmt(m.drain / SQFT_PER_ACRE, 1)} ac`, '']);

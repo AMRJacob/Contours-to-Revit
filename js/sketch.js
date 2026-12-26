@@ -162,7 +162,7 @@ export function createSketch(ctx) {
   /** What the Home tool places: the chosen shared building, else the home type. */
   const placeT = () => (sk.shared && sharedOf(sk.shared)) || homeTypeOf(sk.homeType);
   function blank() {
-    return { v: 3, masses: [], lots: [], islands: [], drives: [], notes: [], walks: [], plants: [], trees: [], rvbs: [], utils: [], upts: [], dims: [], bounds: [], dg: { ...DG0 }, paint: {}, scheme: JSON.parse(JSON.stringify(BUILTIN_SCHEMES[0])), ratios: JSON.parse(JSON.stringify(DEFAULT_RATIOS)) };
+    return { v: 3, masses: [], lots: [], islands: [], drives: [], notes: [], walks: [], plants: [], trees: [], rvbs: [], utils: [], upts: [], dims: [], bounds: [], tprot: [], dg: { ...DG0 }, paint: {}, scheme: JSON.parse(JSON.stringify(BUILTIN_SCHEMES[0])), ratios: JSON.parse(JSON.stringify(DEFAULT_RATIOS)) };
   }
   const scheme = () => sk.model.scheme;
   const uid = () => Math.random().toString(36).slice(2, 9);
@@ -669,7 +669,7 @@ export function createSketch(ctx) {
   }
 
   // ---------------------------------------------------------------- undo / change
-  const SAVED = ['masses', 'lots', 'islands', 'drives', 'notes', 'walks', 'plants', 'trees', 'rvbs', 'utils', 'upts', 'dims', 'bounds'];
+  const SAVED = ['masses', 'lots', 'islands', 'drives', 'notes', 'walks', 'plants', 'trees', 'rvbs', 'utils', 'upts', 'dims', 'bounds', 'tprot'];
   const SAVEDO = ['dg', 'paint'];                    // diagram colours: undoable too
   function snapshot() { return JSON.stringify(Object.fromEntries([...SAVED, ...SAVEDO].map(k => [k, sk.model[k]]))); }
   /** Take back a before() that led to no change. */
@@ -1065,6 +1065,16 @@ export function createSketch(ctx) {
       g.fillStyle = col; g.globalAlpha = 0.72; g.fill(); g.globalAlpha = 1; g.strokeStyle = sel ? ORANGE : 'rgba(20,60,30,0.9)'; g.lineWidth = sel ? 2.5 : 1; g.stroke();
       g.beginPath(); for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 + 0.4; g.moveTo(q[0], q[1]); g.lineTo(q[0] + rr * 0.6 * Math.cos(a), q[1] + rr * 0.6 * Math.sin(a)); } g.strokeStyle = 'rgba(20,60,30,0.45)'; g.lineWidth = 1; g.stroke();
       g.beginPath(); g.arc(q[0], q[1], 2, 0, Math.PI * 2); g.fillStyle = '#3b2a1a'; g.fill();
+    }
+    // Protected existing trees: the zone (drip line) dashed, green while clear, red where the plan reaches it.
+    for (const z of ctx.protTrees?.() || []) {
+      const q = scr([z.x, z.y]), e = scr([z.x + z.r, z.y]); if (!q || !e) continue;
+      const rr = Math.max(4, Math.hypot(e[0] - q[0], e[1] - q[1]));
+      g.beginPath(); g.arc(q[0], q[1], rr, 0, Math.PI * 2);
+      if (z.hit) { g.fillStyle = 'rgba(240,82,82,0.18)'; g.fill(); }
+      g.setLineDash([]); g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,0.45)'; g.stroke();
+      g.setLineDash([6, 4]); g.lineWidth = 2; g.strokeStyle = z.hit ? '#f05252' : '#4ade80'; g.stroke(); g.setLineDash([]);
+      g.beginPath(); g.arc(q[0], q[1], 3, 0, Math.PI * 2); g.fillStyle = z.hit ? '#f05252' : '#4ade80'; g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.stroke();
     }
     if (showTags()) for (const m of ms) {
       if ((m.home || m.shared) && (!homeBig(m) || sk.sel?.id === m.id)) continue;          // a home too small on screen for its tag: the footprint says enough
@@ -1984,8 +1994,8 @@ export function createSketch(ctx) {
         ${gradeRow(o)}${o.gr ? (() => { const A = ctx.autoOut?.(o.id); return `<div class="skc-row"><span data-tip="road-els">EL</span><span>S</span>${num('grEl0', o.gr.el0 ?? '', -2000, 30000, 0.1, 62).replace('>', ` placeholder="${A?.z0 != null ? A.z0.toFixed(1) : ''}">`)}<span>E</span>${num('grEl1', o.gr.el1 ?? '', -2000, 30000, 0.1, 62).replace('>', ` placeholder="${A?.z1 != null ? A.z1.toFixed(1) : ''}">`)}${A && ((Number.isFinite(o.gr.el0) && Math.abs(A.z0 - o.gr.el0) > 0.05) || (Number.isFinite(o.gr.el1) && Math.abs(A.z1 - o.gr.el1) > 0.05)) ? `<span class="skc-read" style="color:#ffb15c">${A.z0.toFixed(1)} → ${A.z1.toFixed(1)}</span>` : ''}</div>`; })() : ''}${o.gr ? roadProfile(o) : ''}
         <div class="skc-row"><span title="Curb each side (left / right looking from the start, S)">Curb</span>${['curbL', 'curbR'].map(k => `<select data-k="${k}">${[['cg', 'Curb & gutter'], ['roll', 'Rollover'], ['ribbon', 'Ribbon'], ['none', 'None']].map(([v, l]) => `<option value="${v}"${(o[k] || 'cg') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
         <div class="skc-row"><span title="Centerline radius for every bend (blank = sharp corners); a bend below can have its own. Dragging a point afterwards keeps the shape as it is">Bends R</span>${num('bendR', bendOf(o) ?? '', 0, 5000, 5, 46)}<span title="Cul-de-sac at the end (E): pavement radius, blank = none">Cul-de-sac R</span>${num('culR', o.culR ?? '', 0, 200, 1, 46)}<span>ft</span></div>
-        ${(() => { const r = o.rows?.L || o.rows?.R, t = r?.t || sk.homeType, T = homeTypeOf(t); return `<div class="skc-row skc-home"><span title="A row of homes along either side. The row follows the road: move it, bend it, widen it and the homes go along; other roads and lots are kept clear">Homes</span>${homeTypes().map(q => { const sd = ['L', 'R'].filter(x => o.rows?.[x] && rowTypes(o.rows[x]).includes(q.id)), on = o.rows ? sd.length : q.id === t, mix = o.rows?.L && o.rows?.R && rowTypes(o.rows.L).join('') !== rowTypes(o.rows.R).join(''); return `<button type="button" class="hm-t${on ? ' on' : ''}" data-k="rowT" data-ht="${q.id}" data-tip="row-type" title="${q.name} · ${q.w} × ${q.d} ft">${q.id}${mix && sd.length === 1 ? `<sub>${sd[0]}</sub>` : ''}</button>`; }).join('')}<button type="button" data-k="along" data-side="L" class="${o.rows?.L ? 'on' : ''}" title="Left side">L</button><button type="button" data-k="along" data-side="R" class="${o.rows?.R ? 'on' : ''}" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button></div>
-        <div class="skc-row"><span title="Spacing on centre (blank = width + 10 ft)">@</span>${num('rowOC', (r ? r.oc : sk.homeOC) ?? '', 0, 300, 1, 44).replace('>', ` placeholder="${(r ? rowEnv(r) : T).w + 10}">`)}<span>ft o.c.</span>${num('setback', (r ? r.sb : sk.homeSetback) ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">ft back</span><select data-k="dw" title="Driveway to each home in this road's rows: spaces side by side, ${PARK_DEFAULTS.stallW} ft wide each (or the home type's own width), front wall to back of curb. They count as parking where the drive is at least ${PARK_DEFAULTS.stallL} ft long (the usual starting stall, not a code) and that side has no parking along">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`; })()}
+        ${(() => { const r = o.rows?.L || o.rows?.R, t = r?.t || sk.homeType, T = homeTypeOf(t); return `<details class="skc-more skc-rows" data-more="rows"${(o.rows ? sk.moreOpen?.rows !== false : sk.moreOpen?.rows) ? ' open' : ''}><summary data-tip="rows-fold">Homes</summary><div class="skc-row skc-home"><span title="A row of homes along either side. The row follows the road: move it, bend it, widen it and the homes go along; other roads and lots are kept clear">Homes</span>${homeTypes().map(q => { const sd = ['L', 'R'].filter(x => o.rows?.[x] && rowTypes(o.rows[x]).includes(q.id)), on = o.rows ? sd.length : q.id === t, mix = o.rows?.L && o.rows?.R && rowTypes(o.rows.L).join('') !== rowTypes(o.rows.R).join(''); return `<button type="button" class="hm-t${on ? ' on' : ''}" data-k="rowT" data-ht="${q.id}" data-tip="row-type" title="${q.name} · ${q.w} × ${q.d} ft">${q.id}${mix && sd.length === 1 ? `<sub>${sd[0]}</sub>` : ''}</button>`; }).join('')}<button type="button" data-k="along" data-side="L" class="${o.rows?.L ? 'on' : ''}" title="Left side">L</button><button type="button" data-k="along" data-side="R" class="${o.rows?.R ? 'on' : ''}" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button></div>
+        <div class="skc-row"><span title="Spacing on centre (blank = width + 10 ft)">@</span>${num('rowOC', (r ? r.oc : sk.homeOC) ?? '', 0, 300, 1, 44).replace('>', ` placeholder="${(r ? rowEnv(r) : T).w + 10}">`)}<span>ft o.c.</span>${num('setback', (r ? r.sb : sk.homeSetback) ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">ft back</span><select data-k="dw" title="Driveway to each home in this road's rows: spaces side by side, ${PARK_DEFAULTS.stallW} ft wide each (or the home type's own width), front wall to back of curb. They count as parking where the drive is at least ${PARK_DEFAULTS.stallL} ft long (the usual starting stall, not a code) and that side has no parking along">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div></details>`; })()}
         <div class="skc-row"><span title="Stalls along the straight runs of each side (left / right looking from the start, S), clear of corners, other roads and lots; the curb, walk and homes move back behind them">Park</span>${['L', 'R'].map(q => `<select data-k="pk${q}">${[['', '—'], ['90', '90°'], ['60', '60°'], ['45', '45°'], ['0', 'Parallel']].map(([v, l]) => `<option value="${v}"${String(o.pk?.[q] ?? '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
         <div class="skc-row"><span title="Sidewalk along each side (0 = none)">Walk</span>${num('walkL', o.walkL || 0, 0, 30, 1, 38)}${num('walkR', o.walkR || 0, 0, 30, 1, 38)}<span>ft wide</span></div>
         <div class="skc-row skc-read" data-o="read"></div>
@@ -4146,6 +4156,44 @@ export function createSketch(ctx) {
   function trees3d() {
     return sk.model.trees.map(t => ({ x: t.pts[0][0], y: t.pts[0][1], z: zGround(t.pts[0]), h: t.h * outPerFt(), r: t.d / 2 * perFt(), form: t.form || 'broadleaf', sketch: true }));
   }
+  /** What the plan puts inside a circle (native x, y, r): [{ kind, label }] — buildings, paving, walks, utility lines and services.
+   *  For protected trees: anything built inside the protected zone. Cached per plan version; candidates found by box first. */
+  function treeHits(x, y, r) {
+    if (sk.thC?.ver !== sk.ver) {
+      const L = [], bb = P => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [px, py] of P) { if (px < a) a = px; if (py < b) b = py; if (px > c) c = px; if (py > d) d = py; } return [a, b, c, d]; };
+      const area = (kind, label, P) => { if (P?.length > 2) L.push({ kind, label, P, b: bb(P), h: 0 }); };
+      const line = (kind, label, P, h) => { if (P?.length > 1) { const b = bb(P); L.push({ kind, label, P, b: [b[0] - h, b[1] - h, b[2] + h, b[3] + h], h, open: true }); } };
+      const ft = perFt();
+      for (const m of sk.model.masses) { area(m.home || m.shared ? 'home' : 'bldg', m.home ? `Home ${m.home}` : massTitle(m), m.prm?.pts || info(m).foot); if (m.pad) area('pad', `${massTitle(m)} pad`, padPoly(m)); const D = drivewayOf(m); if (D) area('drive', `${massTitle(m)} drive`, D.poly); }
+      for (const d of sk.model.drives) {
+        const nm = d.name || 'Road';
+        for (let i = 0; i < d.pts.length - 1; i++) area('road', nm, lanePoly(d.pts[i], d.pts[i + 1], (d.w || 24) * ft));
+        const bulb = culBulb(d); if (bulb) area('road', nm, bulb);
+        for (const q of roadStalls(d).bays) area('park', `${nm} parking`, q);
+        for (const [k, sd] of [['walkL', 'L'], ['walkR', 'R']]) { const ww = (d[k] || 0) * ft; if (!ww || d.culR > 0) continue; const sg = sd === 'L' ? 1 : -1, e = (d.w || 24) * ft / 2 + pkExt(d, sd) + 0.5 * ft + ww / 2; line('walk', `${nm} walk`, offsetLine(d.pts, sg * e), ww / 2); }
+      }
+      for (const W of joins().wedges) area('road', 'Road', W);
+      for (const l of sk.model.lots) area('park', 'Parking lot', shapeOf(l));
+      for (const w of sk.model.walks) line('walk', 'Walk', w.pts, (w.w || 5) * ft / 2);
+      for (const u of sk.model.utils || []) line('util', `${utilOf(u.ut).code} line`, u.pts, 0);
+      for (const s of services().runs) line('util', `${utilOf(s.ut).code} service`, [s.a, s.b], 0);
+      sk.thC = { ver: sk.ver, L };
+    }
+    const out = [], p = [x, y];
+    for (const o of sk.thC.L) {
+      if (x < o.b[0] - r || x > o.b[2] + r || y < o.b[1] - r || y > o.b[3] + r) continue;
+      let d = Infinity; const n = o.P.length;
+      for (let i = 0; i < (o.open ? n - 1 : n); i++) d = Math.min(d, distSeg(p, o.P[i], o.P[(i + 1) % n]));
+      if (d <= r + o.h || (!o.open && inPoly(o.P, x, y))) out.push({ kind: o.kind, label: o.label });
+    }
+    return out;
+  }
+  /** Existing trees kept from removal and checked against the plan (tree keys). */
+  function protKeys() { return new Set(sk.model.tprot || []); }
+  function toggleProt(keys, on) {
+    const S = protKeys(), want = keys.filter(k => S.has(k) !== on); if (!want.length) return 0;
+    before(); for (const k of want) on ? S.add(k) : S.delete(k); sk.model.tprot = [...S]; changed(); return want.length;
+  }
   /** Parking paving (lots, drive aisles and their curb returns) and the planted areas inside it (islands, beds). */
   function pavedAreas() {
     const paved = [], keep = [], J = joins();
@@ -4167,7 +4215,7 @@ export function createSketch(ctx) {
     },
     /** Select an item ({ kind, id }) or nothing (null). */
     select(s) { sk.sel = s; draw(); panel(); card(); },
-    autoGrades, trees3d, exportShapes, revit3d, pavedAreas, quantities, dxfItems, imperviousSf, openSf, phases, phaseOf,
+    autoGrades, trees3d, exportShapes, revit3d, pavedAreas, treeHits, protKeys, toggleProt, quantities, dxfItems, imperviousSf, openSf, phases, phaseOf,
     get phaseView() { return !!sk.phView; }, set phaseView(v) { sk.phView = !!v; draw(); },
     /** Rational Method inputs (the user's own): { ci, cp, i } — C for hard surface, C for the rest, intensity in/hr. */
     get runoff() { return sk.model.runoff || {}; },

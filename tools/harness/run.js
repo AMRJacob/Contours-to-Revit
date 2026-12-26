@@ -61,7 +61,11 @@ const RECT = [[C.lat - dLat, C.lng - dLng], [C.lat + dLat, C.lng + dLng]];
   await page.waitForTimeout(800);
   await shot('01-surveyed');
   const ctx = { page, shot, time, log, out: OUT, timings, errors };
-  if (scenario) await require(path.resolve(scenario))(ctx);
+  // Rows of homes sit behind a fold in the road card. Older scenarios start with it opened once (it then stays open, as
+  // for a user who opened it); a scenario that exports foldsClosed = true starts with it closed and opens it itself.
+  const scen = scenario ? require(path.resolve(scenario)) : null;
+  if (scen && !scen.foldsClosed) await page.evaluate(() => { const S = window.__c2r.sketch._sk; S.moreOpen = { ...(S.moreOpen || {}), rows: true }; });
+  if (scen) await scen(ctx);
   fs.writeFileSync(path.join(OUT, 'timings.json'), JSON.stringify(timings, null, 2));
   log('timings ' + JSON.stringify(timings));
   log(errors.length ? 'CONSOLE ERRORS:\n' + errors.join('\n') : 'no console errors');

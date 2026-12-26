@@ -15,7 +15,7 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
     await key('d'); await click(cx - 190, cy + 60, { modifiers: ['Alt'] }); await page.mouse.move(cx, cy + 60); await typ('500,0'); await typ('380,35'); await page.keyboard.press('Enter'); await key('v');
     await page.waitForSelector(card('[data-k="bendR"]')); await set(card('[data-k="bendR"]'), '150'); await set(card('[data-k="culR"]'), '45'); await set(card('[data-k="walkL"]'), '5'); await set(card('[data-k="grMax"]'), '8');
   });
-  await step('homes', async () => { await set(card('[data-k="setback"]'), '15'); await press(card('[data-k="along"][data-side="LR"]')); });
+  await step('homes', async () => { await press(card('[data-more="rows"] summary')); await set(card('[data-k="setback"]'), '15'); await press(card('[data-k="along"][data-side="LR"]')); });
   if (!(Number((await nums()).match(/HOMES (\d+)/)?.[1]) > 40)) fail('expected 40+ homes');
   await step('parking-along', async () => { n++; await page.selectOption(card('[data-k="pkR"]'), '0'); });
   await step('drives', async () => { n++; await page.selectOption(card('[data-k="dw"]'), '2'); });
@@ -57,3 +57,4 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   await shot('A5-mix');
   await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1400); await page.evaluate(() => { const S = window.__c2r.sketch, b = S.extent(), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; window.__c2r.v3().aim([...c, window.__c2r.dz.design.proposedAt(...c)], (b[2] - b[0]) / 2.6, -20, 30); }); await page.waitForTimeout(500); await shot('A3-3d');
 };
+module.exports.foldsClosed = true;
