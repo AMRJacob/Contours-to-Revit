@@ -5466,7 +5466,7 @@ const optArea = (v, u) => v == null ? '—' : `${fmt(v, 0)} ${u === 'm' ? 'm²' 
 function metricCells(m) {
   const u = m.u || state.result?.units || 'ft', cells = [];   // (m.units = homes)
   if (m.treesN) cells.push(['trees', 'Trees', `${fmt(m.treesKept, 0)} / ${fmt(m.treesN, 0)}`, m.protReached ? 'bad' : m.protN ? 'ok' : '', m.treeTip || '']);
-  if (m.openPct != null) cells.push(['open', 'Open space', `${fmt(m.openPct, m.openPct < 10 ? 1 : 0)}%`, '', 'Landscape areas drawn (beds, lawn, patios, playgrounds, dog parks, gardens, rain gardens) ÷ site area — not a code definition']);
+  if (m.openPct != null) cells.push(['open', 'Open space', `${fmt(m.openPct, m.openPct < 10 ? 1 : 0)}%`, '', 'Landscape areas drawn (beds, lawn, patios, playgrounds, dog parks, gardens, rain gardens, meadow, woodland edge, gathering spaces) ÷ site area — not a code definition']);
   if (m.year !== undefined) cells.push(['year', 'Year', m.year == null ? 'now' : `+${fmt(m.year, 0)}`, m.year == null ? '' : 'on', m.year == null ? '' : `Homes built by then: ${fmt(m.built?.built || 0, 0)} of ${fmt(m.built?.all || 0, 0)}${m.repl ? ` · that year: ${m.repl}` : ''}`]);
   if (m.views?.length) cells.push(['views', 'Views', `${fmt(m.views.reduce((t, v) => t + v.open, 0) / m.views.length * 100, 0)}%`, '', `Open share of ${m.views.length === 1 ? 'the view' : `the ${m.views.length} views (average)`}: ${m.views.map(v => v.read).join(' | ')}`]);
   if (m.units) {

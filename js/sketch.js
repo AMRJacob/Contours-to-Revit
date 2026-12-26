@@ -73,6 +73,9 @@ export const LSCAPE = [
   { id: 'dog', code: 'Dog', label: 'Dog park', cat: 'dogpark', color: '#bfcf86', fence: true },
   { id: 'garden', code: 'Garden', label: 'Community garden', cat: 'garden', color: '#6f9a4a', fence: true },
   { id: 'rain', code: 'Rain', label: 'Rain garden / bioretention', cat: 'rain', color: '#5fa8a0' },
+  { id: 'meadow', code: 'Meadow', label: 'Meadow', cat: 'meadow', color: '#c7c27a' },
+  { id: 'wood', code: 'Woods', label: 'Woodland edge', cat: 'woodland', color: '#4f7d4a' },
+  { id: 'gather', code: 'Gather', label: 'Gathering space', cat: 'gather', color: '#e0c9a6', hard: true },
 ];
 const lsOf = o => LSCAPE.find(x => x.id === (o?.ls || 'bed')) || LSCAPE[0];
 // Diagram tab tools (same model; annotations instead of modelling).
@@ -2172,7 +2175,7 @@ export function createSketch(ctx) {
     for (const o of sk.model.lots) t += measure('lot', o).m.sf || 0;
     for (const o of sk.model.drives) { const m = measure('drive', o).m; t += (m.sf || 0) + (m.walkSf || 0); }
     for (const o of sk.model.walks) t += measure('walk', o).m.sf || 0;
-    for (const o of sk.model.plants) if (lsOf(o).id === 'pavers') t += measure('plant', o).m.sf || 0;
+    for (const o of sk.model.plants) if (lsOf(o).id === 'pavers' || lsOf(o).hard) t += measure('plant', o).m.sf || 0;
     sk.impC = { ver: sk.ver, t };
     return t;
   }
@@ -4207,7 +4210,7 @@ export function createSketch(ctx) {
     for (const l of sk.model.lots) add('C-PRKG', 8, shapeOf(l), true);
     for (const b of sk.model.bounds || []) { add('C-PROP', 1, b.pts, true); const S = sbLine(b); if (S && S !== b.pts) add('C-PROP-SBCK', 1, S, true); }
     for (const i of sk.model.islands) add('L-PLNT-BED', 3, shapeOf(i, 'island'), true);
-    for (const pl of sk.model.plants) { const LS = lsOf(pl); add({ bed: 'L-PLNT-BED', lawn: 'L-PLNT-TURF', pavers: 'L-SITE-PAVR', play: 'L-SITE-PLAY', dog: 'L-SITE-DOGP', garden: 'L-SITE-GRDN', rain: 'C-STRM-BIOR' }[LS.id], 3, shapeOf(pl), true); }
+    for (const pl of sk.model.plants) { const LS = lsOf(pl); add({ bed: 'L-PLNT-BED', lawn: 'L-PLNT-TURF', pavers: 'L-SITE-PAVR', play: 'L-SITE-PLAY', dog: 'L-SITE-DOGP', garden: 'L-SITE-GRDN', rain: 'C-STRM-BIOR', meadow: 'L-PLNT-MDOW', wood: 'L-PLNT-WOOD', gather: 'L-SITE-GATH' }[LS.id], 3, shapeOf(pl), true); }
     for (const t of sk.model.trees) { const c = t.pts[0], r = t.d / 2 * perFt(); add('L-PLNT-TREE', 3, Array.from({ length: 24 }, (_, k) => [c[0] + r * Math.cos(k * Math.PI / 12), c[1] + r * Math.sin(k * Math.PI / 12)]), true); }
     const UL = { water: 'C-UTIL-WATR', sewer: 'C-UTIL-SSWR', storm: 'C-UTIL-STRM', power: 'C-UTIL-POWR', gas: 'C-UTIL-NGAS', telecom: 'C-UTIL-COMM' }, UC = { water: 5, sewer: 3, storm: 94, power: 1, gas: 2, telecom: 30 };
     for (const u of sk.model.utils || []) { const U = utilOf(u.ut); add(UL[U.id], UC[U.id], u.pts); const i = Math.floor((u.pts.length - 1) / 2), a = u.pts[i], b = u.pts[i + 1]; if (a && b) add(UL[U.id] + '-TEXT', UC[U.id], [[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]], false, `${U.code}${u.size ? ` ${u.size}"` : ''}${gravity(u) ? ` ${gravity(u).slope.toFixed(2)}%  INV ${gravity(u).i0.toFixed(2)} TO ${gravity(u).i1.toFixed(2)}` : ''}`); }
