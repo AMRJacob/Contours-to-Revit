@@ -2105,7 +2105,7 @@ export function createSketch(ctx) {
         <div class="skc-row skc-note">${o.gfa ? `${o.floors || '?'} floor levels with ${Math.round(o.gfa).toLocaleString()} sf of floors in Revit.` : 'No floors in what was sent — type the floor area for parking.'} Placed where Revit puts it, relative to the site's placement in that model.</div>${rvWhere(o)}`;
     if (kind === 'util') return `<div class="skc-row"><select data-k="ut">${UTILS.map(u => `<option value="${u.id}"${utilOf(o.ut).id === u.id ? ' selected' : ''}>${u.label}</option>`).join('')}</select>${num('size', o.size ?? '', 0, 96, 1, 42)}<span>in</span>${SVC.includes(utilOf(o.ut).id) ? `<label class="skc-chk" data-tip="services"><input type="checkbox" data-k="svc"${o.svc ? ' checked' : ''}> Services</label>` : ''}<button type="button" data-k="del" title="Delete (Del)">🗑</button></div>${['sewer', 'storm'].includes(utilOf(o.ut).id) ? (() => { const G = gravity(o), i = (k, v, ph, w, t) => num(k, v ?? '', -2000, 30000, 0.01, w).replace('>', ` placeholder="${ph}" title="${t}">`);
         return `<div class="skc-row skc-nw"><span title="Invert elevations at the start (S) and end (E)">Inv.</span>${i('inv0', o.inv0, 'S', 60, 'Invert at the start')}${i('sl', o.sl, G ? G.slope.toFixed(2) : '%', 48, 'Slope, falling from the start')}<span>%</span>${i('inv1', Number.isFinite(o.sl) ? null : o.inv1, G ? G.i1.toFixed(2) : 'E', 60, 'Invert at the end')}</div>
-        <div class="skc-row skc-nw"><span title="Your minimum slope and cover, for every gravity line; a line below either shows red">Min.</span>${i('minSlope', sk.model.minSlope, '—', 48, 'Minimum slope, your figure')}<span>%</span>${i('minCover', sk.model.minCover, '—', 48, 'Minimum cover over the pipe, your figure')}<span>${uLen()} cover</span></div>`; })() : ''}<div class="skc-row skc-read" data-o="read"></div>`;
+        <div class="skc-row skc-nw"><span title="Your minimum slope and cover, for every gravity line; a line below either shows red">Min.</span>${i('minSlope', sk.model.minSlope, '—', 48, 'Minimum slope, your figure')}<span>%</span>${i('minCover', sk.model.minCover, '—', 48, 'Minimum cover over the pipe, your figure')}<span>${uLen()} cover</span></div>`; })() : ''}<div class="skc-row skc-read" data-o="read"></div>${o.svc && SVC.includes(utilOf(o.ut).id) ? `${DEM_U[utilOf(o.ut).id] ? `<div class="skc-row skc-nw" data-tip="util-demand"><span>Per home</span>${num('udem', sk.model.udem?.[utilOf(o.ut).id] ?? '', 0, 1e6, 0.1, 60).replace('>', ' placeholder="—">')}<span>${DEM_U[utilOf(o.ut).id]}</span></div>` : ''}<div class="skc-row skc-read" data-o="dem" data-tip="util-demand"></div>` : ''}`;
     if (kind === 'walk') {
       const gr = o.grade;
       return `<div class="skc-row"><span>Sidewalk</span>${num('w', o.w || 5, 2, 40, 0.5, 42)}<span>ft wide</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
@@ -2179,6 +2179,8 @@ export function createSketch(ctx) {
   // Services: a main with "Services" on feeds every home and shared building for which it is the nearest main of its kind
   // with services on — a straight run from the point on the main nearest the building's centre to the nearest point of its wall.
   const SVC = ['water', 'sewer', 'power', 'gas', 'telecom'];
+  /** Unit for his demand per home, by utility (none ship; telecom has none). */
+  const DEM_U = { water: 'gpd', sewer: 'gpd', power: 'kVA', gas: 'cfh' };
   const nearOn = (P, q) => { let best = null; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2)) : 0, p = [a[0] + dx * t, a[1] + dy * t], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (!best || d < best.d) best = { p, d }; } return best; };
   function services() {
     if (sk.svcC?.ver === sk.ver) return sk.svcC;
@@ -2195,7 +2197,7 @@ export function createSketch(ctx) {
       for (const [ut, { u, q }] of Object.entries(best)) {
         const w = nearOn(ring, q.p), len = w.d / perFt();
         out.runs.push({ ut, a: q.p, b: w.p, mid: m.id, uid: u.id }); rec[ut] = len;
-        const t = out.n.get(u.id) || { n: 0, lf: 0 }; t.n++; t.lf += len; out.n.set(u.id, t);
+        const t = out.n.get(u.id) || { n: 0, lf: 0, ph: {} }; t.n++; t.lf += len; const pq = t.ph[phaseOf(m)] ||= { h: 0, o: 0, lf: 0 }; pq[m.home ? 'h' : 'o']++; pq.lf += len; out.n.set(u.id, t);
       }
       out.by.set(m.id, rec);
     }
@@ -2327,6 +2329,8 @@ export function createSketch(ctx) {
     } else if (kind === 'view') { const V = viewCalc(o); read.textContent = viewRead(V);
     } else if (kind === 'tree' || kind === 'upt' || kind === 'revit' || kind === 'dim') { /* nothing to read out */
     } else if (kind === 'util') {
+      { const dm = cardEl.querySelector('[data-o="dem"]'), S1 = o.svc && services().n.get(o.id), ut = utilOf(o.ut).id, per = sk.model.udem?.[ut], u = DEM_U[ut];
+        if (dm) dm.textContent = !S1 ? '' : Object.keys(S1.ph).sort((a, b) => a - b).map(p => { const q = S1.ph[p]; return `Ph ${p}: ${q.h} home${q.h === 1 ? '' : 's'}${q.o ? ` + ${q.o} other` : ''}${per > 0 && u ? ` · ${(q.h * per).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${u}` : ''}`; }).join(' · ') + (per > 0 && u && Object.keys(S1.ph).length > 1 ? ` · in all ${(Object.values(S1.ph).reduce((a, q) => a + q.h, 0) * per).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${u}` : ''); }
       const G = gravity(o); const SV = o.svc && services().n.get(o.id), X = utilCrossings(o); read.textContent = `${fmtLen(lenOf(o.pts))} long${SV ? ` · ${SV.n} services, ${fmtLen(SV.lf * perFt())}` : ''}${X.trees ? ` · ${X.trees} protected tree${X.trees === 1 ? '' : 's'}` : ''}${X.thru.size ? ` · through ${[...X.thru].map(([k, v]) => `${k.toLowerCase()} ${fmtLen(v * perFt())}`).join(', ')}` : ''}${G ? ` · ${G.i0.toFixed(2)} → ${G.i1.toFixed(2)} at ${G.slope.toFixed(2)}% · cover ${G.cov[0].toFixed(1)} to ${G.cov[1].toFixed(1)} ${uLen()}` : ''}`; read.style.color = (G && (G.low || G.shallow)) || X.trees ? '#ff8a8a' : '';
     } else if (kind === 'drive' || kind === 'walk') {
       let Ln = 0; for (let i = 1; i < o.pts.length; i++) Ln += Math.hypot(o.pts[i][0] - o.pts[i - 1][0], o.pts[i][1] - o.pts[i - 1][1]);
@@ -2502,6 +2506,7 @@ export function createSketch(ctx) {
     if (k === 'svc' && sk.sel.kind === 'util') { if (t.checked) o.svc = true; else delete o.svc; sk.utilSvc = t.checked; t.blur(); }
     if (k === 'curbL' || k === 'curbR') o[k] = t.value;
     if (k === 'ut' && sk.sel.kind === 'util') { o.ut = t.value; sk.utilType = t.value; }
+    if (k === 'udem' && sk.sel.kind === 'util') { const ut = utilOf(o.ut).id, D = sk.model.udem ||= {}; if (t.value === '' || !(v > 0)) delete D[ut]; else D[ut] = v; }
     if (k === 'size' && sk.sel.kind === 'util') { if (t.value === '') delete o.size; else o.size = Math.max(0, Number.isFinite(v) ? v : 0); }
     if (k === 'mixIn' || k === 'plants') { if (t.value === '') delete o[k]; else o[k] = Math.max(0, Number.isFinite(v) ? v : 0); }
     if (k === 'sb' && sk.sel.kind === 'bound') { if (t.value === '' || !(v >= 0)) delete o.sb; else { o.sb = v; sk.lastSb = v; } }

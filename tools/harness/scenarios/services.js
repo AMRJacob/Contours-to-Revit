@@ -13,6 +13,14 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   await time('services-on', async () => { await page.click('.sk-card [data-k="svc"]'); await page.waitForTimeout(50); });
   const st = () => page.evaluate(() => { const S = window.__c2r.sketch, M = S._sk.model, q = S.quantities(), row = k => q.find(r => r.key === k)?.qty || 0; return { homes: M.masses.filter(m => m.home).length, w: +row('home.wsvc').toFixed(1), s: +row('home.ssvc').toFixed(1), read: document.querySelector('.sk-card [data-o="read"]')?.textContent || '' }; });
   const a = await st(); log('services: ' + JSON.stringify(a));
+  // Served by phase, with his demand per home (a test figure, not a sourced one).
+  await page.waitForSelector('.sk-card [data-k="udem"]'); await page.fill('.sk-card [data-k="udem"]', '150'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  const d1 = await page.$eval('.sk-card [data-o="dem"]', e => e.textContent); log('served: ' + d1);
+  if (d1 !== `Ph 1: ${a.homes} homes · ${(a.homes * 150).toLocaleString()} gpd`) fail('served by phase with demand');
+  await page.evaluate(id => { const S = window.__c2r.sketch, m = JSON.parse(S.getPlan()); m.masses.filter(x => x.home).slice(0, 3).forEach(x => { x.ph = 2; }); S.setPlan(JSON.stringify(m)); S.select({ kind: 'util', id }); }, uid);
+  await page.waitForTimeout(150); const d2 = await page.$eval('.sk-card [data-o="dem"]', e => e.textContent); log('served, 3 in phase 2: ' + d2);
+  if (d2 !== `Ph 1: ${a.homes - 3} homes · ${((a.homes - 3) * 150).toLocaleString()} gpd · Ph 2: 3 homes · 450 gpd · in all ${(a.homes * 150).toLocaleString()} gpd`) fail('served split by phase');
+  await page.evaluate(id => { const S = window.__c2r.sketch, m = JSON.parse(S.getPlan()); m.masses.forEach(x => { delete x.ph; }); S.setPlan(JSON.stringify(m)); S.select({ kind: 'util', id }); }, uid); await page.waitForTimeout(100);
   const per = await page.evaluate(() => { const S = window.__c2r.sketch, q = S._sk.model.masses.filter(m => m.home).map(m => S._measure('mass', m).m.svcW).sort((x, y) => x - y); return [q[0], q.at(-1)]; });
   log('shortest / longest service: ' + per.map(v => v.toFixed(2)).join(' / ') + ' ft');
   // Type A homes 24 ft deep: front walls 12 + 15 = 27 ft (+0.5 curb, +5 walk on the left) from the centreline; main at +8 right.
