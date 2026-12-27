@@ -4058,7 +4058,7 @@ export function createSketch(ctx) {
    *  by it so blocks stay true-scale). */
   function tris(ex = 1) {
     const out = [], col = [], ids = [], fis = [], lines = [], edges = [];
-    for (const m of sk.model.masses) {
+    for (const m of sk.model.masses) { if (!builtAt(m)) continue;
       const I = info(m), c = massColor(m), lift = I.sheet ? 0.15 : 0;
       const Z = p => [p[0], p[1], I.base + p[2] / kz() / ex + lift];
       for (const t of I.tris) { out.push(...Z(m.v[t.a]), ...Z(m.v[t.b]), ...Z(m.v[t.c])); col.push(c); ids.push(m.id); fis.push(t.fi); }
@@ -4104,7 +4104,7 @@ export function createSketch(ctx) {
         if (mk && i % 2 === 0) { const p = [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n], q = [a[0] + (b[0] - a[0]) * (i + 1) / n, a[1] + (b[1] - a[1]) * (i + 1) / n]; marks.push(...p, z(...p) + 0.12, ...q, z(...q) + 0.12); }
       }
     };
-    for (const l of sk.model.lots) {
+    for (const l of sk.model.lots) { if (!builtAt(l)) continue;
       const Lr = lotLayout(l);
       const P = shapeOf(l);
       tess(P, own(`l:${l.id}`, lotPave), -0.07);                 // paving, just under the stall lines
@@ -4118,22 +4118,22 @@ export function createSketch(ctx) {
       for (const isl of Lr.islands || []) planter(islandShape(isl, l.islandR));
       if (l.setback > 0 && Lr.inner?.length > 2) for (let i = 0; i < Lr.inner.length; i++) { const a = Lr.inner[i], b = Lr.inner[(i + 1) % Lr.inner.length]; lines.push(a[0], a[1], z(...a), b[0], b[1], z(...b)); }
     }
-    for (const isl of sk.model.islands) planter(shapeOf(isl, 'island'), own(`i:${isl.id}`, islands));
-    for (const d of sk.model.drives) { const out = own(`d:${d.id}`, drives); for (let i = 0; i < d.pts.length - 1; i++) drape(d.pts[i], d.pts[i + 1], (d.w || 24) * perFt(), out); const bulb = culBulb(d); if (bulb) tess(bulb, out, 0.05); const S = roadStalls(d); for (const P of S.bays) tess(P, out, 0.05); for (const m of sk.model.masses) if (m.rd === d.id) { const D = drivewayOf(m); if (D) tess(D.poly, out, 0.05); } S.stalls.forEach((q, k) => { if (S.acc?.has(k)) { for (const [i, j, k2] of [[0, 1, 2], [0, 2, 3]]) acc.push(...q[i], z(...q[i]) + 0.08, ...q[j], z(...q[j]) + 0.08, ...q[k2], z(...q[k2]) + 0.08); return; } for (const [i, j] of [[0, 3], [1, 2]]) lines.push(q[i][0], q[i][1], z(...q[i]) + 0.1, q[j][0], q[j][1], z(...q[j]) + 0.1); }); }
+    for (const isl of sk.model.islands) if (builtAt(isl)) planter(shapeOf(isl, 'island'), own(`i:${isl.id}`, islands));
+    for (const d of sk.model.drives) { if (!builtAt(d)) continue; const out = own(`d:${d.id}`, drives); for (let i = 0; i < d.pts.length - 1; i++) drape(d.pts[i], d.pts[i + 1], (d.w || 24) * perFt(), out); const bulb = culBulb(d); if (bulb) tess(bulb, out, 0.05); const S = roadStalls(d); for (const P of S.bays) tess(P, out, 0.05); for (const m of sk.model.masses) if (m.rd === d.id) { const D = drivewayOf(m); if (D) tess(D.poly, out, 0.05); } S.stalls.forEach((q, k) => { if (S.acc?.has(k)) { for (const [i, j, k2] of [[0, 1, 2], [0, 2, 3]]) acc.push(...q[i], z(...q[i]) + 0.08, ...q[j], z(...q[j]) + 0.08, ...q[k2], z(...q[k2]) + 0.08); return; } for (const [i, j] of [[0, 3], [1, 2]]) lines.push(q[i][0], q[i][1], z(...q[i]) + 0.1, q[j][0], q[j][1], z(...q[j]) + 0.1); }); }
     const J = joins();
     for (const W of J.wedges) for (let i = 1; i < W.length - 1; i++) for (const q of [W[0], W[i], W[i + 1]]) drives.push(q[0], q[1], z(...q) + 0.05);
     // Sidewalks (draped strips) and planting beds (tessellated so they follow the ground).
-    for (const w of sk.model.walks) {
+    for (const w of sk.model.walks) { if (!builtAt(w)) continue;
       const arr = []; extra.push({ tris: arr, color: siteColor(`w:${w.id}`, 'plaza'), role: 'walk' });
       for (let i = 0; i < w.pts.length - 1; i++) drape(w.pts[i], w.pts[i + 1], (w.w || 5) * perFt(), arr, false);
     }
-    for (const d of sk.model.drives) {
+    for (const d of sk.model.drives) { if (!builtAt(d)) continue;
       const S = roadWalks(d); if (!S.length) continue;
       const arr = []; extra.push({ tris: arr, color: colorOf(scheme(), 'plaza'), role: 'walk' });
       for (const [a, b, ww] of S) drape(a, b, ww, arr, false);
     }
-    { const pa = [], da = []; for (const m of sk.model.masses) for (const Q of porchesOf(m)) tess(Q.poly, Q.kind === 'porch' ? pa : da, 1.2 * outPerFt()); if (pa.length) extra.push({ tris: pa, color: '#d9c7a3', role: 'walk' }); if (da.length) extra.push({ tris: da, color: '#b08a5a', role: 'walk' }); }
-    for (const pl of sk.model.plants) {
+    { const pa = [], da = []; for (const m of sk.model.masses) if (builtAt(m)) for (const Q of porchesOf(m)) tess(Q.poly, Q.kind === 'porch' ? pa : da, 1.2 * outPerFt()); if (pa.length) extra.push({ tris: pa, color: '#d9c7a3', role: 'walk' }); if (da.length) extra.push({ tris: da, color: '#b08a5a', role: 'walk' }); }
+    for (const pl of sk.model.plants) { if (!builtAt(pl)) continue;
       const arr = []; extra.push({ tris: arr, color: lsOf(pl).color && !(diagramOn() && sk.model.paint?.[`g:${pl.id}`]) ? lsOf(pl).color : siteColor(`g:${pl.id}`, 'green'), role: lsOf(pl).id === 'pavers' ? 'walk' : 'planting' });
       tess(shapeOf(pl), arr, 0.08);
     }
@@ -4171,13 +4171,13 @@ export function createSketch(ctx) {
     }
     // Utilities: a coloured band on the ground along each line, a simple marker for each structure (symbols, not sizes).
     const byU = new Map(), uArr = id => { if (!byU.has(id)) { const a = []; byU.set(id, a); extra.push({ tris: a, color: utilOf(id).color, role: 'util' }); } return byU.get(id); };
-    for (const l of sk.model.utils || []) for (let i = 0; i < l.pts.length - 1; i++) drape(...[l.pts[i], l.pts[i + 1]], 1.4 * perFt(), uArr(l.ut), false, 0.3);
+    for (const l of sk.model.utils || []) if (builtAt(l)) for (let i = 0; i < l.pts.length - 1; i++) drape(...[l.pts[i], l.pts[i + 1]], 1.4 * perFt(), uArr(l.ut), false, 0.3);
     for (const r of services().runs) drape(r.a, r.b, 0.7 * perFt(), uArr(r.ut), false, 0.3);
     const prism = (c, r, h, n, arr, z0 = 0, rot = 0) => {
       const g0 = zGround(c) + z0 * outPerFt(), top = g0 + h * outPerFt(), P = Array.from({ length: n }, (_, i) => [c[0] + r * perFt() * Math.cos(rot + i / n * 2 * Math.PI), c[1] + r * perFt() * Math.sin(rot + i / n * 2 * Math.PI)]);
       for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; arr.push(...c.slice(0, 2), top, ...a, top, ...b, top, ...a, g0 - 0.5, ...b, g0 - 0.5, ...b, top, ...a, g0 - 0.5, ...b, top, ...a, top); }
     };
-    for (const u of sk.model.upts || []) {
+    for (const u of sk.model.upts || []) { if (!builtAt(u)) continue;
       const c = u.pts[0], arr = uArr(structOf(u.st).ut);
       if (u.st === 'hydrant') { prism(c, 0.45, 2.4, 8, arr); prism(c, 0.75, 0.35, 8, arr, 1.5); }
       else if (u.st === 'light') { prism(c, 0.25, 16, 6, arr); prism(c, 1.1, 0.5, 4, arr, 16, Math.PI / 4); }
@@ -4205,7 +4205,7 @@ export function createSketch(ctx) {
       for (const p of m.v) v.push(p[0], p[1], I.base + p[2] / kz());
       return { id: m.id, name: m.shared ? sharedOf(m.shared)?.name || m.shared : m.home ? `Home type ${m.home} · ${I.floors} fl` : `${useLabel(m)} block · ${I.floors} fl`, use: m.use, color: colorOf(scheme(), m.use), v, f: I.tris.map(t => [t.a, t.b, t.c]), gfa: Math.round(massGfa(m)) };
     });
-    const P = parking3d();
+    const Y = tl().y; tl().y = null; let P; try { P = parking3d(); } finally { tl().y = Y; }      // exports carry every phase, whatever year is shown
     const surfaces = { paving: [...P.drives], island: [...P.islands], walk: [], planting: [] };
     for (const x of P.extra) if (x.role !== 'util' && x.role !== 'curb') (surfaces[x.role] || surfaces.paving).push(...x.tris);
     return { blocks, surfaces, colors: { paving: colorOf(scheme(), 'lot'), island: colorOf(scheme(), 'green'), walk: colorOf(scheme(), 'plaza'), planting: colorOf(scheme(), 'green') } };

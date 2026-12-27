@@ -20,6 +20,8 @@ module.exports = async ({ page, shot, log, errors }) => {
   await page.fill('#q-pop [data-yr="n"]', '5'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
   const c1 = await cell('year'); log('year 5: ' + JSON.stringify(c1)); if (!/\+5/.test(c1?.t || '') || !/2 of 4/.test(c1?.tip || '')) fail('year 5: 2 of 4 homes built');
   const tr = await page.evaluate(() => { const S = window.__c2r.sketch, t = S.trees3d()[0]; return t ? t.r / S._perFt() * 2 : null; }); log('tree crown at year 5: ' + tr); if (Math.abs(tr - 13.5) > 0.01) fail('tree 6 + 1.5 × 5 = 13.5 ft at year 5');
+  const h3 = await page.evaluate(() => { const S = window.__c2r.sketch, ids = new Set(S.tris(1).ids), all = S._sk.model.masses.filter(m => m.home); return { shown: all.filter(m => ids.has(m.id)).length, all: all.length, exp: S.exportShapes ? S.exportShapes().blocks.length : null }; });
+  log('3D at year 5: ' + JSON.stringify(h3)); if (h3.shown !== 2 || h3.all !== 4) fail('3D at year 5 shows the 2 homes built');
   await shot('tl1-year5');
   await page.fill('#q-pop [data-yr="n"]', '20'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
   const c2 = await cell('year'), tr2 = await page.evaluate(() => window.__c2r.sketch.trees3d()[0].r / window.__c2r.sketch._perFt() * 2);
@@ -27,6 +29,7 @@ module.exports = async ({ page, shot, log, errors }) => {
   await shot('tl2-year20');
   await page.click('#q-pop [data-yr="now"]'); await page.waitForTimeout(150);
   if (!/now/.test((await cell('year'))?.t || '')) fail('now');
+  { const n3 = await page.evaluate(() => new Set(window.__c2r.sketch.tris(1).ids).size); log('3D now: ' + n3); if (n3 < 4) fail('3D now shows every home'); }
   // Lifespans: a life and a unit cost on the first take-off line (cost table); the Year shows what is replaced when.
   await page.click('#ms-nums'); await page.mouse.click(box.x + 5, box.y + 5); await page.waitForTimeout(100);
   await page.click('#opt-cost'); await page.waitForSelector('#cost-pop [data-lk]');
