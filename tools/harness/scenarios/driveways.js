@@ -62,6 +62,13 @@ module.exports = async ({ page, shot, log, errors }) => {
   const p1 = await st(); log('home on its own, 2-car: ' + JSON.stringify(own) + ' · parking ' + p0.prov + ' → ' + p1.prov);
   if (own.rd !== 'r2' || Math.abs(own.len - (50 - own.d / 2 - 12)) > 0.6 || own.n !== 2 || p1.prov !== p0.prov + 2 || Math.abs(p1.dwsf - p0.dwsf - own.sf) > 1) fail('drive for a home on its own');
   await shot('d2b-own-drive');
+  // Drive angle (home card ∠): 30° off square; the sides run at 30° to the wall's normal; area unchanged; undo.
+  { await page.waitForSelector('.sk-card [data-k="hdwa"]', { timeout: 3000 }).catch(() => fail('drive angle field once the home has a drive'));
+    await page.fill('.sk-card [data-k="hdwa"]', '30').catch(() => {}); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+    const a = await page.evaluate(() => { const S = window.__c2r.sketch, m = S._sk.model.masses.find(q => q.home && !q.rd), D = S._drivewayOf(m), P = D.poly, side = [P[3][0] - P[0][0], P[3][1] - P[0][1]], base = [P[1][0] - P[0][0], P[1][1] - P[0][1]]; const ang = Math.acos((side[0] * base[0] + side[1] * base[1]) / Math.hypot(...side) / Math.hypot(...base)) * 180 / Math.PI; return { ang: +ang.toFixed(1), sf: Math.round(D.sf), dwA: m.dwA }; });
+    log('drive at 30°: ' + JSON.stringify(a)); if (a.dwA !== 30 || Math.abs(Math.abs(90 - a.ang) - 30) > 0.5 || Math.abs(a.sf - own.sf) > 1) fail('drive angle 30° off square, same area');
+    await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
+    if (await page.evaluate(() => window.__c2r.sketch._sk.model.masses.find(q => q.home && !q.rd).dwA)) fail('undo the drive angle'); }
   // Drive width per type (Home tool ▾ › Drive): 12 ft per car for this type → 24 ft wide, area follows.
   await page.keyboard.press('Escape'); await page.keyboard.press('h'); await page.click('.sk-fly[data-for="home"] [data-ht="A"]'); if (!(await page.$('[data-fly="typeDw"]'))) await page.click('.sk-fly[data-for="home"] [data-act="homeMore"]');
   await page.fill('[data-fly="typeDw"]', '12'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);

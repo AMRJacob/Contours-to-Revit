@@ -491,11 +491,13 @@ export function createSketch(ctx) {
       const [p, q] = m.rd ? (dTo(mid(P[0], P[1])) <= dTo(mid(P[2], P[3])) ? [P[0], P[1]] : [P[2], P[3]]) : [0, 1, 2, 3].map(i => [P[i], P[(i + 1) % 4]]).sort((x, y) => dTo(mid(...x)) - dTo(mid(...y)))[0], f = mid(p, q);      // on its own: whichever wall faces the road
       const tl = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, tx = (q[0] - p[0]) / tl, ty = (q[1] - p[1]) / tl;
       let ux = f[0] - c[0], uy = f[1] - c[1]; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+      const sk0 = !m.rd && m.dwA ? m.dwA * Math.PI / 180 : 0, ca = Math.cos(sk0), sa = Math.sin(sk0);      // a home on its own: the drive turned off square (its sides run at the angle; it still meets the road)
       // On its own: front wall to the back of the curb (or of the stalls along that side), straight out from the wall.
       const drv = m.rd ? m.drv : Math.round((dTo(f) - (d.w || 24) * ft / 2 - pkExt(d, side)) / ft * 10) / 10;
       if (!(drv > 0)) { C.m.set(m.id, null); return null; }
       const sw = Number.isFinite(homeTypeOf(m.home)?.dwW) ? homeTypeOf(m.home).dwW : PARK_DEFAULTS.stallW, W = nSp * sw * ft / 2, Ln = drv * ft;      // width per space: the type's, else the usual 9 ft
-      const poly = [[f[0] - tx * W, f[1] - ty * W], [f[0] + tx * W, f[1] + ty * W], [f[0] + tx * W + ux * Ln, f[1] + ty * W + uy * Ln], [f[0] - tx * W + ux * Ln, f[1] - ty * W + uy * Ln]];
+      const vx = ux * ca - uy * sa, vy = ux * sa + uy * ca, Ls = Ln / Math.max(0.5, ca);
+      const poly = [[f[0] - tx * W, f[1] - ty * W], [f[0] + tx * W, f[1] + ty * W], [f[0] + tx * W + vx * Ls, f[1] + ty * W + vy * Ls], [f[0] - tx * W + vx * Ls, f[1] - ty * W + vy * Ls]];
       const short = drv < PARK_DEFAULTS.stallL - 1e-6, blocked = !!pkOf(d, side) && !!m.rd;     // on its own the drive meets the stalls' back edge
       R = { poly, len: drv, side, short, blocked, n: short || blocked ? 0 : nSp, sf: nSp * sw * drv, rd: d.id };
     }
@@ -2004,7 +2006,7 @@ export function createSketch(ctx) {
   function homeCardRow(o) {
     const n = sk.model.masses.filter(m => m.home === o.home).length;
     return `<div class="skc-row skc-home"><span>Home</span>${homeTypes().map(t => `<button type="button" class="hm-t${t.id === o.home ? ' on' : ''}" data-k="htype" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}
-      <label class="skc-chk" title="Swap every home of type ${o.home} (${n})"><input type="checkbox" data-k="hall"${sk.homeAll ? ' checked' : ''}> all ${n}</label>${o.rd ? '' : `<label class="skc-chk" data-tip="home-apart"><input type="checkbox" data-k="hapart"${o.apart ? ' checked' : ''}> own</label>`}${o.rd ? '' : `<select data-k="hdw" data-tip="home-drive">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`}</div>`;
+      <label class="skc-chk" title="Swap every home of type ${o.home} (${n})"><input type="checkbox" data-k="hall"${sk.homeAll ? ' checked' : ''}> all ${n}</label>${o.rd ? '' : `<label class="skc-chk" data-tip="home-apart"><input type="checkbox" data-k="hapart"${o.apart ? ' checked' : ''}> own</label>`}${o.rd ? '' : `<select data-k="hdw" data-tip="home-drive">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${o.dw > 0 ? `<span data-tip="home-dwa">∠</span>${num('hdwa', o.dwA ?? '', -60, 60, 5, 38).replace('>', ' placeholder="0" data-tip="home-dwa">')}<span>°</span>` : ''}`}</div>`;
   }
   /** A type was edited: every placed copy on its own follows (same centre and turn), except copies set apart. Rows re-lay themselves. */
   function typeFollow(T, shared) {
@@ -2537,6 +2539,7 @@ export function createSketch(ctx) {
       for (const r of Object.values(o.rows)) if (k === 'setback') r.sb = V || 0; else r.oc = V || null;
     }
     if (k === 'hapart' && o.home) { if (t.checked) o.apart = true; else { delete o.apart; typeFollow(homeTypeOf(o.home), false); } }
+    if (k === 'hdwa' && o.home && !o.rd) { if (t.value === '' || !Number.isFinite(v) || !v) delete o.dwA; else o.dwA = Math.max(-60, Math.min(60, v)); }
     if (k === 'hdw' && o.home && !o.rd) {             // a home on its own: drive to the nearest road (with "all", every home of its type on its own)
       for (const m of sk.homeAll ? sk.model.masses.filter(q => q.home === o.home && !q.rd) : [o]) { if (t.value) m.dw = Number(t.value); else delete m.dw; }
       t.blur();
