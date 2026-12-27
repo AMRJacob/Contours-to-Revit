@@ -55,6 +55,10 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   { const t = await page.$eval('#ms-nums [data-k="units"]', e => e.getAttribute('title') || e.dataset.tipText || ''); log('Homes hover: ' + t); if (!/by type: A \d+ · B \d+/.test(t)) fail('home mix on the Homes hover'); }
   await press('#opt-cmp'); { const c = await page.$eval('#opt-cmp-pop', e => e.innerText.replace(/\s+/g, ' ')); const r = c.match(/Home mix[^]*?(?=Homes \/|$)/i)?.[0]; log('Compare home mix: ' + r); if (!/A \d+ · B \d+/.test(r || '')) fail('home mix row in Compare'); } await page.click('#opt-cmp');
   await shot('A5-mix');
+  await page.keyboard.press('Escape');
+  // The owner asks for front porches on type A: one field in the Home tool ▾; every A in every row gets one.
+  await step('F-porches', async () => { await key('Escape'); await key('h'); await press('.sk-fly[data-for="home"] [data-ht="A"]'); if (!(await page.$('[data-fly="typePorch"]'))) await press('.sk-fly[data-for="home"] [data-act="homeMore"]'); await press('[data-fly="typePorch"]'); await typ('8'); await key('Escape'); });
+  { const r = await page.evaluate(() => { const S = window.__c2r.sketch, H = S._sk.model.masses.filter(m => m.home === 'A'); return { a: H.length, p: H.filter(m => S._porchesOf(m).some(q => q.kind === 'porch')).length }; }); log('porches on type A: ' + JSON.stringify(r)); if (!r.a || r.p !== r.a) fail('every type A home gets its porch'); }
   await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1400); await page.evaluate(() => { const S = window.__c2r.sketch, b = S.extent(), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; window.__c2r.v3().aim([...c, window.__c2r.dz.design.proposedAt(...c)], (b[2] - b[0]) / 2.6, -20, 30); }); await page.waitForTimeout(500); await shot('A3-3d');
 };
 module.exports.foldsClosed = true;
