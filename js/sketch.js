@@ -2006,7 +2006,7 @@ export function createSketch(ctx) {
   function homeCardRow(o) {
     const n = sk.model.masses.filter(m => m.home === o.home).length;
     return `<div class="skc-row skc-home"><span>Home</span>${homeTypes().map(t => `<button type="button" class="hm-t${t.id === o.home ? ' on' : ''}" data-k="htype" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}
-      <label class="skc-chk" title="Swap every home of type ${o.home} (${n})"><input type="checkbox" data-k="hall"${sk.homeAll ? ' checked' : ''}> all ${n}</label>${o.rd ? '' : `<label class="skc-chk" data-tip="home-apart"><input type="checkbox" data-k="hapart"${o.apart ? ' checked' : ''}> own</label>`}${o.rd ? '' : `<select data-k="hdw" data-tip="home-drive">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${o.dw > 0 ? `<span data-tip="home-dwa">∠</span>${num('hdwa', o.dwA ?? '', -60, 60, 5, 38).replace('>', ' placeholder="0" data-tip="home-dwa">')}<span>°</span>` : ''}`}</div>`;
+      <label class="skc-chk" title="Swap every home of type ${o.home} (${n})"><input type="checkbox" data-k="hall"${sk.homeAll ? ' checked' : ''}> all ${n}</label><button type="button" data-k="editType" data-tip="edit-type">Type ▸</button>${o.rd ? '' : `<label class="skc-chk" data-tip="home-apart"><input type="checkbox" data-k="hapart"${o.apart ? ' checked' : ''}> own</label>`}${o.rd ? '' : `<select data-k="hdw" data-tip="home-drive">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${o.dw > 0 ? `<span data-tip="home-dwa">∠</span>${num('hdwa', o.dwA ?? '', -60, 60, 5, 38).replace('>', ' placeholder="0" data-tip="home-dwa">')}<span>°</span>` : ''}`}</div>`;
   }
   /** A type was edited: every placed copy on its own follows (same centre and turn), except copies set apart. Rows re-lay themselves. */
   function typeFollow(T, shared) {
@@ -2408,6 +2408,7 @@ export function createSketch(ctx) {
       sk.lastPh = n; cardEl.dataset.sig = ''; changed(); return;
     }
     if (k === 'compAll') { sk.compAll = !sk.compAll; cardEl.dataset.sig = ''; card(); return; }
+    if (k === 'editType' && o.home) { sk.homeType = o.home; sk.shared = null; sk.homeMore = true; homeFlyRefresh(); setTool('home'); return; }
     if (k === 'del') { removeSel(); return; }
     if (k.startsWith('bool-')) { combine(k.slice(5)); return; }
     if (k === 'fl-' || k === 'fl+') { before(); if (floorsBy(o, k === 'fl+' ? 1 : -1)) { remember(o); changed(true); } else unBefore(); }

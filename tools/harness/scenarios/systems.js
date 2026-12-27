@@ -44,4 +44,10 @@ module.exports = async ({ page, shot, log, errors }) => {
   await page.evaluate(() => window.__c2r.sketch.timeline().ph = {});
   await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
   Q = await q(); log('after undo: ' + Q.length); if (Q.length) fail('undo takes the systems away');
+  // Home card › Type ▸ opens the type editor on that home's type (B here, while the Home tool last had A).
+  await page.keyboard.press('Escape'); await page.keyboard.press('v'); await page.mouse.click(cx + 200, cy - 150); await page.waitForSelector('.sk-card [data-k="editType"]');
+  await page.click('.sk-card [data-k="editType"]'); await page.waitForTimeout(150);
+  const ed = await page.evaluate(() => ({ tool: window.__c2r.sketch._sk.tool, t: window.__c2r.sketch._sk.homeType, sys: !!document.querySelector('.sk-fly[data-for="home"]:not([hidden]) [data-fly="typeSys"]'), name: document.querySelector('[data-fly="typeName"]')?.placeholder }));
+  log('Type ▸: ' + JSON.stringify(ed)); if (ed.tool !== 'home' || ed.t !== 'B' || !ed.sys) fail('Type ▸ opens the editor on the home\'s type');
+  await page.keyboard.press('Escape');
 };
