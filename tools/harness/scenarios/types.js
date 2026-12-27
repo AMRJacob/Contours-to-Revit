@@ -40,4 +40,14 @@ module.exports = async ({ page, shot, log, errors }) => {
   log('named: ' + JSON.stringify(nm)); if (nm.t !== 'Cottage' || !nm.list || nm.tool !== 'home') fail('type name in the type and the side list (typing fires no shortcuts)');
   await page.keyboard.press('Escape'); await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
   if (await page.evaluate(() => window.__c2r.sketch.model.homeTypes.find(t => t.id === 'A').name) !== 'Type A') fail('undo the name');
+  // First floor per type: every copy goes up 2 ft (own home stays), undo.
+  const bases = () => page.evaluate(() => { const S = window.__c2r.sketch; return S.model.masses.filter(m => m.home).map(m => ({ b: S.info(m).base, own: !!m.apart })); });
+  const B0 = await bases();
+  await page.keyboard.press('h'); if (!(await page.$('[data-fly="typeFf"]'))) await page.click('[data-act="homeMore"]');
+  await page.fill('[data-fly="typeFf"]', '2'); await page.keyboard.press('Enter'); await page.waitForTimeout(200); await page.keyboard.press('Escape');
+  const B1 = await bases(), dB = B1.map((x, i) => +(x.b - B0[i].b).toFixed(3));
+  log('first floor +2: ' + JSON.stringify([...new Set(dB.filter((_, i) => !B1[i].own))]) + ' own ' + JSON.stringify(dB.filter((_, i) => B1[i].own)));
+  if (dB.some((d, i) => B1[i].own ? Math.abs(d) > 1e-6 : Math.abs(d - 2) > 0.01)) fail('type first floor raises every copy 2 ft, own home stays');
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
+  if ((await bases()).some((x, i) => Math.abs(x.b - B0[i].b) > 1e-6)) fail('undo the type first floor');
 };

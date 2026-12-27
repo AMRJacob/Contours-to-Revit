@@ -162,6 +162,8 @@ export function createSketch(ctx) {
   };
   const homeTypes = () => (sk.model.homeTypes ||= JSON.parse(JSON.stringify(HOME_TYPES0)));
   const homeTypeOf = id => homeTypes().find(t => t.id === id) || homeTypes()[0];
+  /** First floor above the average grade (ft): the home's own, else its type's (copies that follow the type), else 0. */
+  const ffOf = m => Number.isFinite(m.ff) ? m.ff : m.home && !m.apart && Number.isFinite(homeTypeOf(m.home)?.ff) ? homeTypeOf(m.home).ff : 0;
   const sharedTypes = () => (sk.model.sharedTypes ||= JSON.parse(JSON.stringify(SHARED0)));
   const sharedOf = id => sharedTypes().find(t => t.id === id) || SHARED0.find(t => t.id === id);
   /** What the Home tool places: the chosen shared building, else the home type. */
@@ -346,7 +348,7 @@ export function createSketch(ctx) {
   // Within one draw nothing in the model changes: each solid's info is worked out once per frame (sk.fm), not per vertex.
   function info(m) { const fm = sk.fm; if (!fm) return info0(m); let I = fm.get(m); if (!I) { I = info0(m); fm.set(m, I); } return I; }
   function info0(m) {
-    const key = JSON.stringify([m.v, m.f, m.ftf, kz(), m.ff || 0, m.pad || 0, ctx.groundVer?.() || 0]);
+    const key = JSON.stringify([m.v, m.f, m.ftf, kz(), ffOf(m), m.pad || 0, ctx.groundVer?.() || 0]);
     const c = sk.infos.get(m.id);
     if (c && c.key === key && !(sk.baseLock?.id === m.id)) return c.I;
     const tris = SO.solidTris(m), P0 = SO.plates(m, ftfN(m), tris);
@@ -356,7 +358,7 @@ export function createSketch(ctx) {
     const F = foot.length >= 3 ? foot : xy;
     let base;
     if (sk.baseLock?.id === m.id) base = sk.baseLock.base;
-    else base = groundUnder(m, F) + (m.ff || 0) * outPerFt();      // sits at the average grade under it, ± the first-floor slider
+    else base = groundUnder(m, F) + ffOf(m) * outPerFt();      // sits at the average grade under it, ± the first-floor slider
     const I = { tris, P, floors: P.length, gfa: P.reduce((a, p) => a + p.area, 0), zmax: SO.zMax(m), top: SO.topAt(m, tris), edges: SO.edgesOf(m),
       c: centroid(xy), bb: bbox(xy), base, sheet: SO.isSheet(m), foot: F };
     sk.infos.set(m.id, { key, I });
@@ -1585,7 +1587,7 @@ export function createSketch(ctx) {
       + `<select data-fly="shared" title="Buildings the homes share"><option value="">Other…</option>${sharedTypes().map(t => `<option value="${t.id}"${t.id === sk.shared ? ' selected' : ''}>${t.name}</option>`).join('')}</select>`
       + `<input type="number" step="1" min="8" max="80" value="${T.w}" data-fly="homeW" title="Width"><span>×</span><input type="number" step="1" min="8" max="120" value="${T.d}" data-fly="homeD" title="Depth"><span>ft</span>`
       + `<span>@</span><input type="number" step="1" min="6" max="200" value="${sk.homeOC || ''}" placeholder="${T.w + 10}" data-fly="homeOC" title="Row spacing on centre (ft)"><span>o.c.</span><button type="button" class="hm-t${sk.homeAlong ? ' on' : ''}" data-act="homeAlong" data-tip="home-along">≈</button><button type="button" class="hm-t" data-act="homeMore" title="Parking per home, separation check, turn">▾</button>`
-      + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type"><span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span><span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span></span>`) + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span data-tip="type-dw">Drive</span><input type="number" step="0.5" min="6" max="20" value="${Number.isFinite(T.dwW) ? T.dwW : ''}" placeholder="${PARK_DEFAULTS.stallW}" data-fly="typeDw" data-tip="type-dw"><span>ft / car</span></span>${sh ? '' : `<span class="fly-more" data-tip="type-form"><span>Fl</span><input type="number" step="1" min="1" max="6" value="${T.floors || 1}" data-fly="typeFl"><select data-fly="typeRoof">${ROOFS.map(([k, l]) => `<option value="${k}"${(T.roof?.type || 'gable') === k ? ' selected' : ''}>${l}</option>`).join('')}</select><input type="number" step="1" min="1" max="24" value="${T.roof?.pitch ?? 6}" data-fly="typePitch" title="Roof pitch (in 12)"><span>:12</span></span>`}${sh ? '' : `<span class="fly-more" data-tip="type-name"><span>Name</span><input type="text" value="${escapeHtml(T.name || '')}" placeholder="Type ${T.id}" data-fly="typeName" style="width:110px"></span>`}${sh ? '' : `<span class="fly-more" data-tip="type-porch"><span>Porch</span><input type="number" step="1" min="0" max="30" value="${T.porch > 0 ? T.porch : ''}" placeholder="0" data-fly="typePorch"><span>Deck</span><input type="number" step="1" min="0" max="30" value="${T.deck > 0 ? T.deck : ''}" placeholder="0" data-fly="typeDeck"><span>ft</span></span><span class="fly-more" data-tip="type-sys"><span>Systems</span><input type="text" value="${escapeHtml((T.sys || []).join(', '))}" placeholder="roof, HVAC…" data-fly="typeSys" style="width:150px"></span>`}<span class="fly-more"><span data-tip="type-sb">SB</span><input type="number" step="1" min="0" max="500" value="${Number.isFinite(T.sb) ? T.sb : ''}" placeholder="site" data-fly="typeSb" data-tip="type-sb"><span>ft</span></span>`);
+      + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type"><span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span><span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span></span>`) + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span data-tip="type-dw">Drive</span><input type="number" step="0.5" min="6" max="20" value="${Number.isFinite(T.dwW) ? T.dwW : ''}" placeholder="${PARK_DEFAULTS.stallW}" data-fly="typeDw" data-tip="type-dw"><span>ft / car</span></span>${sh ? '' : `<span class="fly-more" data-tip="type-form"><span>Fl</span><input type="number" step="1" min="1" max="6" value="${T.floors || 1}" data-fly="typeFl"><select data-fly="typeRoof">${ROOFS.map(([k, l]) => `<option value="${k}"${(T.roof?.type || 'gable') === k ? ' selected' : ''}>${l}</option>`).join('')}</select><input type="number" step="1" min="1" max="24" value="${T.roof?.pitch ?? 6}" data-fly="typePitch" title="Roof pitch (in 12)"><span>:12</span></span>`}${sh ? '' : `<span class="fly-more" data-tip="type-name"><span>Name</span><input type="text" value="${escapeHtml(T.name || '')}" placeholder="Type ${T.id}" data-fly="typeName" style="width:110px"></span>`}${sh ? '' : `<span class="fly-more" data-tip="type-ff"><span>FF</span><input type="number" step="0.5" min="-20" max="20" value="${Number.isFinite(T.ff) ? T.ff : ''}" placeholder="0" data-fly="typeFf"><span>ft</span></span><span class="fly-more" data-tip="type-porch"><span>Porch</span><input type="number" step="1" min="0" max="30" value="${T.porch > 0 ? T.porch : ''}" placeholder="0" data-fly="typePorch"><span>Deck</span><input type="number" step="1" min="0" max="30" value="${T.deck > 0 ? T.deck : ''}" placeholder="0" data-fly="typeDeck"><span>ft</span></span><span class="fly-more" data-tip="type-sys"><span>Systems</span><input type="text" value="${escapeHtml((T.sys || []).join(', '))}" placeholder="roof, HVAC…" data-fly="typeSys" style="width:150px"></span>`}<span class="fly-more"><span data-tip="type-sb">SB</span><input type="number" step="1" min="0" max="500" value="${Number.isFinite(T.sb) ? T.sb : ''}" placeholder="site" data-fly="typeSb" data-tip="type-sb"><span>ft</span></span>`);
   }
   function homeFlyRefresh() { const f = bar.querySelector('[data-for="home"]'); if (f) f.innerHTML = homeFly(); }
   /** Corners of a home footprint centred at c (native units), turned by the tool's angle. */
@@ -1867,6 +1869,10 @@ export function createSketch(ctx) {
       else T.roof = { type: t.dataset.fly === 'typeRoof' ? t.value : (T.roof?.type || 'gable'), pitch: t.dataset.fly === 'typePitch' ? Math.max(1, Math.min(24, v || 6)) : (T.roof?.pitch ?? 6) };
       if (JSON.stringify([T.floors, T.roof]) === was) unBefore(); else { typeFollow(T, false); changed(true); }
     }
+    if (t.dataset.fly === 'typeFf' && !sk.shared) {
+      const T = placeT(), nv = t.value === '' || !Number.isFinite(v) ? null : Math.max(-20, Math.min(20, v));
+      if (nv !== (Number.isFinite(T.ff) ? T.ff : null)) { before(); if (nv == null) delete T.ff; else T.ff = nv; for (const m of sk.model.masses) if (m.home === T.id && !m.apart) delete m.ff; changed(true); }
+    }
     if (t.dataset.fly === 'typeName' && !sk.shared) { const T = placeT(), nm = t.value.trim().slice(0, 40) || `Type ${T.id}`; if (nm !== T.name) { before(); T.name = nm; changed(true); homeFlyRefresh(); } }
     if (t.dataset.fly === 'typeSys' && !sk.shared) {
       const T = placeT(), L = [...new Set(t.value.split(/[,;\n]/).map(x => x.trim()).filter(Boolean))].slice(0, 24);
@@ -2046,7 +2052,7 @@ export function createSketch(ctx) {
     if (kind === 'mass') {
       const head = `<div class="skc-row"><select data-k="use">${scheme().uses.map(u => `<option value="${u.key}"${u.key === o.use ? ' selected' : ''}>${escapeHtml(u.label)}</option>`).join('')}</select>
           <button type="button" data-k="del" title="Delete (Del)">🗑</button></div>`;
-      const avg = groundUnder(o, info(o).foot), u = uLen(), ffEl = avg + (o.ff || 0) * outPerFt();
+      const avg = groundUnder(o, info(o).foot), u = uLen(), ffEl = avg + ffOf(o) * outPerFt();
       const floors = `<div class="skc-row"><span>Floors</span><button type="button" data-k="fl-" title="↓">−</button><output data-o="floors"></output><button type="button" data-k="fl+" title="↑">+</button>
           <span>@</span>${num('ftf', o.ftf, 2, 40, 0.5)}<span>${u}</span></div>
         <div class="skc-row" title="The block sits at the average grade under it; slide the first floor up or down to line it up with a point on the grade"><span>First floor</span><input type="range" data-k="ff" min="-20" max="20" step="0.5" value="${o.ff || 0}" style="flex:1;min-width:90px">
@@ -2055,7 +2061,7 @@ export function createSketch(ctx) {
       if (info(o).sheet) return `${head}<div class="skc-row skc-note skc-how">Flat shape — pull it up with Push/Pull (U).</div><div class="skc-row skc-read" data-o="read"></div>`;
       if (!o.prm) return `${head}${floors}<div class="skc-row skc-note skc-how">Edited by hand — shape it with Draw, Push/Pull, Slope and Ctrl+drag.</div><div class="skc-row skc-read" data-o="read"></div>`;
       const r = o.prm.roof || { type: 'flat', pitch: 6 }, st = o.prm.step || { at: 0, inset: 10 };
-      if (o.home) return `<div class="skc-row" title="Finished floor against the average grade under it"><span>First floor</span>${num('ffn', o.ff || 0, -20, 20, 0.5, 46)}<span>ft ±</span><span class="skc-read" data-o="ffel">FF ${ffEl.toFixed(1)}</span><span style="flex:1"></span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
+      if (o.home) return `<div class="skc-row" title="Finished floor against the average grade under it"><span>First floor</span>${num('ffn', ffOf(o), -20, 20, 0.5, 46)}<span>ft ±</span><span class="skc-read" data-o="ffel">FF ${ffEl.toFixed(1)}</span><span style="flex:1"></span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
         ${padRow(o)}
         <div class="skc-row skc-read" data-o="read"></div>
         ${more('home', `<div class="skc-row"><span>Use</span><select data-k="use">${scheme().uses.map(u2 => `<option value="${u2.key}"${u2.key === o.use ? ' selected' : ''}>${escapeHtml(u2.label)}</option>`).join('')}</select></div>
