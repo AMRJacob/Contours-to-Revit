@@ -190,6 +190,17 @@ export const CATALOG = {
 export const KIND_LABEL = { meadow: 'Meadow', woodland: 'Woodland edge', gather: 'Gathering space', home: 'Homes', community: 'Community building', laundry: 'Laundry', mail: 'Mail kiosk', dumpster: 'Dumpster enclosure', shed: 'Maintenance shed', pavilion: 'Pavilion', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', lawn: 'Lawn', pavers: 'Patios / pavers', play: 'Playgrounds', dogpark: 'Dog parks', garden: 'Community gardens', tree: 'Trees', bound: 'Property', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom', hydrant: 'Water', valve: 'Water', meter: 'Water', manhole: 'Sanitary sewer', cleanout: 'Sanitary sewer', inlet: 'Storm drain', stormmh: 'Storm drain', transformer: 'Electric', light: 'Site lighting', headwall: 'Storm drain', rain: 'Rain gardens', earth: 'Earthwork', pond: 'Ponds', dwall: 'Walls (site design)', swale: 'Swales' };
 
 /** Components of one item, with its on/off choices (o.comp overrides the defaults). */
+/** Systems named on a home type (roof, HVAC, water heater…): one line per system, one each per home of the type, under 'sys:<type>'.
+ *  Names only — service life and cost come from his cost table, like every other line. */
+export function setSystems(types) {
+  for (const k of Object.keys(CATALOG)) if (k.startsWith('sys:')) { delete CATALOG[k]; delete KIND_LABEL[k]; }
+  for (const T of types || []) {
+    const L = (T.sys || []).map(n => [n, String(n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')]).filter(([, id]) => id);
+    if (!L.length) continue;
+    CATALOG[`sys:${T.id}`] = L.filter(([, id], i) => L.findIndex(x => x[1] === id) === i).map(([n, id]) => C(id, n, 'EA', () => 1));
+    KIND_LABEL[`sys:${T.id}`] = `${T.name || `Type ${T.id}`} systems`;
+  }
+}
 export function componentsOf(cat, o) {
   // A typed quantity (o.qtyOv) replaces the measured one; `auto` keeps the measured value for display.
   return (CATALOG[cat] || []).map(c => {
@@ -258,8 +269,8 @@ export function parseCostCsv(text) {
   Object.defineProperty(out, 'lives', { value: lives, enumerable: false });
   for (const l of lines) {
     const c = split(l), k = c[ki], v = ci < 0 ? NaN : Number(String(c[ci] || '').replace(/[$,\s]/g, '')), y = li < 0 ? NaN : Number(String(c[li] || '').trim());
-    if (k && /^[a-z]+\.[a-z]+$/.test(k) && Number.isFinite(v) && String(c[ci]).trim() !== '') out[k] = v;
-    if (k && /^[a-z]+\.[a-z]+$/.test(k) && y > 0 && String(c[li]).trim() !== '') lives[k] = y;
+    if (k && /^(?:[a-z]+|sys:[A-Z])\.[a-z0-9-]+$/.test(k) && Number.isFinite(v) && String(c[ci]).trim() !== '') out[k] = v;
+    if (k && /^(?:[a-z]+|sys:[A-Z])\.[a-z0-9-]+$/.test(k) && y > 0 && String(c[li]).trim() !== '') lives[k] = y;
   }
   return out;
 }
