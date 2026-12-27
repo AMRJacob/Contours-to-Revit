@@ -3916,7 +3916,7 @@ function dzTreeUp() {
   if (st?.prot) {
     const n = sketch.toggleProt([...st.keys], st.on); if (!n) return;
     treeRm = null; dgMapStyle(); dzTilesTrees(); dzDraw(); dzTreeSummary();
-    const P = treeProtInfo(); setStatus(`${n} tree${n === 1 ? '' : 's'} ${st.on ? 'protected' : 'released'} · ${P?.n || 0} protected${P?.reached ? `, ${P.reached} reached` : ''}.`);
+    const P = treeProtInfo(); setStatus(`${n} tree${n === 1 ? '' : 's'} ${st.on ? 'protected' : 'released'} · ${P?.n || 0} protected in all${P?.reached ? `, ${P.reached} reached` : ''}.`);
     return;
   }
   if (!st.n) { dz.design.undo.pop(); return; }

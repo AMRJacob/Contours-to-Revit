@@ -27,6 +27,8 @@ export const CATALOG = {
     C('drive', 'Driveway (curb to house, along a road)', 'LF', m => m.drv || 0, false),
     C('curbcut', 'Curb cut (along a road)', 'EA', m => (m.drv ? 1 : 0), false),
     C('dwsf', 'Driveway paving', 'SF', m => m.dwSf || 0),
+    C('porchsf', 'Porch (from the type)', 'SF', m => m.porchSf || 0),
+    C('decksf', 'Deck (from the type)', 'SF', m => m.deckSf || 0),
   ],
   mass: [
     C('gfa', 'Building floor area', 'SF', m => m.gfa),

@@ -500,6 +500,29 @@ export function createSketch(ctx) {
     C.m.set(m.id, R);
     return R;
   }
+  /**
+   * Porch (front) and deck (back) of a home from its type: full width, the type's depth (ft). Front = the width wall nearer the
+   * nearest road (its own road for a home in a row), else wall 0–1. [{ kind: 'porch' | 'deck', poly, sf }] (cached per sketch version).
+   */
+  function porchesOf(m) {
+    if (!(m.home && m.prm?.pts?.length === 4)) return [];
+    const T = homeTypeOf(m.home); if (!(T?.porch > 0 || T?.deck > 0)) return [];
+    const C = sk.pcC?.ver === sk.ver ? sk.pcC : (sk.pcC = { ver: sk.ver, m: new Map() });
+    if (C.m.has(m.id)) return C.m.get(m.id);
+    const P = m.prm.pts, c = centroid(P), ft = perFt(), mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    const segD = (q, p) => { let v = Infinity; for (let i = 0; i < q.pts.length - 1; i++) { const a = q.pts[i], b = q.pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)); v = Math.min(v, Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1])); } return v; };
+    const d = m.rd ? sk.model.drives.find(q => q.id === m.rd) : sk.model.drives.filter(q => q.pts.length > 1).map(q => [q, segD(q, c)]).filter(x => x[1] < 400 * ft).sort((x, y) => x[1] - y[1])[0]?.[0];
+    let fr = [P[0], P[1]], bk = [P[2], P[3]];
+    if (d?.pts.length > 1 && segD(d, mid(P[2], P[3])) < segD(d, mid(P[0], P[1]))) [fr, bk] = [bk, fr];
+    const R = [];
+    for (const [kind, w, dep] of [['porch', fr, T.porch], ['deck', bk, T.deck]]) {
+      if (!(dep > 0)) continue;
+      const f = mid(...w); let ux = f[0] - c[0], uy = f[1] - c[1]; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul; const L = dep * ft;
+      R.push({ kind, poly: [w[0], w[1], [w[1][0] + ux * L, w[1][1] + uy * L], [w[0][0] + ux * L, w[0][1] + uy * L]], sf: Math.hypot(w[1][0] - w[0][0], w[1][1] - w[0][1]) / ft * dep });
+    }
+    C.m.set(m.id, R);
+    return R;
+  }
   /** Stalls along the straight runs of a road, clear of its ends, cul-de-sac, other roads (and their turn radius) and lots: { bays, stalls, n: { L, R }, nb } (cached per sketch version). */
   function roadStalls(d) {
     const C = sk.rsC?.ver === sk.ver ? sk.rsC : (sk.rsC = { ver: sk.ver, m: new Map() });
@@ -975,6 +998,7 @@ export function createSketch(ctx) {
       g.lineJoin = 'round'; for (const r of runs) if (path(r.P, false)) { g.lineWidth = r.ww * px; g.strokeStyle = colorOf(scheme(), 'plaza'); g.stroke(); }
       g.lineJoin = 'miter';
     }
+    for (const m of sk.model.masses) for (const Q of porchesOf(m)) { if (!path(Q.poly)) continue; g.fillStyle = Q.kind === 'porch' ? '#d9c7a3' : '#b08a5a'; g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(40,30,20,0.6)'; g.stroke(); }
     for (const m of sk.model.masses) { const D = drivewayOf(m); if (!D || !path(D.poly)) continue; g.fillStyle = siteColor(`d:${D.rd}`, 'lot'); g.fill(); if (!D.n) { g.lineWidth = 1.5; g.strokeStyle = '#ffb15c'; g.stroke(); } }
     for (const d of sk.model.drives) {
       const S = roadStalls(d); if (!S.bays.length) continue;
@@ -1561,7 +1585,7 @@ export function createSketch(ctx) {
       + `<select data-fly="shared" title="Buildings the homes share"><option value="">Other…</option>${sharedTypes().map(t => `<option value="${t.id}"${t.id === sk.shared ? ' selected' : ''}>${t.name}</option>`).join('')}</select>`
       + `<input type="number" step="1" min="8" max="80" value="${T.w}" data-fly="homeW" title="Width"><span>×</span><input type="number" step="1" min="8" max="120" value="${T.d}" data-fly="homeD" title="Depth"><span>ft</span>`
       + `<span>@</span><input type="number" step="1" min="6" max="200" value="${sk.homeOC || ''}" placeholder="${T.w + 10}" data-fly="homeOC" title="Row spacing on centre (ft)"><span>o.c.</span><button type="button" class="hm-t" data-act="homeMore" title="Parking per home, separation check, turn">▾</button>`
-      + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type"><span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span><span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span></span>`) + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span data-tip="type-dw">Drive</span><input type="number" step="0.5" min="6" max="20" value="${Number.isFinite(T.dwW) ? T.dwW : ''}" placeholder="${PARK_DEFAULTS.stallW}" data-fly="typeDw" data-tip="type-dw"><span>ft / car</span></span>${sh ? '' : `<span class="fly-more" data-tip="type-form"><span>Fl</span><input type="number" step="1" min="1" max="6" value="${T.floors || 1}" data-fly="typeFl"><select data-fly="typeRoof">${ROOFS.map(([k, l]) => `<option value="${k}"${(T.roof?.type || 'gable') === k ? ' selected' : ''}>${l}</option>`).join('')}</select><input type="number" step="1" min="1" max="24" value="${T.roof?.pitch ?? 6}" data-fly="typePitch" title="Roof pitch (in 12)"><span>:12</span></span>`}<span class="fly-more"><span data-tip="type-sb">SB</span><input type="number" step="1" min="0" max="500" value="${Number.isFinite(T.sb) ? T.sb : ''}" placeholder="site" data-fly="typeSb" data-tip="type-sb"><span>ft</span></span>`);
+      + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type"><span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span><span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span></span>`) + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span data-tip="type-dw">Drive</span><input type="number" step="0.5" min="6" max="20" value="${Number.isFinite(T.dwW) ? T.dwW : ''}" placeholder="${PARK_DEFAULTS.stallW}" data-fly="typeDw" data-tip="type-dw"><span>ft / car</span></span>${sh ? '' : `<span class="fly-more" data-tip="type-form"><span>Fl</span><input type="number" step="1" min="1" max="6" value="${T.floors || 1}" data-fly="typeFl"><select data-fly="typeRoof">${ROOFS.map(([k, l]) => `<option value="${k}"${(T.roof?.type || 'gable') === k ? ' selected' : ''}>${l}</option>`).join('')}</select><input type="number" step="1" min="1" max="24" value="${T.roof?.pitch ?? 6}" data-fly="typePitch" title="Roof pitch (in 12)"><span>:12</span></span>`}${sh ? '' : `<span class="fly-more" data-tip="type-porch"><span>Porch</span><input type="number" step="1" min="0" max="30" value="${T.porch > 0 ? T.porch : ''}" placeholder="0" data-fly="typePorch"><span>Deck</span><input type="number" step="1" min="0" max="30" value="${T.deck > 0 ? T.deck : ''}" placeholder="0" data-fly="typeDeck"><span>ft</span></span>`}<span class="fly-more"><span data-tip="type-sb">SB</span><input type="number" step="1" min="0" max="500" value="${Number.isFinite(T.sb) ? T.sb : ''}" placeholder="site" data-fly="typeSb" data-tip="type-sb"><span>ft</span></span>`);
   }
   function homeFlyRefresh() { const f = bar.querySelector('[data-for="home"]'); if (f) f.innerHTML = homeFly(); }
   /** Corners of a home footprint centred at c (native units), turned by the tool's angle. */
@@ -1838,6 +1862,10 @@ export function createSketch(ctx) {
       else T.roof = { type: t.dataset.fly === 'typeRoof' ? t.value : (T.roof?.type || 'gable'), pitch: t.dataset.fly === 'typePitch' ? Math.max(1, Math.min(24, v || 6)) : (T.roof?.pitch ?? 6) };
       if (JSON.stringify([T.floors, T.roof]) === was) unBefore(); else { typeFollow(T, false); changed(true); }
     }
+    if ((t.dataset.fly === 'typePorch' || t.dataset.fly === 'typeDeck') && !sk.shared) {
+      const T = placeT(), k = t.dataset.fly === 'typePorch' ? 'porch' : 'deck', nv = v > 0 ? Math.min(30, v) : 0;
+      if ((T[k] || 0) !== nv) { before(); if (nv) T[k] = nv; else delete T[k]; changed(true); }
+    }
     if (t.dataset.fly === 'typeSb') { const T = placeT(); if (t.value === '' || !(v >= 0)) delete T.sb; else T.sb = v; changed(true); }
     if (t.dataset.fly === 'homeSep') { if (t.value === '' || !(v > 0)) delete sk.model.homeSep; else sk.model.homeSep = v; changed(true); }
     if (t.dataset.fly === 'homeOC') { sk.homeOC = Number.isFinite(v) && v > 0 ? v : null; draw(); }
@@ -2112,7 +2140,7 @@ export function createSketch(ctx) {
   function measure(kind, o) {
     if (kind === 'dim') return null;
     const sf2 = sfPerNative2(), ft = 1 / perFt();
-    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; const sv = services().by.get(o.id) || {}, rw = padWall(o); return { cat: o.home ? 'home' : o.shared || 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0, dwSf: drivewayOf(o)?.sf || 0, dwN: drivewayOf(o)?.n || 0, pad: o.pad ? area(padPoly(o)) * sf2 : 0, svcW: sv.water || 0, svcS: sv.sewer || 0, svcE: sv.power || 0, svcG: sv.gas || 0, svcT: sv.telecom || 0, rwLf: rw.lf, rwSf: rw.sf } }; }
+    if (kind === 'mass') { const I = info(o); const foot = area(I.foot || o.v.map(p => [p[0], p[1]])) * sf2; const sv = services().by.get(o.id) || {}, rw = padWall(o); return { cat: o.home ? 'home' : o.shared || 'mass', m: { sf: foot, gfa: massGfa(o), lf: 0, drv: o.drv || 0, dwSf: drivewayOf(o)?.sf || 0, porchSf: porchesOf(o).filter(q => q.kind === 'porch').reduce((a, q) => a + q.sf, 0), deckSf: porchesOf(o).filter(q => q.kind === 'deck').reduce((a, q) => a + q.sf, 0), dwN: drivewayOf(o)?.n || 0, pad: o.pad ? area(padPoly(o)) * sf2 : 0, svcW: sv.water || 0, svcS: sv.sewer || 0, svcE: sv.power || 0, svcG: sv.gas || 0, svcT: sv.telecom || 0, rwLf: rw.lf, rwSf: rw.sf } }; }
     if (kind === 'lot') { const L = lotLayout(o), P = shapeOf(o); return { cat: 'lot', m: { sf: area(P) * sf2, lf: ringLen(P) * ft, stalls: L.total, acc: L.acc } }; }
     if (kind === 'drive') {
       const L = lenOf(o.pts) * ft, w = o.w || 24, side = t => ['curbL', 'curbR'].filter(k => (o[k] || 'cg') === t).length * L;
@@ -4104,6 +4132,7 @@ export function createSketch(ctx) {
       const arr = []; extra.push({ tris: arr, color: colorOf(scheme(), 'plaza'), role: 'walk' });
       for (const [a, b, ww] of S) drape(a, b, ww, arr, false);
     }
+    { const pa = [], da = []; for (const m of sk.model.masses) for (const Q of porchesOf(m)) tess(Q.poly, Q.kind === 'porch' ? pa : da, 1.2 * outPerFt()); if (pa.length) extra.push({ tris: pa, color: '#d9c7a3', role: 'walk' }); if (da.length) extra.push({ tris: da, color: '#b08a5a', role: 'walk' }); }
     for (const pl of sk.model.plants) {
       const arr = []; extra.push({ tris: arr, color: lsOf(pl).color && !(diagramOn() && sk.model.paint?.[`g:${pl.id}`]) ? lsOf(pl).color : siteColor(`g:${pl.id}`, 'green'), role: lsOf(pl).id === 'pavers' ? 'walk' : 'planting' });
       tess(shapeOf(pl), arr, 0.08);
@@ -4204,6 +4233,7 @@ export function createSketch(ctx) {
       const c = centroid(foot);
       if (m.pad) { const e = ctx.autoOut?.(m.id)?.el; add('C-PAD', 4, padPoly(m), true); if (Number.isFinite(e)) add('C-PAD-TEXT', 4, [[c[0], c[1] - 5 * perFt()]], false, `PAD EL ${e.toFixed(2)}`); }
       { const D = drivewayOf(m); if (D) add('C-PRKG-DRWY', 8, D.poly, true); }
+      for (const Q of porchesOf(m)) add(Q.kind === 'porch' ? 'A-BLDG-PRCH' : 'A-BLDG-DECK', 30, Q.poly, true);
       add('A-BLDG-PROP-TEXT', 30, [c], false, m.home ? `HOME TYPE ${m.home}` : m.shared ? String(sharedOf(m.shared)?.name || m.shared).toUpperCase() : `${String(useLabel(m)).toUpperCase()} ${info(m).floors} FL`);
     }
     for (const d of sk.model.drives) {
@@ -4323,7 +4353,7 @@ export function createSketch(ctx) {
       const area = (kind, label, P) => { if (P?.length > 2) L.push({ kind, label, P, b: bb(P), h: 0 }); };
       const line = (kind, label, P, h) => { if (P?.length > 1) { const b = bb(P); L.push({ kind, label, P, b: [b[0] - h, b[1] - h, b[2] + h, b[3] + h], h, open: true }); } };
       const ft = perFt();
-      for (const m of sk.model.masses) { area(m.home || m.shared ? 'home' : 'bldg', m.home ? `Home ${m.home}` : massTitle(m), m.prm?.pts || info(m).foot); if (m.pad) area('pad', `${massTitle(m)} pad`, padPoly(m)); const D = drivewayOf(m); if (D) area('drive', `${massTitle(m)} drive`, D.poly); }
+      for (const m of sk.model.masses) { area(m.home || m.shared ? 'home' : 'bldg', m.home ? `Home ${m.home}` : massTitle(m), m.prm?.pts || info(m).foot); if (m.pad) area('pad', `${massTitle(m)} pad`, padPoly(m)); const D = drivewayOf(m); if (D) area('drive', `${massTitle(m)} drive`, D.poly); for (const Q of porchesOf(m)) area('home', `Home ${m.home} ${Q.kind}`, Q.poly); }
       for (const d of sk.model.drives) {
         const nm = d.name || 'Road';
         for (let i = 0; i < d.pts.length - 1; i++) area('road', nm, lanePoly(d.pts[i], d.pts[i + 1], (d.w || 24) * ft));
@@ -4452,6 +4482,6 @@ export function createSketch(ctx) {
     get grid() { return !!sk.grid; }, gridPt: p => gridPt(p), toggleGrid() { setGrid(!sk.grid); },
     /** The item at a point of the plan ({ kind, id }) or null — for a click in Site design that lands on the sketch. */
     pickAt(sx, sy, xy) { const s0 = sk.sel; sk.sel = null; try { const h = hit({ sx, sy, xy, at: () => xy }); return h && h.kind !== 'dim' ? { kind: h.kind, id: h.id } : null; } catch { return null; } finally { sk.sel = s0; } },
-    _sk: sk, _perFt: () => perFt(), _measure: measure, _drivewayOf: drivewayOf,
+    _sk: sk, _perFt: () => perFt(), _measure: measure, _drivewayOf: drivewayOf, _porchesOf: porchesOf,
   };
 }
