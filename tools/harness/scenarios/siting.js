@@ -22,4 +22,12 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   const f3 = await page.evaluate(() => { const P = window.__c2r.sketch.model.masses[0].prm.pts; return Math.atan2(P[1][1] - P[0][1], P[1][0] - P[0][0]) * 180 / Math.PI; });
   if (Math.abs(f3) > 0.01) fail('undo the turn');
   await shot('s2-card');
+  // Along the contours (≈ in the Home tool): each home turns where it is hovered, one click each.
+  await page.keyboard.press('Escape'); await page.keyboard.press('h'); await page.click('[data-act="homeAlong"]');
+  const t2 = Date.now(), pts = [[cx - 160, cy + 60], [cx - 60, cy + 120], [cx + 60, cy + 40]];
+  for (const [x, y] of pts) { await page.mouse.move(x, y); await page.mouse.click(x, y); }
+  await page.waitForTimeout(150); timings['site-along-three'] = Date.now() - t2;
+  const F = await page.evaluate(n => { const S = window.__c2r.sketch, M = S.model; return M.masses.slice(-n).map(m => { const P = m.prm.pts, z = P.map(p => window.__c2r.dz.design.proposedAt(p[0], p[1])), f = S._perFt(), W = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) / f; return +(Math.abs((z[1] + z[2]) - (z[0] + z[3])) / 2 / W * 100).toFixed(2); }); }, pts.length);
+  log(`along the contours, ${pts.length} clicks (${timings['site-along-three']} ms): slope across the width ${F.join(', ')}%`); if (F.some(v => v > 1.5)) fail('≈ lays each home along the contours');
+  await page.click('[data-act="homeAlong"]'); await page.keyboard.press('Escape');
 };

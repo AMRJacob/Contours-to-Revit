@@ -6,7 +6,7 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
   let n = 0;
   const key = async k => { n++; await page.keyboard.press(k); };
-  const click = async (x, y) => { n++; await page.mouse.click(x, y); };
+  const click = async (x, y) => { n++; if (typeof x === 'string') await page.click(x); else await page.mouse.click(x, y); };
   const altDrag = async (a, b, c, d) => { n++; await page.mouse.move(a, b); await page.keyboard.down('Alt'); await page.mouse.down(); await page.mouse.move(c, d, { steps: 10 }); await page.mouse.up(); await page.keyboard.up('Alt'); };
   const drag = async (a, b, c, d) => { n++; await page.mouse.move(a, b); await page.mouse.down(); await page.mouse.move(c, d, { steps: 8 }); await page.mouse.up(); };
   const nums = () => page.$eval('#ms-nums', e => e.dataset.text);
@@ -31,9 +31,9 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   await step('lane', async () => { await key('d'); const a = await at(-480, 60), b = await at(420, 60); await click(box.x + a[0], box.y + a[1]); await click(box.x + b[0], box.y + b[1]); await key('Enter'); await key('Escape'); });
   // Homes by hand along the contours between the lane and the stand: hover, 0, click.
   await step('homes-by-hand', async () => {
-    await key('h');
-    for (const dx of [-400, -320, -240, -160, 80, 160, 240, 320]) { const p = await at(dx, 110); await page.mouse.move(box.x + p[0], box.y + p[1]); await key('0'); await click(box.x + p[0], box.y + p[1]); }
-    await key('Escape');
+    await key('h'); await click('[data-act="homeAlong"]');      // along the contours: one click per home
+    for (const dx of [-400, -320, -240, -160, 80, 160, 240, 320]) { const p = await at(dx, 110); await click(box.x + p[0], box.y + p[1]); }
+    await click('[data-act="homeAlong"]'); await key('Escape');
   });
   const c1 = await cell('trees'); log('trees after homes: ' + JSON.stringify(c1)); if (await page.evaluate(() => window.__c2r.sketch.model.masses.length) !== 8) fail('eight homes placed by hand');
   await shot('c1-concept-A');

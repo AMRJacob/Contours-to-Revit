@@ -1584,7 +1584,7 @@ export function createSketch(ctx) {
     return `<span class="hm-types">${homeTypes().map(t => `<button type="button" class="hm-t${t.id === T.id ? ' on' : ''}" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}<button type="button" class="hm-t" data-act="homeAdd" title="Another home type, starting from this size">+</button></span>`
       + `<select data-fly="shared" title="Buildings the homes share"><option value="">Other…</option>${sharedTypes().map(t => `<option value="${t.id}"${t.id === sk.shared ? ' selected' : ''}>${t.name}</option>`).join('')}</select>`
       + `<input type="number" step="1" min="8" max="80" value="${T.w}" data-fly="homeW" title="Width"><span>×</span><input type="number" step="1" min="8" max="120" value="${T.d}" data-fly="homeD" title="Depth"><span>ft</span>`
-      + `<span>@</span><input type="number" step="1" min="6" max="200" value="${sk.homeOC || ''}" placeholder="${T.w + 10}" data-fly="homeOC" title="Row spacing on centre (ft)"><span>o.c.</span><button type="button" class="hm-t" data-act="homeMore" title="Parking per home, separation check, turn">▾</button>`
+      + `<span>@</span><input type="number" step="1" min="6" max="200" value="${sk.homeOC || ''}" placeholder="${T.w + 10}" data-fly="homeOC" title="Row spacing on centre (ft)"><span>o.c.</span><button type="button" class="hm-t${sk.homeAlong ? ' on' : ''}" data-act="homeAlong" data-tip="home-along">≈</button><button type="button" class="hm-t" data-act="homeMore" title="Parking per home, separation check, turn">▾</button>`
       + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span title="Parking spaces per home of this type (blank = the residential ratio)">P</span><input type="number" step="0.25" min="0" max="10" value="${Number.isFinite(T.park) ? T.park : ''}" placeholder="ratio" data-fly="homePark" title="Spaces per home of this type"><span title="Minimum separation between homes, edge to edge (blank = no check)">↔</span><input type="number" step="1" min="0" max="100" value="${sk.model.homeSep || ''}" placeholder="sep." data-fly="homeSep" title="Minimum separation between homes (ft)"><span>ft</span><span>⟳</span><input type="number" step="15" value="${Math.round(sk.homeRot * 10) / 10}" data-fly="homeRot" title="Turn (°) — [ and ] while placing"><span>°</span></span>`) + (!sk.homeMore ? '' : `<span class="fly-more"${sh ? ' hidden' : ''}><span data-tip="type-dw">Drive</span><input type="number" step="0.5" min="6" max="20" value="${Number.isFinite(T.dwW) ? T.dwW : ''}" placeholder="${PARK_DEFAULTS.stallW}" data-fly="typeDw" data-tip="type-dw"><span>ft / car</span></span>${sh ? '' : `<span class="fly-more" data-tip="type-form"><span>Fl</span><input type="number" step="1" min="1" max="6" value="${T.floors || 1}" data-fly="typeFl"><select data-fly="typeRoof">${ROOFS.map(([k, l]) => `<option value="${k}"${(T.roof?.type || 'gable') === k ? ' selected' : ''}>${l}</option>`).join('')}</select><input type="number" step="1" min="1" max="24" value="${T.roof?.pitch ?? 6}" data-fly="typePitch" title="Roof pitch (in 12)"><span>:12</span></span>`}${sh ? '' : `<span class="fly-more" data-tip="type-porch"><span>Porch</span><input type="number" step="1" min="0" max="30" value="${T.porch > 0 ? T.porch : ''}" placeholder="0" data-fly="typePorch"><span>Deck</span><input type="number" step="1" min="0" max="30" value="${T.deck > 0 ? T.deck : ''}" placeholder="0" data-fly="typeDeck"><span>ft</span></span><span class="fly-more" data-tip="type-sys"><span>Systems</span><input type="text" value="${escapeHtml((T.sys || []).join(', '))}" placeholder="roof, HVAC…" data-fly="typeSys" style="width:150px"></span>`}<span class="fly-more"><span data-tip="type-sb">SB</span><input type="number" step="1" min="0" max="500" value="${Number.isFinite(T.sb) ? T.sb : ''}" placeholder="site" data-fly="typeSb" data-tip="type-sb"><span>ft</span></span>`);
   }
   function homeFlyRefresh() { const f = bar.querySelector('[data-for="home"]'); if (f) f.innerHTML = homeFly(); }
@@ -1598,7 +1598,11 @@ export function createSketch(ctx) {
   function contourRot(c) {
     const h = 10 * perFt(), gx = zGround([c[0] + h, c[1]]) - zGround([c[0] - h, c[1]]), gy = zGround([c[0], c[1] + h]) - zGround([c[0], c[1] - h]);
     if (Math.hypot(gx, gy) < 1e-6) return null;
-    return ((Math.atan2(gx, -gy) * 180 / Math.PI) + 360) % 360;
+    const r0 = ((Math.atan2(gx, -gy) * 180 / Math.PI) + 360) % 360;
+    // The gradient at the centre is a first guess; on curved ground, the turn within ±45° that levels the footprint's width wins.
+    const T = placeT(), keep = sk.homeRot; let best = r0, bv = Infinity;
+    try { for (let d = -45; d <= 45; d += 1.5) { sk.homeRot = r0 + d; const v = siteFall(homeRing(c, T)).sw + Math.abs(d) * 1e-4; if (v < bv) { bv = v; best = r0 + d; } } } finally { sk.homeRot = keep; }
+    return (best + 360) % 360;
   }
   /** The ground under a footprint: fall (output units, highest corner − lowest) and the slope along its width and depth (%). */
   function siteFall(P) {
@@ -1783,7 +1787,7 @@ export function createSketch(ctx) {
     if (new Set(cur).size > 1) { r.mix = cur.slice(0, 24); r.t = cur.find(c => c !== '-'); delete r.mixOn; }
     else { r.t = cur[0] || r.t; delete r.mix; delete r.mixOn; for (const id of r.ids) { const m = massById(id); if (m) m.home = r.t; } }
   }
-  const placeHome = c => placeHomes([c]);
+  const placeHome = c => { if (sk.homeAlong) { const r = contourRot(c); if (r != null) sk.homeRot = Math.round(r); } placeHomes([c]); };
   function drawHomeGhost(g) {
     if (sk.tool !== 'home' || sk.drag || sk.op) return;
     const T = placeT(), d = sk.draw?.homeDraw ? sk.draw : null;
@@ -1840,6 +1844,7 @@ export function createSketch(ctx) {
     if (b.dataset.upt) { sk.utilPt = sk.utilPt === b.dataset.upt ? null : b.dataset.upt; sk.draw = null; draw(); }
     if (b.dataset.utl || b.dataset.upt) { bar.querySelectorAll('[data-utl]').forEach(x => x.classList.toggle('on', !sk.utilPt && x.dataset.utl === sk.utilType)); bar.querySelectorAll('[data-upt]').forEach(x => x.classList.toggle('on', x.dataset.upt === sk.utilPt)); }
     if (b.dataset.act === 'homeMore') { sk.homeMore = !sk.homeMore; homeFlyRefresh(); }
+    if (b.dataset.act === 'homeAlong') { sk.homeAlong = !sk.homeAlong; if (sk.homeAlong && sk.homeAt) { const r = contourRot(sk.homeAt); if (r != null) sk.homeRot = Math.round(r); } homeFlyRefresh(); draw(); }
     if (b.dataset.act === 'parcelPick') { sk.parcelPick = !sk.parcelPick; b.classList.toggle('on', sk.parcelPick); sk.draw = null; draw(); }
     if (b.dataset.act === 'undo') doUndo();
     if (b.dataset.act === 'redo') doRedo();
@@ -3603,7 +3608,7 @@ export function createSketch(ctx) {
       const pre = ['mass', 'lot', 'island', 'drive', 'walk', 'plant', 'tree', 'util', 'bound'].includes(sk.tool) || (sk.tool === 'pen' && !h);
       const had = !!sk.snap;
       if (pre) groundSnap(ev, null); else sk.snap = null;
-      if (sk.tool === 'home') { sk.homeAt = groundSnap(ev, null); draw(); }
+      if (sk.tool === 'home') { sk.homeAt = groundSnap(ev, null); if (sk.homeAlong && sk.homeAt && !sk.draw) { const r = contourRot(sk.homeAt); if (r != null && Math.round(r) !== sk.homeRot) { sk.homeRot = Math.round(r); const ri = bar.querySelector('[data-fly="homeRot"]'); if (ri) ri.value = String(sk.homeRot); } } draw(); }
       if (key !== (sk.hovKey || '') || pre || had) { sk.hov = h; sk.hovKey = key; draw(); }
       return;
     }
@@ -3701,6 +3706,7 @@ export function createSketch(ctx) {
     if (d?.dimDraw) { dimUp(ev); return; }
     if (d?.homeDraw) {
       sk.draw = null;
+      if (!d.row && sk.homeAlong) { const r = contourRot(d.a); if (r != null) sk.homeRot = Math.round(r); }      // the hover may not have caught up with a quick click
       placeHomes(d.row ? homeRow(d.a, d.b, placeT()) : [d.a]);
       homeFlyRefresh();
       return;
