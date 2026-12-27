@@ -3864,7 +3864,7 @@ function dzTreeDown(ev) {
   // Click toggles the item under the cursor; dragging carries on the same way over each item it passes (Shift: bring back).
   const k0 = (dzIn3d() ? dzDemoKeys3d(ev, kind) : dzDemoKeysAt(ev.xy, kind))[0], gone = kind === 'bldgs' ? bldgsRemoved() : treesRemoved();
   // Alt: protect (or release) the trees clicked or dragged over — one undo step, on the plan's own history.
-  if (kind === 'trees' && ev.alt) { dz.tstroke = { kind, prot: true, on: !(k0 && sketch.protKeys().has(k0)), keys: new Set(), n: 0 }; dzTreeMove(ev); return; }
+  if (kind === 'trees' && (ev.alt || $('dz-tree-prot')?.checked)) { dz.tstroke = { kind, prot: true, on: !(k0 && sketch.protKeys().has(k0)), keys: new Set(), n: 0 }; dzTreeMove(ev); return; }
   if (kind === 'trees' && k0 && sketch.protKeys().has(k0) && !ev.shift) { setStatus('Protected tree (Alt+click releases it).'); return; }
   dz.design.checkpoint();
   dz.tstroke = { kind, remove: ev.shift ? false : k0 ? !gone.has(k0) : true, n: 0 };

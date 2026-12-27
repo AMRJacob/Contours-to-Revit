@@ -63,4 +63,15 @@ module.exports = async ({ page, shot, log, errors }) => {
   await page.mouse.click(box.x + u[0][0], box.y + u[0][1]); await page.mouse.click(box.x + u[1][0], box.y + u[1][1]); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
   await page.keyboard.press('v'); await page.mouse.click(box.x + (u[0][0] + u[1][0]) / 2 + 0.5, box.y + (u[0][1] * 0.8 + u[1][1] * 0.2)); await page.waitForTimeout(200);
   const ur = await page.$eval('.sk-card [data-o="read"]', e => e.textContent).catch(() => ''); log('utility card: ' + ur); if (!/1 protected tree/.test(ur)) fail('a utility line through a protected zone says so in its card');
+  // Protect toggle in the Trees tool (touch): a plain click protects, again releases.
+  await page.keyboard.press('Escape'); await page.keyboard.press('x'); await page.waitForTimeout(200);
+  const pv = await page.isVisible('#dz-tree-prot'); log('protect toggle visible: ' + pv); if (!pv) fail('Protect toggle shows with the Trees tool');
+  else {
+    await page.check('#dz-tree-prot'); const n0 = (await page.evaluate(() => window.__c2r.sketch.model.tprot)).length;
+    await page.mouse.click(box.x + T.trees[0][0], box.y + T.trees[0][1]); await page.waitForTimeout(150);
+    const n1 = (await page.evaluate(() => window.__c2r.sketch.model.tprot)).length;
+    await page.mouse.click(box.x + T.trees[0][0], box.y + T.trees[0][1]); await page.waitForTimeout(150);
+    const n2 = (await page.evaluate(() => window.__c2r.sketch.model.tprot)).length; await page.uncheck('#dz-tree-prot');
+    log(`protect toggle: ${n0} → ${n1} → ${n2}`); if (n1 !== n0 + 1 || n2 !== n0) fail('Protect toggle: a click protects, again releases');
+  }
 };
