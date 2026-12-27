@@ -5851,7 +5851,7 @@ async function summarySheet() {
   }
   const siteSf = (planMetrics().acres || 0) * SQFT_PER_ACRE, land = sketch.openByType().map(([l, a]) => [l, `${fmt(site.units === 'm' ? a * 0.09290304 : a, 0)} ${site.units === 'm' ? 'm²' : 'sf'}`, siteSf ? `${fmt(a / siteSf * 100, a / siteSf < 0.1 ? 1 : 0)}%` : '']);
   const name = PROJ.list.find(p => p.id === PROJ.current)?.name || 'Site plan';
-  const img = drawSheet({ land, title: name, option: OPTS.current()?.name || '', date: new Date().toLocaleDateString(), plan, planFt, unit: site.units === 'm' ? 'm' : 'ft', view, cells, options, cost,
+  const yr = sketch.timeline().y, img = drawSheet({ land, title: name, option: `${OPTS.current()?.name || ''}${yr != null ? ` · year +${yr}` : ''}`, date: new Date().toLocaleDateString(), plan, planFt, unit: site.units === 'm' ? 'm' : 'ft', view, cells, options, cost,
     credit: 'Preliminary — not survey data. Elevations: USGS 3DEP. Quantities as drawn; unit costs from the project cost table.' });
   img.toBlob(b => { saveBlob(`${name.replace(/[^\w-]+/g, '_')}_${(OPTS.current()?.name || 'plan').replace(/[^\w-]+/g, '_')}_summary.png`, b, 'image/png'); setStatus('Summary sheet saved.'); }, 'image/png');
 }
