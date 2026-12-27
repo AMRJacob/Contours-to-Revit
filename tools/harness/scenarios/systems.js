@@ -33,6 +33,9 @@ module.exports = async ({ page, shot, log, errors }) => {
   if (bars !== '15,23,30,38,45,53,60') fail('HVAC every 15 years from each phase');
   await page.click('#q-pop rect[data-ry="30"][fill="transparent"]'); await page.waitForTimeout(150);
   const tip = await page.$eval('#ms-nums [data-k="year"]', e => e.getAttribute('title') || e.dataset.tipText || ''); log('year 30: ' + tip); if (!/\$200/.test(tip)) fail('year 30: two phase-1 HVAC units at $100');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#q-pop [data-act="replCsv"]')]);
+  const csv = require('fs').readFileSync(await dl.path(), 'utf8').trim().split(/\r?\n/); log('replacements CSV: ' + csv.length + ' lines · ' + csv[0] + ' · ' + csv[1]);
+  if (csv[0] !== 'year,key,item,quantity,unit,cost' || csv.length !== 8 || csv[1] !== '15,sys:A.hvac,Type A systems — HVAC,2,EA,200' || !csv.includes('23,sys:A.hvac,Type A systems — HVAC,1,EA,100')) fail('replacements CSV by year');
   await page.keyboard.press('Escape'); await page.mouse.click(box.x + 5, box.y + 5);
   // CSV: the system key survives export → import.
   const rt = await page.evaluate(async () => { const m = await import('/js/components.js?v=' + (document.querySelector('script[type=module]')?.src.split('v=')[1] || '')); const o = m.parseCostCsv('key,unit_cost,life_years\nsys:A.hvac,100,15\nhome.unit,5,\n'); return { c: o['sys:A.hvac'], l: o.lives['sys:A.hvac'], h: o['home.unit'] }; }).catch(e => ({ err: String(e) }));

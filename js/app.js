@@ -5637,6 +5637,7 @@ $('q-pop').addEventListener('input', e => {
   const v = Number(e.target.value); sketch.setYear(v); const n = $('q-pop').querySelector('[data-yr="n"]'); if (n) n.value = String(v); yearPopRepl();
 });
 $('q-pop').addEventListener('click', e => {
+  if (e.target.dataset?.act === 'replCsv') { saveBlob(`${(PROJ.list.find(p => p.id === PROJ.current)?.name || 'site').replace(/[^\w-]+/g, '_')}_replacements.csv`, new Blob([replCsv()], { type: 'text/csv' }), 'text/csv'); return; }
   const ry = e.target.closest?.('[data-ry]'); if (ry) { const v = Number(ry.dataset.ry); sketch.setYear(v); const p = $('q-pop'); p.querySelector('[data-yr="n"]').value = String(v); p.querySelector('[data-yr="r"]').value = String(v); yearPopRepl(); return; }
   if (e.target.dataset?.yr === 'now') { sketch.setYear(null); const p = $('q-pop'); p.querySelector('[data-yr="n"]').value = ''; p.querySelector('[data-yr="r"]').value = '0';  yearPopRepl(); } });
 $('q-pop').addEventListener('change', e => {
@@ -5680,7 +5681,14 @@ function replRows(R, Y) {
 function yearPopRepl() {
   const el = $('q-pop').querySelector('.yr-repl'); if (!el) return;
   const R = replacements(), Y = sketch.timeline().y;
-  el.innerHTML = R.any ? `<tr><td style="text-align:left" data-tip="replacements">Replaced</td><td colspan="3">${replBars(R, Y)}</td></tr>${replRows(R, Y)}` : '';
+  el.innerHTML = R.any ? `<tr><td style="text-align:left" data-tip="replacements">Replaced<br><button type="button" class="repl-csv" data-act="replCsv" data-tip="repl-csv">CSV</button></td><td colspan="3">${replBars(R, Y)}</td></tr>${replRows(R, Y)}` : '';
+}
+/** Replacements by year as CSV: year, key, item, quantity, unit, cost (blank where not priced). */
+function replCsv(horizon = 60) {
+  const R = replacements(horizon), q = v => { const t = String(v ?? ''); return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const rows = [['year', 'key', 'item', 'quantity', 'unit', 'cost']];
+  for (const y of [...R.by.keys()].sort((a, b) => a - b)) for (const x of R.by.get(y)) rows.push([y, x.key, `${KIND_LABEL[x.cat] || x.cat} — ${x.label}`, Math.round(x.q * 100) / 100, x.unit, x.cost != null ? Math.round(x.cost * 100) / 100 : '']);
+  return rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
 }
 // ----- Quantities and costs: the take-off from every item's components, priced only from the user's own table -----
 const money = v => v == null ? '' : `$${fmt(v, v < 100 ? 2 : 0)}`;
@@ -5848,7 +5856,7 @@ async function summarySheet() {
   img.toBlob(b => { saveBlob(`${name.replace(/[^\w-]+/g, '_')}_${(OPTS.current()?.name || 'plan').replace(/[^\w-]+/g, '_')}_summary.png`, b, 'image/png'); setStatus('Summary sheet saved.'); }, 'image/png');
 }
 // Test harness hook (tools/harness): only with ?harness in the address.
-if (new URLSearchParams(location.search).has('harness')) window.__c2r = { sketch, OPTS, dz, state, map, planMetrics, v3: () => v3, toScreen: p => toScreen(dzAffine(state.result), p[0], p[1]), fitPlan };
+if (new URLSearchParams(location.search).has('harness')) window.__c2r = { replCsv, sketch, OPTS, dz, state, map, planMetrics, v3: () => v3, toScreen: p => toScreen(dzAffine(state.result), p[0], p[1]), fitPlan };
 $('proj-file-save').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileSave(); });
 $('proj-file-open').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileOpen(); });
 // ----- Project file (download / open). Storage goes through one interface (fileStore) so a shared drive can be added. -----
