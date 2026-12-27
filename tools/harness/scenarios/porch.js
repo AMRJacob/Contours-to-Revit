@@ -7,6 +7,7 @@ module.exports = async ({ page, shot, log, errors }) => {
   await page.keyboard.press('d'); await page.mouse.click(cx - 200, cy + 120); await page.mouse.click(cx + 100, cy + 120); await page.keyboard.press('Enter'); await page.keyboard.press('v');
   await page.waitForSelector('.sk-card [data-k="along"][data-side="L"]'); await page.click('.sk-card [data-k="along"][data-side="L"]'); await page.keyboard.press('Escape');
   await page.keyboard.press('h'); await page.mouse.click(cx - 100, cy - 160); await page.keyboard.press('Escape');
+  const imp0 = await page.evaluate(() => window.__c2r.sketch.imperviousSf());
   const t0 = Date.now();
   await page.keyboard.press('h'); if (!(await page.$('[data-fly="typePorch"]'))) await page.click('[data-act="homeMore"]');
   await page.fill('[data-fly="typePorch"]', '8'); await page.keyboard.press('Enter'); await page.fill('[data-fly="typeDeck"]', '10'); await page.keyboard.press('Enter'); await page.waitForTimeout(250); await page.keyboard.press('Escape');
@@ -26,6 +27,7 @@ module.exports = async ({ page, shot, log, errors }) => {
   if (R.depth.some(x => Math.abs(x - 8) > 0.01 && Math.abs(x - 10) > 0.01)) fail('porch 8 ft / deck 10 ft deep');
   if (Math.abs(R.porchsf - R.homes * R.w * 8) > 1 || Math.abs(R.decksf - R.homes * R.w * 10) > 1) fail(`take-off porch ${R.porchsf} / deck ${R.decksf}`);
   if (R.dxfP !== R.homes || R.dxfD !== R.homes) fail('DXF layers');
+  { const imp1 = await page.evaluate(() => window.__c2r.sketch.imperviousSf()); log(`impervious +${Math.round(imp1 - imp0)} sf`); if (Math.abs(imp1 - imp0 - R.porchsf) > 1) fail('porches (not decks) in impervious'); }
   await page.evaluate(([x, y]) => { const m = window.__c2r.map; m.setZoomAround(m.containerPointToLatLng([x, y]), m.getZoom() + 3, { animate: false }); }, [cx - 150 - box.x, cy + 100 - box.y]); await page.waitForTimeout(600);
   await shot('po1-porches');
   await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await page.waitForTimeout(250);

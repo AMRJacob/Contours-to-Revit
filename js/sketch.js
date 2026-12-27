@@ -2223,11 +2223,11 @@ export function createSketch(ctx) {
     return out;
   }
   /** Every item with its measures, for the take-off. */
-  /** Hard surface drawn in the Sketch (sf): roofs (footprints), lots, roads + their walks, sidewalks, patios. Overlaps are not netted out. */
+  /** Hard surface drawn in the Sketch (sf): roofs (footprints and porches; decks left out), lots, roads + their walks, sidewalks, patios. Overlaps are not netted out. */
   function imperviousSf() {
     if (sk.impC?.ver === sk.ver) return sk.impC.t;
     let t = 0;
-    for (const o of sk.model.masses) if (!info(o).sheet) { const m = measure('mass', o).m; t += (m.sf || 0) + (m.dwSf || 0); }
+    for (const o of sk.model.masses) if (!info(o).sheet) { const m = measure('mass', o).m; t += (m.sf || 0) + (m.dwSf || 0) + (m.porchSf || 0); }
     for (const o of sk.model.lots) t += measure('lot', o).m.sf || 0;
     for (const o of sk.model.drives) { const m = measure('drive', o).m; t += (m.sf || 0) + (m.walkSf || 0); }
     for (const o of sk.model.walks) t += measure('walk', o).m.sf || 0;
