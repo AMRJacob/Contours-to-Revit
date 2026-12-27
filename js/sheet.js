@@ -17,6 +17,7 @@ function fit(g, img, x, y, w, h) {
 /**
  * d: { title, option, date, plan (canvas), planFt (feet or metres across the plan image), unit, view (canvas | null),
  *      cells: [[label, text, state]], options: { names, cur, rows: [[label, [text…]]] } | null,
+ *      land: [[type, area, share of the site]] (landscape areas as drawn),
  *      cost: { rows: [[label, text]], total, note, phases: [[label, text]] (after the total) } | null, credit }
  */
 export function drawSheet(d) {
@@ -36,7 +37,11 @@ export function drawSheet(d) {
   const nx = P.x + P.w - 40; g.beginPath(); g.moveTo(nx, by - 24); g.lineTo(nx + 16, by + 20); g.lineTo(nx, by + 9); g.lineTo(nx - 16, by + 20); g.closePath(); g.fill(); g.font = F(26, 700); g.textAlign = 'right'; g.fillText('N', nx - 26, by + 14);
   // 3D view
   const rx = colX, rw = W - M - colX; let y = top;
-  if (d.view) { const h = 700; cover(g, d.view, rx, y, rw, h); g.strokeStyle = LINE; g.strokeRect(rx, y, rw, h); y += h + 44; }
+  // The 3D view gives up height (down to 380) so the options, landscape and budget tables fit under it; past that the table rows tighten.
+  const nRows = (d.options ? d.options.rows.length + 1 : 0) + (d.land?.length || 0) + (d.cost ? d.cost.rows.length + 1 + (d.cost.phases?.length || 0) : 0);
+  const fixed = Math.ceil(d.cells.length / 4) * 104 + 22 + [d.options, d.land?.length, d.cost].filter(Boolean).length * 68 + (d.cost?.note ? 40 : 0);
+  const rh = Math.max(32, Math.min(42, Math.floor((bot - top - 380 - 44 - fixed) / (nRows || 1)))), need = fixed + nRows * rh;
+  if (d.view) { const h = Math.max(380, Math.min(700, bot - top - need - 44)); cover(g, d.view, rx, y, rw, h); g.strokeStyle = LINE; g.strokeRect(rx, y, rw, h); y += h + 44; }
   const head = t => { g.font = F(26, 700); g.fillStyle = ACC; g.textAlign = 'left'; g.fillText(t.toUpperCase(), rx, y + 22); y += 38; };
   // Numbers of this option
   const cols = 4, cw = rw / cols;
@@ -48,8 +53,8 @@ export function drawSheet(d) {
   const table = (rows, xs, bold = -1) => {
     for (const r of rows) {
       if (y > bot - 34) return false;
-      r.forEach((t, i) => { g.textAlign = i ? 'right' : 'left'; g.font = F(27, i === bold ? 700 : 400); g.fillStyle = i ? INK : SOFT; g.fillText(t, xs[i], y + 26, i ? 320 : 560); });
-      g.strokeStyle = LINE; g.lineWidth = 1; g.beginPath(); g.moveTo(rx, y + 38); g.lineTo(rx + rw, y + 38); g.stroke(); y += 42;
+      r.forEach((t, i) => { g.textAlign = i ? 'right' : 'left'; g.font = F(rh < 38 ? 24 : 27, i === bold ? 700 : 400); g.fillStyle = i ? INK : SOFT; g.fillText(t, xs[i], y + rh - 16, i ? 320 : 560); });
+      g.strokeStyle = LINE; g.lineWidth = 1; g.beginPath(); g.moveTo(rx, y + rh - 4); g.lineTo(rx + rw, y + rh - 4); g.stroke(); y += rh;
     }
     return true;
   };
@@ -58,6 +63,7 @@ export function drawSheet(d) {
     const n = d.options.names.length, x0 = rx + 330, xs = [rx, ...d.options.names.map((_, i) => x0 + (rw - 330) * (i + 1) / n)];
     table([['', ...d.options.names], ...d.options.rows.map(([l, v]) => [l, ...v])], xs, d.options.cur + 1); y += 30;
   }
+  if (d.land?.length && y < bot - 120) { head('Landscape'); table(d.land, [rx, rx + rw - 200, rx + rw]); y += 30; }
   if (d.cost && y < bot - 160) { head('Budget'); table([...d.cost.rows, ['Total', d.cost.total], ...(d.cost.phases || [])], [rx, rx + rw], 1); if (d.cost.note) { g.font = F(23); g.fillStyle = SOFT; g.textAlign = 'left'; g.fillText(d.cost.note, rx, y + 26); } }
   g.font = F(22); g.fillStyle = SOFT; g.textAlign = 'left'; g.fillText(d.credit, M, H - M + 18, W - 2 * M);
   return c;

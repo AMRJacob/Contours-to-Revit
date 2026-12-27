@@ -2216,6 +2216,8 @@ export function createSketch(ctx) {
     return t;
   }
   /** Open space (sf): every landscape area drawn — beds, lawn, patios, playgrounds, dog parks, gardens, rain gardens. */
+  /** Landscape areas by type, largest first: [[label, sf]] (as drawn; the timeline doesn't change it). */
+  function openByType() { const M = new Map(); for (const o of sk.model.plants) { const a = measure('plant', o)?.m.sf || 0; if (a > 0) M.set(lsOf(o).label, (M.get(lsOf(o).label) || 0) + a); } return [...M].sort((a, b) => b[1] - a[1]); }
   function openSf() { let t = 0; for (const o of sk.model.plants) t += measure('plant', o)?.m.sf || 0; return t; }
   // Phase of an item: its own, else its road's (rows of homes, parking along) or its source line's (offset mains), else 1.
   function phaseOf(o) {
@@ -4460,7 +4462,7 @@ export function createSketch(ctx) {
     },
     attach3d,
     redraw() { draw(); card(); },
-    buildings, tris, parking3d, stats, wirePanel, panel, info, notes3d,
+    openByType, buildings, tris, parking3d, stats, wirePanel, panel, info, notes3d,
     get diagram() { return diagramOn(); },
     /** Diagram colours for the rest of the app: fill(kind 'b' | 't', key) → hex (paint, else the category default). */
     dgColors: () => ({ bldg: dgs().bldg, tree: dgs().tree, fill: (k, key) => paintOr(`${k}:${key}`),
