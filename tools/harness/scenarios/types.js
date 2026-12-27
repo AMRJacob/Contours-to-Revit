@@ -33,4 +33,11 @@ module.exports = async ({ page, shot, log, errors }) => {
   await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
   const W2 = await widths(), tw = await page.evaluate(() => window.__c2r.sketch.model.homeTypes.find(t => t.id === 'A').w);
   log('undo: type ' + tw + ' ' + JSON.stringify(W2.map(x => x.w))); if (tw !== 16 || W2.some(x => Math.abs(x.w - 16) > 0.01)) fail('undo brings back the type and its copies');
+  // Name a type: the side list and the type follow; undo.
+  await page.keyboard.press('h'); if (!(await page.$('[data-fly="typeName"]'))) await page.click('[data-act="homeMore"]');
+  await page.click('[data-fly="typeName"]', { clickCount: 3 }); await page.keyboard.type('Cottage'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  const nm = await page.evaluate(() => ({ t: window.__c2r.sketch.model.homeTypes.find(t => t.id === 'A').name, tool: window.__c2r.sketch._sk.tool, list: document.body.innerText.includes('Homes · Cottage') }));
+  log('named: ' + JSON.stringify(nm)); if (nm.t !== 'Cottage' || !nm.list || nm.tool !== 'home') fail('type name in the type and the side list (typing fires no shortcuts)');
+  await page.keyboard.press('Escape'); await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
+  if (await page.evaluate(() => window.__c2r.sketch.model.homeTypes.find(t => t.id === 'A').name) !== 'Type A') fail('undo the name');
 };
