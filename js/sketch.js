@@ -2142,7 +2142,7 @@ export function createSketch(ctx) {
     if (kind === 'upt') return `<div class="skc-row"><select data-k="st">${STRUCTS.map(x => `<option value="${x.id}"${o.st === x.id ? ' selected' : ''}>${x.code} · ${x.label}</option>`).join('')}</select><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>`;
     if (kind === 'view') { const L = Math.hypot(o.pts[1][0] - o.pts[0][0], o.pts[1][1] - o.pts[0][1]) / perFt(), b = (90 - Math.atan2(o.pts[1][1] - o.pts[0][1], o.pts[1][0] - o.pts[0][0]) * 180 / Math.PI + 360) % 360;
       return `<div class="skc-row" data-tip="view-card"><span>View</span>${num('fov', o.fov || 60, 5, 180, 5, 40)}<span>°</span>${num('vlen', Math.round(L), 10, 20000, 10, 54)}<span>${uLen()}</span><span title="Bearing of the centre line, degrees clockwise from the top of the plan">→</span>${num('vbrg', Math.round(b), 0, 360, 1, 40)}<span>°</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
-        <div class="skc-row"><span title="Eye height above the ground at the spot (blank = 5.5 ft, an assumed standing eye height, not from a standard)">Eye</span>${num('veye', o.eye ?? '', 0, 300, 0.5, 44).replace('>', ' placeholder="5.5">')}<span>${uLen()}</span></div>
+        <div class="skc-row"><span title="Eye height above the ground at the spot (blank = 5.5 ft, an assumed standing eye height, not from a standard)">Eye</span>${num('veye', o.eye ?? '', 0, 300, 0.5, 44).replace('>', ' placeholder="5.5">')}<span>${uLen()}</span><span data-tip="view-tgt">Looking at</span>${num('vtgt', o.tgt ?? '', 0, 2000, 1, 44).replace('>', ' placeholder="0" data-tip="view-tgt">')}<span>${uLen()} up</span></div>
         <div class="skc-row skc-read" data-o="read"></div>`; }
     if (kind === 'tree') return `<div class="skc-row"><select data-k="form">${[['broadleaf', 'Broadleaf'], ['pine', 'Pine'], ['cedar', 'Cedar']].map(([k, l]) => `<option value="${k}"${(o.form || 'broadleaf') === k ? ' selected' : ''}>${l}</option>`).join('')}</select><span>crown ⌀</span>${num('d', o.d, 3, 120, 1, 42)}<span>height</span>${num('h', o.h, 5, 150, 1, 42)}<span>${uLen()}</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
       <div class="skc-row" data-tip="tree-growth"><span>Planted ⌀</span>${num('d0', o.d0 ?? '', 0, 120, 0.5, 42).replace('>', ' placeholder="—">')}<span>grows</span>${num('tg', o.g ?? '', 0, 20, 0.1, 42).replace('>', ' placeholder="—">')}<span>${uLen()} / yr</span></div>`;
@@ -2503,9 +2503,10 @@ export function createSketch(ctx) {
     if (k === 'endIslands') o.endIslands = t.checked;
     if (k === 'islandEvery') o.islandEvery = Math.max(0, Math.round(v) || 0);
     if (k === 'w') o.w = sk.sel.kind === 'walk' ? Math.max(2, Math.min(40, v || 5)) : Math.max(10, Math.min(60, v || 24));
-    if (sk.sel.kind === 'view' && ['fov', 'vlen', 'vbrg', 'veye'].includes(k)) {
+    if (sk.sel.kind === 'view' && ['fov', 'vlen', 'vbrg', 'veye', 'vtgt'].includes(k)) {
       const [a, e] = o.pts, L0 = Math.hypot(e[0] - a[0], e[1] - a[1]), th0 = Math.atan2(e[1] - a[1], e[0] - a[0]);
       if (k === 'fov') { o.fov = Math.max(5, Math.min(180, v || 60)); sk.viewFov = o.fov; }
+      if (k === 'vtgt') { if (Number.isFinite(v) && v > 0 && t.value !== '') o.tgt = Math.min(2000, v); else delete o.tgt; }
       if (k === 'veye') { if (Number.isFinite(v) && t.value !== '') o.eye = Math.max(0, v); else delete o.eye; }
       const L = k === 'vlen' && v > 0 ? v * perFt() : L0, th = k === 'vbrg' && Number.isFinite(v) ? (90 - v) * Math.PI / 180 : th0;
       o.pts[1] = [a[0] + L * Math.cos(th), a[1] + L * Math.sin(th)];
@@ -4315,7 +4316,7 @@ export function createSketch(ctx) {
    *  ground at its far end — the ground itself, a building, a new tree or an existing one kept. { rays: [{ th, s, by }], open, by: Map }. */
   const VIEWC = new WeakMap();
   function viewCalc(o) {
-    const key = `${sk.ver}|${ctx.groundVer?.() || 0}|${o.pts.flat().join(',')}|${o.fov}|${o.eye}|${tl().y}`;
+    const key = `${sk.ver}|${ctx.groundVer?.() || 0}|${o.pts.flat().join(',')}|${o.fov}|${o.eye}|${o.tgt}|${tl().y}`;
     const c0 = VIEWC.get(o); if (c0?.key === key) return c0;
     const [a, e] = o.pts, L = Math.hypot(e[0] - a[0], e[1] - a[1]), th0 = Math.atan2(e[1] - a[1], e[0] - a[0]), fov = (o.fov || 60) * Math.PI / 180;
     const ft = perFt(), zf = outPerFt(), z0 = zGround(a) + (o.eye ?? 5.5) * zf, N = Math.max(9, Math.min(41, Math.round((o.fov || 60) / 3) + 1)), step = Math.max(2 * ft, L / 150);
@@ -4323,7 +4324,7 @@ export function createSketch(ctx) {
     const TR = [...sk.model.trees.filter(builtAt).map(t => ({ x: t.pts[0][0], y: t.pts[0][1], r: treeDia(t) / 2 * ft, top: zGround(t.pts[0]) + t.h * treeDia(t) / (t.d || 1) * zf, label: 'new tree' })), ...(ctx.viewTrees?.() || []).map(t => ({ ...t, label: 'tree' }))];
     const rays = [], by = new Map();
     for (let i = 0; i < N; i++) {
-      const th = th0 - fov / 2 + fov * i / (N - 1), c = Math.cos(th), sn = Math.sin(th), zE = zGround([a[0] + L * c, a[1] + L * sn]);
+      const th = th0 - fov / 2 + fov * i / (N - 1), c = Math.cos(th), sn = Math.sin(th), zE = zGround([a[0] + L * c, a[1] + L * sn]) + (o.tgt > 0 ? o.tgt * zf : 0);
       let hit = null, s = step;
       for (; s < L - step * 0.5 && !hit; s += step) {
         const x = a[0] + s * c, y = a[1] + s * sn, zl = z0 + (zE - z0) * s / L;

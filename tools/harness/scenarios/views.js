@@ -29,6 +29,10 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   const g = await page.evaluate(() => { const S = window.__c2r.sketch, o = S.model.views[0], f = S._perFt(); return { fov: o.fov, L: Math.hypot(o.pts[1][0] - o.pts[0][0], o.pts[1][1] - o.pts[0][1]) / f, dx: (o.pts[1][0] - o.pts[0][0]) / f, dy: (o.pts[1][1] - o.pts[0][1]) / f }; });
   log('typed: ' + JSON.stringify(g)); if (g.fov !== 90 || Math.abs(g.L - 600) > 0.1 || Math.abs(g.dx) > 0.1 || !(g.dy > 599)) fail('typed angle / length / bearing');
   await shot('v3-typed');
+  // Looking at something tall at the far end (a ridge, a tower): the open share can only grow.
+  { const o0 = await page.evaluate(() => window.__c2r.sketch.viewStats()[0].open); await page.fill('.sk-card [data-k="vtgt"]', '300'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+    const o1 = await page.evaluate(() => window.__c2r.sketch.viewStats()[0].open); log(`looking at 300 ft up: open ${(o0 * 100).toFixed(0)}% → ${(o1 * 100).toFixed(0)}%`); if (!(o1 >= o0) || !(o1 > 0.9)) fail('a tall target opens the view');
+    await page.fill('.sk-card [data-k="vtgt"]', ''); await page.keyboard.press('Enter'); await page.waitForTimeout(100); await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await page.waitForTimeout(100); }
   await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
   const fov = await page.evaluate(() => window.__c2r.sketch.model.views[0]?.fov); if (fov !== 60) fail('undo the typed values (' + fov + ')');
   await page.click('#opt-add'); await page.waitForTimeout(300);
