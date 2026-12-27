@@ -836,7 +836,7 @@ height may be wanted); the existing-tree layer isn't redrawn for trees injected 
 - Eye height for views (5.5 ft assumed until he types one).
 - His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).
 
-## 2026-12-26 — night 9 (v0.96.0 → v0.97.0)
+## 2026-12-26 — night 9 (v0.96.0 → v0.97.1)
 Run started 22:41 CST Dec 26. Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated. The repo was
 already cloned in the workspace and level with origin/main (`830ad35`); the add_repo tool was not offered in this session.
 
@@ -896,8 +896,9 @@ Site-first (`concept`): protect a row 2 / 1.0 s · view 2 / 0.70 s · lane 5 / 0
 Friction found and fixed: the Home tool's ▾ bar ran off the right edge at 1366 px; three clicks per home to site it along the slope; the
 centre-slope turn left 4 % across the width on curved ground; the sheet dropped the budget total when options were listed; the protect
 status line repeated itself; Compare gave no count of protected trees hit.
-Still open: the type editor edits the type selected in the Home tool — after Ctrl+clicking B into a row, the selection is B, so the meeting
-step has to click A first (the Name field now shows which type is open). Site design edits (pond / pad) still ~90 ms (design.js `_auto`
+Found: the type editor edits the type selected in the Home tool — after Ctrl+clicking B into a row, the selection is B, so the meeting
+step has to click A first (now also reachable from any home's card: Type ▸).
+Still open: Site design edits (pond / pad) still ~90 ms (design.js `_auto`
 re-grades every road and lot tie-in on each edit). The ▾ fields wrap as groups; "ft / car" and "Fl" can land side by side.
 
 ### Checks
@@ -920,15 +921,22 @@ re-grades every road and lot tie-in on each edit). The ▾ fields wrap as groups
 - Not verified: the live site with real lidar / USGS / imagery, a real GPU, mobile / touch (the Protect toggle is meant for it; not run on
   a touch device), the Revit plugin, the new DXF layers in AutoCAD / Revit, the sheet on paper, Cmd on a Mac.
 
+- **Type ▸ on the home card** (v0.97.1): opens the Home tool's type editor on that home's type, so editing a type no longer depends on which
+  type the Home tool last had (the friction noted in the meeting run).
+
 ### Ship
-- See the end of this entry.
+- Pushed to main (checks passed): v0.97.0 at `8cfd2a7` (21 commits after `830ad35`; origin/main had nothing new), then Type ▸ and v0.97.1
+  (exports, types, porch, toolbar, meeting, driveways, siting, systems re-run after the bump, passing). The `nightly-2026-12-26` tag push
+  was cut off by the session's git proxy and the API route is refused (HTTP 403), same as nights 1–8. Rollback points: `830ad35` (before
+  tonight, v0.96.0), `8cfd2a7` (v0.97.0). The live site could not be opened from this session (host not allowed), so the deploy itself is
+  not verified.
 
 ### Sources
 - None new tonight. No lives, costs, demands or growth figures ship; porch and deck counting as impervious / not is a drawing
   convention chosen here (roofed porch, slatted deck), not from a standard.
 
 ### Next
-- (C) plant growth by species only with a cited source; (A/B) a clearer mark of which type the ▾ editor has open after mixing rows.
+- (C) plant growth by species only with a cited source.
 - Site design edit time (~90 ms): limit the tie-in re-grade to items near the edit.
 - Vertical curves and swale ↔ pond sizing only with cited methods.
 
