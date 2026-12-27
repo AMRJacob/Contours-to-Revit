@@ -1918,7 +1918,7 @@ export function createSketch(ctx) {
     bar.querySelectorAll('.sk-fly').forEach(f => {
       f.hidden = f.dataset.for === 'style' ? t === 'select' : f.dataset.for !== t;
       f.querySelector('.dg-row')?.toggleAttribute('hidden', t === 'paint');
-      if (!f.hidden) { const b = bar.querySelector(`[data-tool="${f.dataset.for === 'style' ? 'arrow' : t}"]`); f.style.top = "0px"; void b; }
+      if (!f.hidden) { f.style.top = "0px"; const hb = host().getBoundingClientRect(), fr = f.getBoundingClientRect(), lp = document.querySelector('.layers-panel:not([hidden])')?.getBoundingClientRect(), R = lp?.width && lp.left > fr.left + 300 ? lp.left : hb.right; f.style.maxWidth = `${Math.max(240, Math.round(R - fr.left - 10))}px`; }      // wraps inside the map instead of running off its edge
     });
     bar.querySelectorAll('.sk-u').forEach(u => { u.textContent = uLen(); });
     setShape(sk.shape, true);
