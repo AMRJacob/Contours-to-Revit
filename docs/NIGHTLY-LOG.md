@@ -835,3 +835,105 @@ height may be wanted); the existing-tree layer isn't redrawn for trees injected 
   lidar gives crowns, not trunks).
 - Eye height for views (5.5 ft assumed until he types one).
 - His professional-control rule in his own words (see NIGHTLY.md; the text never reached the file).
+
+## 2026-12-26 — night 9 (v0.96.0 → v0.97.0)
+Run started 22:41 CST Dec 26. Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated. The repo was
+already cloned in the workspace and level with origin/main (`830ad35`); the add_repo tool was not offered in this session.
+
+### What changed
+- **Home types carry more (B).** In the Home tool ▾ (the type editor), for the type selected: **Name** (side list, cost table, hovers; the
+  letter stays on the plan), **FF** (first floor above average grade; every copy follows, homes ticked *own* keep theirs; a type FF clears
+  per-home values on its copies), **Porch** and **Deck** depth (ft, full width: porch on the wall facing the nearest road — its own road
+  for a home in a row — deck on the back). Porches and decks are drawn in plan and 3D, go to the proposed DXF (`A-BLDG-PRCH`,
+  `A-BLDG-DECK`), count in the take-off (`home.porchsf`, `home.decksf`), are veiled by year with their home, and count inside a protected
+  tree's zone. Porches count as impervious (roofed); decks don't. All undoable, saved with the option. None of the figures ship.
+- **Systems per home type (B/C).** Home tool ▾ › **Systems**: name the components / MEP a home of the type has, comma-separated (roof,
+  HVAC, water heater…). Each becomes a cost-table line under *Type A systems* (`sys:A.hvac`), one per home of the type, split by phase.
+  Service life and cost are typed there (his figures, CSV in / out; the import now reads these keys), and the Year's replacement bars
+  follow. No lives or costs ship.
+- **Replacements as CSV** (C): a CSV button beside the replacement bars (Year popover): year, key, item, quantity, unit, cost.
+- **3D follows the year** (C): at a year, homes, buildings, lots, roads, walks, planting, porches, utilities and structures of phases not
+  yet built are left out of 3D (they were veiled in plan only). Exports to Revit / CAD still carry every phase whatever year is shown.
+  The summary sheet's title names the year when one is shown.
+- **≈ along the contours** (A): a toggle in the Home tool's bar. On, each home turns to lie along the contours wherever it is hovered or
+  clicked, so a site-first placement is one click per home (was hover, `0`, click). The turn (for `0` too) now levels the footprint's width:
+  the centre's slope is the first guess, then the turn within ±45° with the least slope across the width wins (on curved ground the centre
+  slope alone left up to 4 % across the width).
+- **Protect toggle in the Trees tool** (A): a click or drag protects / releases with it on, the same as Alt; for touch screens.
+- **Trees cell counts the hits**: *24 / 24 · 1 hit* on the strip and in Compare (Compare showed it by colour only).
+- **View: what it looks at** (A): the View card's *Looking at* height (ft up at the far end; blank = the ground). A distant ridge or
+  tower stays open over a near rise.
+- **Drive angle** for a home on its own: home card **∠** (±60°) once it has a drive; sides run at the angle, it still ends at the road,
+  area stays width × distance (open since night 7).
+- **Utility card: served by phase** (D): for a line with services, *Ph 1: 43 homes · Ph 2: 3 homes (+ n other)*; type a demand per
+  home (gpd water / sewer, kVA power, cfh gas — his figure, none ship) and each phase shows its total and the line *in all*.
+- **Summary sheet** (E): a *Landscape* table (area and share of the site by type: meadow, lawn, beds…). The 3D view now gives up height
+  and the table rows tighten so options, landscape and the whole budget fit; before, with options listed, the budget's contingency and
+  total fell off the bottom of the page.
+- **Tool option bars wrap inside the map**: at 1366 px the Home tool's bar with ▾ open ran off the right edge (floors, roof, setback and
+  everything after them could not be reached). The bars now wrap in groups and stop short of the Layers panel.
+- Status line after protecting trees read "8 trees protected · 8 protected." — now "… · 8 protected in all."
+
+### Controls moved / added (all existing functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| Type name, FF, porch, deck, systems | — (FF per home, "all n" in the home card) | Home tool ▾ (FF per home still in the home card) |
+| Along the contours | `0` before each click | `0` still; ≈ toggle in the Home tool bar |
+| Protect trees | Alt+click / Alt+drag | also the Trees tool's Protect toggle |
+| Replacements CSV | — | Year popover, beside the bars |
+| View target height | — | View card, *Looking at* |
+| Drive angle (home on its own) | — | home card ∠ |
+| Demand per home | — | utility card (lines with services) |
+| Tool option bars | one row, ran off the map edge | wrap in groups inside the map |
+
+### Ease-of-use run
+Owner meeting (`meeting`, 1366 × 768, mouse and keys; actions / scripted time): property line 8 / 0.45 s · road 9 / 0.82 s · homes 3 / 0.45 s ·
+parking along 1 / 0.25 s · drives 1 / 0.15 s · main 5 / 0.42 s · services + hydrants 7 / 0.61 s · community + lot 6 / 0.75 s · playground 4 / 0.68 s ·
+pond 3 / 1.91 s · B swing road 4 / 1.26 s · C swap type 2 / 0.36 s · D bigger pond 4 / 1.01 s · compare 1 / 0.27 s · back to A 1 / 0.49 s · fit 2 / 0.48 s ·
+E mix 4 / 0.74 s · **F porches on type A 7 / 0.62 s (new)** — all passing.
+Site-first (`concept`): protect a row 2 / 1.0 s · view 2 / 0.70 s · lane 5 / 0.23 s · **8 homes by hand along the contours 12 actions / 0.80 s (was
+18: ≈ on, eight clicks, ≈ off)** · Option B into a drip line 4 / 0.23 s (*24 / 24 · 1 hit*) · compare 1 / 0.21 s · back to A 1 / 0.26 s.
+Friction found and fixed: the Home tool's ▾ bar ran off the right edge at 1366 px; three clicks per home to site it along the slope; the
+centre-slope turn left 4 % across the width on curved ground; the sheet dropped the budget total when options were listed; the protect
+status line repeated itself; Compare gave no count of protected trees hit.
+Still open: the type editor edits the type selected in the Home tool — after Ctrl+clicking B into a row, the selection is B, so the meeting
+step has to click A first (the Name field now shows which type is open). Site design edits (pond / pad) still ~90 ms (design.js `_auto`
+re-grades every road and lot tie-in on each edit). The ▾ fields wrap as groups; "ft / car" and "Fl" can land side by side.
+
+### Checks
+- All 38 harness scenarios pass with no console errors (new: porch, systems; added to: meeting, concept, trees, views, siting, types,
+  timeline, services, sheet, driveways). Run three at a time, `dims` failed once each round on typing timing and passed alone (as on
+  nights 7–8). After the version bump: exports, systems, porch, toolbar, meeting re-run, passing.
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to v0.96.0 on the synthetic site with an empty Sketch
+  (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c / 9098e3c68bbf).
+- Numbers checked in the scenarios: 38 homes × 16 ft × 8 ft porch = 4,864 sf (take-off and impervious +4,864), × 10 ft deck = 6,080 sf,
+  every porch nearer the road than its home; HVAC on 3 type-A homes (one in phase 2 at year 8), life 15 yr at $100: bars at 15, 23, 30, 38,
+  45, 53, 60, $200 in year 30, CSV first row `15,sys:A.hvac,…,2,EA,200`; 46 homes × 150 gpd = 6,900 gpd, split 43 / 3 → 6,450 / 450;
+  type FF 2 ft raises every copy's base 2.00 ft, the own home 0; three ≈ clicks leave 0.00 / 0.03 / 0.07 % across the width; drive at 30°:
+  sides at 60° to the wall, 466 sf before and after; a 300 ft target opens a view from 81 % to 100 %; 3D at year 5 shows 2 of 4 homes,
+  exports 4; meadow 19,500 sf and lawn 18,000 sf on the sheet's table.
+- In-page medians (ms), v0.96.0 / v0.97.0 alternated: metrics 5.5 / 5.5, 6.2 / 5.8 · take-off 0.7 / 0.7, 0.7 / 0.8 · option switch 29.6 / 28.5,
+  29.4 / 28.0 · undo + redo 7.5 / 9.9, 6.9 / 6.2 · frame 37.6 / 18.8, 16.1 / 17.8 — same within noise.
+- Screenshots looked at: porches and decks along a row, the Home tool bar at 1366 (before: off the edge; after: wrapped), the Trees tool
+  options with Protect, the cost table with *Type A systems*, the summary sheet with Landscape and the full budget, concept B with
+  *1 hit*.
+- Not verified: the live site with real lidar / USGS / imagery, a real GPU, mobile / touch (the Protect toggle is meant for it; not run on
+  a touch device), the Revit plugin, the new DXF layers in AutoCAD / Revit, the sheet on paper, Cmd on a Mac.
+
+### Ship
+- See the end of this entry.
+
+### Sources
+- None new tonight. No lives, costs, demands or growth figures ship; porch and deck counting as impervious / not is a drawing
+  convention chosen here (roofed porch, slatted deck), not from a standard.
+
+### Next
+- (C) plant growth by species only with a cited source; (A/B) a clearer mark of which type the ▾ editor has open after mixing rows.
+- Site design edit time (~90 ms): limit the tie-in re-grade to items near the edit.
+- Vertical curves and swale ↔ pond sizing only with cited methods.
+
+### Needs Jacob
+- Systems' service lives and costs, demand per home (gpd / kVA / cfh), porch / deck depths and type first floors are his to enter; none ship.
+- Whether a porch should count as impervious (as built: yes; decks no).
+- Carried over: protected zone as drip line vs. a trunk-size radius (needs a cited method), eye height for views (5.5 ft assumed), his
+  professional-control rule in his own words.

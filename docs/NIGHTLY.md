@@ -118,6 +118,17 @@ under Year, cost where priced) — done; Year in 3D for phasing, plant growth by
 building type still open. (D) utility card names protected trees and landscape areas a line runs through — done; capacity per phase open.
 (E) meadow, woodland edge and gathering space as landscape areas — done; carried into the sheet only as Open space so far.
 
+Status after night 9 (v0.97.0): (A) **≈ along the contours** in the Home tool (each home turns where it is placed, one click each; the turn
+levels the footprint's width, not just the centre's slope), **Protect toggle** in the Trees tool (touch; same as Alt), Trees cell counts the
+protected trees hit (strip, Compare), **View: what it looks at** (target height at the far end), **drive angle** for a home on its own — done.
+(B) per type in the Home tool ▾: **name, first floor, porch and deck** (plan, 3D, DXF `A-BLDG-PRCH` / `-DECK`, take-off sf, porch in
+impervious, inside protected zones), **systems** (named components / MEP: one cost-table line each per home, by phase) — done; the ▾ area
+is the type editor (it wraps inside the map now). (C) **3D follows the year** (phases not built are left out; exports keep every phase),
+**systems' lives and costs** (his, in the cost table) feed the replacement bars, **replacements CSV by year**, the sheet names the year —
+done; plant growth by species with a cited source still open. (D) **utility card: homes served by phase**, with his demand per home
+(gpd / kVA / cfh) totalled per phase — done. (E) **landscape areas by type on the summary sheet** (and the sheet's tables now always fit:
+the budget total used to drop off when options were listed) — done.
+
 1. **Interface overhaul (first, and revisited every night).**
    - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.
    - Each tool's essentials in a slim context bar; esoteric options in a ▾ drop-down. Collapse the long side panel: Existing-site setup/export become a menu, not the main view.

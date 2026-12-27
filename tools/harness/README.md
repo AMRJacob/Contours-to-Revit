@@ -32,22 +32,24 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: �
 | rows | homes and an offset main follow their road; gaps; type change; a road drawn through; live-drag frame time |
 | onstreet | 90° and parallel parking along a road: count, bays, homes behind it; accessible spaces by PROWAG Table R211 |
 | shared | extra home type, shared buildings |
-| sheet | summary sheet download, Fly |
-| meeting | the owner meeting by mouse and keys only, with action counts and times (starts with a property line; 2-car drives; a playground and open space; To pond checked right after switching back; Compare differences; the strip on one row with four and five options at 1600 and 1366 px; Home fits the plan; Option E mixes two types in the rows, home mix on the Homes hover and in Compare) |
-| services | services from mains to homes (lengths, nearest main, undo, DXF), hydrants / light poles every n ft along a line, rain garden |
+| sheet | summary sheet download (landscape areas by type, every table fits), Fly |
+| meeting | the owner meeting by mouse and keys only, with action counts and times (starts with a property line; 2-car drives; a playground and open space; To pond checked right after switching back; Compare differences; the strip on one row with four and five options at 1600 and 1366 px; Home fits the plan; Option E mixes two types in the rows, home mix on the Homes hover and in Compare; porches on type A) |
+| services | services from mains to homes (lengths, nearest main, undo, DXF), served by phase with a demand per home, hydrants / light poles every n ft along a line, rain garden |
 | phases | phase from a road's card carries its rows; one home on its own; strip and phase view; cost table and CSV by phase; typed site area |
 | padwall | pads with 0 : 1 sides: retaining wall length / face area, less earthwork, 3D, back to slopes |
 | mix | mixed home types in a road's rows: Ctrl+click a type (A B alternating), typed pattern AAB, open lots AAAA-, spacing for the widest type, a home retyped by hand keeps its type, plain click back to one type, undo, project round-trip |
-| driveways | 0- / 1- / 2-car drives on a road's rows: spaces count where a stall long and no parking along that side, area in impervious and take-off, short drives amber, type swap, Shift / Alt+click a type for one side's row, a home placed on its own with its own drive to the nearest road, undo, DXF, 3D |
+| driveways | 0- / 1- / 2-car drives on a road's rows (and a drive angle for a home on its own): spaces count where a stall long and no parking along that side, area in impervious and take-off, short drives amber, type swap, Shift / Alt+click a type for one side's row, a home placed on its own with its own drive to the nearest road, undo, DXF, 3D |
 | layout | the side panel folds away (\ or its tab) and comes back; the map takes the width |
 | setbacks | property line (Y) by typed sides, typed side by Tab, setback, rows kept inside / let past, buildings over the setback line counted independently, per-edge setback, a home type's own setback, site area, DXF layers, undo, from a parcel, 3D dashes |
-| trees | protected trees: Alt+click in the Trees tool, Trees kept / on the site on the strip, a road / a home in the drip line turn it red with the reason, undo, release, options keep it, a utility line through the zone (trees injected: no lidar here) |
-| views | View tool: fan from a spot, open share on the plan / card / strip, a home blocking part of it, typed angle / length / bearing, undo, options |
-| siting | a home on its own: fall tag, 0 turns it along the contours, the card's fall, 0 on a selected home, undo |
-| types | editing a type resizes every copy (rows too), own homes kept, type floors / roof, undo |
-| concept | the site-first owner meeting (Dec 25): protect a row of trees, a view, a lane, homes by hand along the contours, Option B into a drip line, Compare, 3D, DXF |
-| timeline | Year on the strip: phase years, veiled phases, tree growth by year, service life in the cost table and replacements by year (bars, click a year) |
+| trees | protected trees: Alt+click in the Trees tool (and the Protect toggle), Trees kept / on the site on the strip, a road / a home in the drip line turn it red with the reason, undo, release, options keep it, a utility line through the zone (trees injected: no lidar here) |
+| views | View tool: fan from a spot, open share on the plan / card / strip, a home blocking part of it, typed angle / length / bearing, a tall target at the far end, undo, options |
+| siting | a home on its own: fall tag, 0 turns it along the contours, the card's fall, 0 on a selected home, undo; ≈ (along the contours) for three homes by one click each |
+| types | editing a type resizes every copy (rows too), own homes kept, type floors / roof, type name, type first floor, undo |
+| concept | the site-first owner meeting (Dec 25): protect a row of trees, a view, a lane, homes by hand along the contours (≈, one click each), Option B into a drip line, Compare, 3D, DXF |
+| timeline | Year on the strip: phase years, veiled phases, 3D shows only what is built by then, tree growth by year, service life in the cost table and replacements by year (bars, click a year) |
 | landscape | meadow, woodland edge, gathering space: components, open space, hard surface, DXF; a line's length through the meadow |
+| porch | porch and deck per home type: every copy (rows too), porch on the wall facing the road, take-off sf, impervious (porch only), DXF layers, undo |
+| systems | systems named on a home type (roof, HVAC…): one cost-table line each per home, by phase; life and cost in the cost table → replacement bars and the replacements CSV; CSV import of the system key; typing fires no shortcuts; undo |
 
 `run.js` opens the road card's Homes ▸ fold before older scenarios (as for a user who opened it once); a scenario exporting
 `foldsClosed = true` (meeting) starts with it closed. Playwright's `mouse.click` ignores `modifiers`: hold Alt with `keyboard.down('Alt')`.
