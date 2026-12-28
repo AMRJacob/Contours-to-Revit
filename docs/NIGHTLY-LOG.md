@@ -1019,7 +1019,9 @@ night 9 is not in `rebuild()` itself; not chased further.
   street trees in AutoCAD / Revit, the sheet on paper, Cmd on a Mac, the fold state in Safari private mode.
 
 ### Ship
-- See the end of this entry.
+- Pushed to main (checks passed): v0.98.0 at `33d6910` (4 commits after `30c0df1`; origin/main had nothing new). The `nightly-2026-12-27`
+  tag push was cut off by the session's git proxy and the API route is refused (HTTP 403), same as nights 1–9. Rollback point: `30c0df1`
+  (before tonight, v0.97.1). The live site could not be opened from this session, so the deploy itself is not verified.
 
 ### Sources
 - None new. No species, sizes, growth rates or costs ship. The 25 ft default crown is the Tree tool's existing default; the street-tree
