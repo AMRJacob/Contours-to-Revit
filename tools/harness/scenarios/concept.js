@@ -45,6 +45,20 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   const cmp = await page.$eval('#opt-cmp-pop', e => e.innerText.replace(/\s+/g, ' ')); log('compare: ' + cmp.slice(0, 400)); if (!/TREES/i.test(cmp) || !/VIEWS/i.test(cmp)) fail('Trees and Views in Compare');
   await shot('c3-compare'); await page.click('#opt-cmp');
   await step('back-to-A', async () => { n++; await page.click('.opt-chip'); });
+  // Landscape concept (night 10): street trees along the lane, a woodland edge below it with trees, a gravel trail to the view spot.
+  await step('street-trees', async () => { await key('v'); const a = await at(-200, 60); await click(box.x + a[0], box.y + a[1]); await page.fill('.sk-card [data-k="stOc"]', '40'); n++; await key('Enter'); });
+  const stN = await page.evaluate(() => window.__c2r.sketch.quantities().find(q => q.key === 'drive.trees')?.qty || 0); log('street trees: ' + stN); if (!(stN >= 30)) fail('street trees along the lane');
+  await step('woodland', async () => {
+    await key('Escape'); await key('j'); await click('[data-ls="wood"]'); const a = await at(-460, -40), b = await at(-120, -200); await drag(box.x + a[0], box.y + a[1], box.x + b[0], box.y + b[1]);
+    await key('Escape'); await key('v'); const c = await at(-290, -120); await click(box.x + c[0], box.y + c[1]); await page.fill('.sk-card [data-k="plants"]', '30'); n++; await key('Enter'); await key('Escape');
+  });
+  await step('gravel-trail', async () => {
+    await key('e'); await page.selectOption('[data-for="walk"] [data-fly="walkSurf"]', 'gravel'); n++;
+    for (const [dx, dy] of [[-100, 48], [-60, 0], [-100, -60], [-20, -200]]) { const p = await at(dx, dy); await click(box.x + p[0], box.y + p[1]); }
+    await key('Enter'); await key('Escape');
+  });
+  { const r = await page.evaluate(() => { const S = window.__c2r.sketch; return { planted: S.plantedCount(), gravel: !!S.quantities().find(q => q.key === 'gravelpath.surface') }; }); log('landscape concept: ' + JSON.stringify(r)); if (!(r.planted >= 60) || !r.gravel) fail('woodland trees, street trees and a gravel trail'); }
+  await shot('c5-landscape');
   await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1500); await page.evaluate(() => { const S = window.__c2r.sketch, b = S.extent(), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; window.__c2r.v3().aim([...c, window.__c2r.dz.design.proposedAt(...c)], (b[2] - b[0]) / 2.2, -25, 35); }); await page.waitForTimeout(600); await shot('c4-3d'); await page.click('.tab[data-view="map"]'); await page.waitForTimeout(400);
   const dx = await page.evaluate(() => { const L = window.__c2r.sketch.dxfItems().map(x => x.layer); return ['L-ANNO-VIEW', 'L-PLNT-TREE-PROT', 'L-PLNT-TREE-PROT-HIT'].map(k => L.filter(l => l === k).length); });
   log('DXF view / protected / reached: ' + dx.join(' / ')); if (!(dx[0] === 1 && dx[1] >= 6 && dx[2] === 0)) fail('view and protected zones in the proposed DXF (none reached in A)');

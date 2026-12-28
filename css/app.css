@@ -1222,6 +1222,15 @@ body.presenting .dz-opts, body.presenting .coach, body.presenting .v3-hint, body
 .ms-nums.tight .ms-c b { font-size: 12px; }
 .ms-nums.wrap { flex-wrap: wrap; row-gap: 2px; }
 #view3d .sketch-bar.m-bar { top: 104px; }
+/* Folded toolbar: icons only, groups as thin rules; names and keys stay in the hover tips. */
+.mt-fold { position: absolute; bottom: 6px; right: -15px; width: 15px; height: 30px; border: 0; border-radius: 0 6px 6px 0; background: inherit; color: #c8cdd1; font: 600 14px/1 system-ui, sans-serif; cursor: pointer; padding: 0; }
+.mt-fold:hover { color: #fff; }
+body.mt-compact .sketch-bar.m-bar { grid-template-columns: 34px; padding: 3px; }
+body.mt-compact .sketch-bar.m-bar.two { grid-template-columns: repeat(2, 34px); }
+body.mt-compact .sketch-bar.m-bar.two.four { grid-template-columns: repeat(3, 34px); }
+body.mt-compact .sketch-bar.m-bar > .sk-tool { width: 34px; height: 32px; }
+body.mt-compact .sketch-bar.m-bar > .sk-tool span, body.mt-compact .sketch-bar.m-bar > .sk-tool kbd { display: none; }
+body.mt-compact .sketch-bar.m-bar .sk-grp { font-size: 0; padding: 0; height: 0; margin: 2px 0; }
 .img-menu { position: absolute; top: calc(100% + 6px); right: 0; display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 8px; background: rgba(14,18,28,.94); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 6px 20px rgba(0,0,0,.35); z-index: 1001; }
 .img-menu[hidden] { display: none; }
 .img-menu button { border: 0; background: transparent; color: #e8ecf4; font: 12px/1.2 system-ui, sans-serif; padding: 7px 12px; border-radius: 6px; text-align: left; cursor: pointer; white-space: nowrap; }

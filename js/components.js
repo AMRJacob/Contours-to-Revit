@@ -71,12 +71,19 @@ export const CATALOG = {
     C('stripe', 'Centerline striping', 'LF', m => m.lf, false),
     C('stalls', 'Striping, parking along (per stall)', 'EA', m => m.stalls || 0),
     C('adasign', 'Accessible signs, parking along', 'EA', m => m.acc || 0),
+    C('trees', 'Street trees', 'EA', m => m.trees || 0),
   ],
   walk: [
     C('surface', 'Concrete walk', 'SF', m => m.sf),
     C('base', 'Aggregate base', 'SF', m => m.sf, false),
     C('ramps', 'Curb ramps', 'EA', m => 2, false),
   ],
+  asphaltpath: [C('surface', 'Asphalt path', 'SF', m => m.sf), C('base', 'Aggregate base', 'SF', m => m.sf, false), C('edge', 'Edging', 'LF', m => m.lf * 2, false)],
+  paverpath: [C('surface', 'Paver path', 'SF', m => m.sf), C('base', 'Aggregate base / setting bed', 'SF', m => m.sf), C('edge', 'Edge restraint', 'LF', m => m.lf * 2)],
+  gravelpath: [C('surface', 'Gravel path', 'SF', m => m.sf), C('fabric', 'Filter fabric', 'SF', m => m.sf, false), C('edge', 'Edging', 'LF', m => m.lf * 2, false)],
+  mulchpath: [C('surface', 'Mulch path', 'SF', m => m.sf), C('fabric', 'Filter fabric', 'SF', m => m.sf, false), C('edge', 'Edging', 'LF', m => m.lf * 2, false)],
+  boardwalk: [C('surface', 'Boardwalk', 'SF', m => m.sf), C('rail', 'Railing', 'LF', m => m.lf * 2, false)],
+  mownpath: [C('surface', 'Mown path', 'SF', m => m.sf)],
   island: [
     C('curb', 'Curb', 'LF', m => m.lf),
     C('planting', 'Planting', 'SF', m => m.sf),
@@ -187,7 +194,7 @@ export const CATALOG = {
   headwall: [C('each', 'Headwall', 'EA', m => 1)],
 };
 
-export const KIND_LABEL = { meadow: 'Meadow', woodland: 'Woodland edge', gather: 'Gathering space', home: 'Homes', community: 'Community building', laundry: 'Laundry', mail: 'Mail kiosk', dumpster: 'Dumpster enclosure', shed: 'Maintenance shed', pavilion: 'Pavilion', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', island: 'Islands', plant: 'Planting beds', lawn: 'Lawn', pavers: 'Patios / pavers', play: 'Playgrounds', dogpark: 'Dog parks', garden: 'Community gardens', tree: 'Trees', bound: 'Property', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom', hydrant: 'Water', valve: 'Water', meter: 'Water', manhole: 'Sanitary sewer', cleanout: 'Sanitary sewer', inlet: 'Storm drain', stormmh: 'Storm drain', transformer: 'Electric', light: 'Site lighting', headwall: 'Storm drain', rain: 'Rain gardens', earth: 'Earthwork', pond: 'Ponds', dwall: 'Walls (site design)', swale: 'Swales' };
+export const KIND_LABEL = { meadow: 'Meadow', woodland: 'Woodland edge', gather: 'Gathering space', home: 'Homes', community: 'Community building', laundry: 'Laundry', mail: 'Mail kiosk', dumpster: 'Dumpster enclosure', shed: 'Maintenance shed', pavilion: 'Pavilion', mass: 'Buildings', lot: 'Parking lots', drive: 'Roads / drives', walk: 'Sidewalks', asphaltpath: 'Asphalt paths', paverpath: 'Paver paths', gravelpath: 'Gravel paths', mulchpath: 'Mulch paths', boardwalk: 'Boardwalks', mownpath: 'Mown paths', island: 'Islands', plant: 'Planting beds', lawn: 'Lawn', pavers: 'Patios / pavers', play: 'Playgrounds', dogpark: 'Dog parks', garden: 'Community gardens', tree: 'Trees', bound: 'Property', water: 'Water', sewer: 'Sanitary sewer', storm: 'Storm drain', power: 'Electric', gas: 'Gas', telecom: 'Telecom', hydrant: 'Water', valve: 'Water', meter: 'Water', manhole: 'Sanitary sewer', cleanout: 'Sanitary sewer', inlet: 'Storm drain', stormmh: 'Storm drain', transformer: 'Electric', light: 'Site lighting', headwall: 'Storm drain', rain: 'Rain gardens', earth: 'Earthwork', pond: 'Ponds', dwall: 'Walls (site design)', swale: 'Swales' };
 
 /** Components of one item, with its on/off choices (o.comp overrides the defaults). */
 /** Systems named on a home type (roof, HVAC, water heater…): one line per system, one each per home of the type, under 'sys:<type>'.

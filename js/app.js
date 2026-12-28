@@ -2741,6 +2741,7 @@ const sketch = createSketch({
     return true;
   },
   onBefore: () => undoHook('sk'),
+  status: m => setStatus(m),
   onUnBefore: () => { if (UNDO.order.at(-1) === 'sk') UNDO.order.pop(); },
   // The incorporated city the site is in (US Census TIGERweb), for parking ratios from its code.
   jurisdiction: async site => { const b = state.rect?.getBounds(); if (!b || site !== state.result) return null; const c = b.getCenter(); return placeAt(c.lat, c.lng); },
@@ -5379,7 +5380,7 @@ function planMetrics() {
     { const c = new Map(); for (const q of sketch.model.masses) if (q.home) c.set(q.home, (c.get(q.home) || 0) + 1); if (c.size > 1) m.mix = [...c].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([t, n]) => `${t} ${n}`).join(' · '); }   // homes by type
     { const V = sketch.viewStats(); if (V.length) m.views = V; }
     { const T = sketch.timeline(), P = sketch.phases(); if (T.y != null || P.length > 1 || sketch.model.trees.some(t => t.d0 > 0 && t.g > 0) || Object.keys(sketch.lives).length) { m.year = T.y; m.built = sketch.builtHomes(); if (T.y != null) { const a = replacements().by.get(Math.round(T.y)) || []; if (a.length) { const c = a.reduce((t, x) => t + (x.cost || 0), 0); m.repl = `${a.length} replaced${c ? ` (${money(c)})` : ''}`; } } } }
-    { const T = treeProtInfo(); if (T?.site_n) { m.treesN = T.site_n; m.treesKept = T.kept; m.protN = T.n; m.protReached = T.reached; m.plantedN = sketch.model.trees.length;
+    { const T = treeProtInfo(); if (T?.site_n) { m.treesN = T.site_n; m.treesKept = T.kept; m.protN = T.n; m.protReached = T.reached; m.plantedN = sketch.plantedCount();
       const hit = T.list.filter(z => z.hit), why = new Map(); for (const z of hit) for (const w of z.why) why.set(w, (why.get(w) || 0) + 1);
       m.treeTip = `Existing trees kept / on the site${m.plantedN ? ` · ${fmt(m.plantedN, 0)} new` : ''}${T.n ? ` · ${fmt(T.n, 0)} protected${hit.length ? `, ${fmt(hit.length, 0)} reached: ${[...why].slice(0, 4).map(([w, n]) => n > 1 ? `${w} ×${n}` : w).join(', ')}` : ', all clear'}` : ''}`; } }
     Object.assign(m, { units: st.units, beds: st.beds, gfa: st.gfa, prov: st.prov, pkStreet: st.street || 0, pkDrive: st.dwN || 0, req: st.req, acc: st.acc, accReq: st.accReq, blocks: sketch.model.masses.length });
