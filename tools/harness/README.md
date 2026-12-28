@@ -45,11 +45,15 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: �
 | views | View tool: fan from a spot, open share on the plan / card / strip, a home blocking part of it, typed angle / length / bearing, a tall target at the far end, undo, options |
 | siting | a home on its own: fall tag, 0 turns it along the contours, the card's fall, 0 on a selected home, undo; ≈ (along the contours) for three homes by one click each |
 | types | editing a type resizes every copy (rows too), own homes kept, type floors / roof, type name, type first floor, undo |
-| concept | the site-first owner meeting (Dec 25): protect a row of trees, a view, a lane, homes by hand along the contours (≈, one click each), Option B into a drip line, Compare, 3D, DXF |
+| concept | the site-first owner meeting (Dec 25): protect a row of trees, a view, a lane, homes by hand along the contours (≈, one click each), Option B into a drip line, Compare; street trees along the lane, a woodland edge with trees, a gravel trail; 3D, DXF |
 | timeline | Year on the strip: phase years, veiled phases, 3D shows only what is built by then, tree growth by year, service life in the cost table and replacements by year (bars, click a year) |
 | landscape | meadow, woodland edge, gathering space: components, open space, hard surface, DXF; a line's length through the meadow |
 | porch | porch and deck per home type: every copy (rows too), porch on the wall facing the road, take-off sf, impervious (porch only), DXF layers, undo |
 | systems | systems named on a home type (roof, HVAC…): one cost-table line each per home, by phase; life and cost in the cost table → replacement bars and the replacements CSV; CSV import of the system key; typing fires no shortcuts; undo |
+| fold | `|` or the bar's tab folds the map toolbar to icons only (Sketch and Site design), tools still pick by click and key, remembered after a reload |
+| woodland | woodland edge Trees count: spread inside (plan, 3D, DXF, take-off), even spacing, crown / form, growth by year, blocks a view, undo; species palette in the Tree tool (a tree and the woodland follow its edits and growth; delete keeps sizes; undo); species CSV in / out |
+| paths | Sidewalk tool surface (gravel from the tool's options), own take-off line, mulch out of impervious, undo, DXF |
+| streettrees | street trees from a road's card: count at 40 ft o.c., setback from the centreline, one side / 10 ft back, a road through, the road moved, 3D; none inside a home's drive |
 
 `run.js` opens the road card's Homes ▸ fold before older scenarios (as for a user who opened it once); a scenario exporting
 `foldsClosed = true` (meeting) starts with it closed. Playwright's `mouse.click` ignores `modifiers`: hold Alt with `keyboard.down('Alt')`.

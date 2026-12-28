@@ -129,6 +129,14 @@ done; plant growth by species with a cited source still open. (D) **utility card
 (gpd / kVA / cfh) totalled per phase — done. (E) **landscape areas by type on the summary sheet** (and the sheet's tables now always fit:
 the budget total used to drop off when options were listed) — done.
 
+Status after night 10 (v0.98.0): (A) **folded toolbar** (`|` or the tab on the bar's edge: icons only, 78 px wide instead of 216 at 1366 × 768,
+remembered per browser). (C) **plant species palette** (Tree tool: name, form, mature ⌀ / height, planted ⌀, growth ft / yr — his figures,
+CSV in / out); trees, woodland edges and street trees set to a species follow it, so growth by species now works with his figures (a cited
+default per species is still open). (E) **woodland edge with trees** (count spread inside it in plan, 3D, DXF, views, take-off),
+**path surfaces** on the Sidewalk tool (concrete, asphalt, pavers, gravel, mulch, boardwalk, mown; own take-off lines and colour; mulch / mown
+out of impervious), **street trees along a road** (road card: every n ft, set back, sides, species; skip other roads, cul-de-sacs and home
+drives), **New trees** on the summary sheet — done.
+
 1. **Interface overhaul (first, and revisited every night).**
    - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.
    - Each tool's essentials in a slim context bar; esoteric options in a ▾ drop-down. Collapse the long side panel: Existing-site setup/export become a menu, not the main view.

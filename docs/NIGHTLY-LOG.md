@@ -945,3 +945,94 @@ re-grades every road and lot tie-in on each edit). The ▾ fields wrap as groups
 - Whether a porch should count as impervious (as built: yes; decks no).
 - Carried over: protected zone as drip line vs. a trunk-size radius (needs a cited method), eye height for views (5.5 ft assumed), his
   professional-control rule in his own words.
+
+## 2026-12-27 — night 10 (v0.97.1 → v0.98.0)
+Run started 22:41 CST Dec 27. Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated. The repo was
+already cloned in the workspace and level with origin/main (`30c0df1`); the add_repo tool was not offered in this session.
+
+### What changed
+- **Folded toolbar** (A): `|` or the small tab on the bar's lower right edge folds the grouped map toolbar to icons only (names and keys stay
+  in the hover tips), in Sketch and Site design. At 1366 × 768 the bar goes from 216 × 604 px to 78 × 538 px; in 3D it no longer covers a
+  fifth of the scene. Remembered per browser (localStorage, wrapped in try/catch). Tools still pick by click and key.
+- **Woodland edge with trees** (E): the woodland card's *Trees* count spreads that many trees evenly inside the area (a Halton sequence: the
+  same spots every time, max 600), with crown ⌀ / height / form (blank: 25 ft and the Tree tool's height rule) and planted ⌀ + ft / yr for the
+  Year. Drawn in plan (darker crowns that read on the woodland fill), 3D, the proposed DXF (`L-PLNT-TREE`), counted in the take-off
+  (`woodland.trees`) and they block views like any tree.
+- **Plant species palette** (C): the Tree tool's options carry a species row (— / names / +). A species holds name, form, mature crown ⌀ and
+  height, planted ⌀ and growth ft / yr — all his figures, none ship. New trees take the species picked; a tree's or woodland's card (and a
+  road's street trees) can be set to one. A species' figures win over the item's own (those fields grey out); editing the species moves every
+  tree of it; 🗑 deletes the species and its trees keep their sizes. CSV out / ⇪ in (`name, form, crown_ft, height_ft, planted_ft,
+  growth_ft_yr`; a name already there is updated). Saved with each option, undoable.
+- **Path surfaces** (E): the Sidewalk tool's options and a walk's card pick concrete (the sidewalk as before), asphalt, pavers, gravel, mulch,
+  boardwalk or mown path. Each has its colour in plan / 3D, its own take-off lines (`gravelpath.surface`, `boardwalk.rail`…; keys without
+  underscores so the cost CSV import reads them) and its name in the side list. Mulch and mown paths are left out of impervious area; the
+  others count — a drawing convention chosen here, stated in the hover tip, not from a code.
+- **Street trees** (E): road card *Trees @ n o.c.*, set back from the pavement edge (blank: the walk width + 3 ft, a drawing convention),
+  both sides / left / right, species. From half a spacing in, skipping other roads (their half width + 3 ft), the cul-de-sac bulb, and the drives
+  to the road's homes (3 ft clear). They follow the road when it moves, are veiled by year with it, count in the take-off (`drive.trees`),
+  plan, 3D, DXF and views.
+- **New trees** on the summary sheet's Landscape table, and the Trees cell's hover counts woodland and street trees too.
+
+### Controls moved / added (all existing functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| Toolbar fold | — | `|` or the tab on the bar's edge |
+| Woodland trees, crown, height, form, growth | — (count only in components) | woodland card |
+| Species | — | Tree tool options (row + fields + CSV); tree / woodland card; road card |
+| Walk surface | concrete only | Sidewalk tool options; walk card |
+| Street trees | — | road card (under Walk) |
+| Tree tool crown ⌀ | its own bar | same bar, now with the species row |
+
+### Ease-of-use run
+Owner meeting (`meeting`, 1366 × 768, run alone at the start of the night on v0.97.1; actions / ms): property line 8 / 456 · road 9 / 721 · homes
+3 / 378 · parking along 1 / 259 · drives 1 / 141 · main 5 / 324 · services + hydrants 7 / 522 · community + lot 6 / 628 · playground 4 / 740 ·
+pond 3 / 1,651 · B swing road 4 / 1,258 · C swap type 2 / 368 · D bigger pond 4 / 1,033 · compare 1 / 223 · back to A 1 / 527 · fit 2 / 448 ·
+E mix 4 / 779 · F porches 7 / 527. On v0.98.0 it passes with the same steps (times when run three at a time on two cores are about double and
+not comparable).
+Site-first (`concept`): protect 2 / 950 · view 2 / 648 · lane 5 / 200 · 8 homes by hand 12 / 614 · B into a drip line 4 / 251 · compare 1 / 218 ·
+back to A 1 / 266, then **new: street trees on the lane 4 actions (46 trees) · woodland edge with 30 trees 10 · gravel trail 8**.
+Found: the full toolbar covers about a fifth of the map at 1366 × 768 (folded now); a woodland edge looked the same with or without trees and
+3D showed it as flat paint; trails could only be concrete sidewalks; growth had to be typed tree by tree; a woodland's tree count could only be
+typed in its components; woodland tree crowns first drew green-on-green and could not be seen at site scale (fixed: darker crown, light rim,
+2.5 px minimum).
+Seen in the run: the street trees along the lane took the gathering spot's view from 24 % to 0 % on the strip the moment they went in — the
+plan tells you right away, but there is no way yet to leave a gap in a row of street trees.
+Rebuild time measured tonight: a full Site design `rebuild()` on the meeting plan is ~32 ms (`_auto` ~30 ms of it), so the ~90 ms noted on
+night 9 is not in `rebuild()` itself; not chased further.
+
+### Checks
+- All 43 harness scenarios pass with no console errors (new: fold, woodland, paths, streettrees; added to: concept, sheet). Run three at a
+  time, `dims` failed on typing timing and passed alone (as on nights 7–9); `setbacks` failed once while files were being edited mid-run
+  and passed on the next full run. After the version bump: exports, toolbar, meeting, concept, woodland, streettrees re-run, passing.
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to v0.97.1 on the synthetic site with an empty Sketch
+  (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c / 9098e3c68bbf).
+- Numbers checked in the scenarios: 40 woodland trees all inside, nearest-neighbour spacing min 31 ft / mean 52 ft, 40 DXF circles,
+  `woodland.trees` 40; crown 30 → r 15; planted 6 + 2 / yr at year 5 → 16 ft; species 40 ft on a placed tree and 40 woodland trees (41), edited to
+  30 ft → all 41 at 30; species growth 8 + 3 / yr at year 4 → 20 ft; deleting the species keeps 30 ft; street trees on a 600 ft road at 40 ft o.c.
+  from 20 ft in → 15 a side less the one at a joining road = 29, 20.5 ft from the centreline (12 + 0.5 + 5 + 3); left only 10 ft back → 15 at
+  22.5 ft; moved 50 ft → follows; 46 homes with 2-car drives → 0 trees inside a drive; a gravel path → mulch drops impervious 9,982 → 4,849 sf.
+- In-page medians (ms), v0.97.1 / v0.98.0 alternated: metrics 4.9 / 3.3, 5.1 / 5.1 · take-off 0.9 / 1.0, 0.9 / 1.1 · option switch 31 / 23.7,
+  29.9 / 28.8 · undo + redo 9.9 / 9.3, 8.8 / 12.1 · frame 42.1 / 40.6, 34.1 / 19.1 — same within noise.
+- Screenshots looked at: folded bar (plan), woodland trees in plan and 3D, the woodland card, the Sidewalk tool with Gravel, street trees in
+  plan, the concept plan and 3D with street trees, woodland and trail, the summary sheet with New trees.
+- Not verified: the live site with real lidar / USGS / imagery, a real GPU, touch, the Revit plugin, `L-PLNT-TREE` circles for woodland /
+  street trees in AutoCAD / Revit, the sheet on paper, Cmd on a Mac, the fold state in Safari private mode.
+
+### Ship
+- See the end of this entry.
+
+### Sources
+- None new. No species, sizes, growth rates or costs ship. The 25 ft default crown is the Tree tool's existing default; the street-tree
+  setback (walk + 3 ft), 3 ft clearances, and which path surfaces count as impervious are drawing conventions chosen here, named in the tips.
+
+### Next
+- A gap in a row of street trees (skip a stretch or a single tree) — the view case above.
+- Plant growth defaults by species only with a cited source per species.
+- Vertical curves and swale ↔ pond sizing only with cited methods.
+
+### Needs Jacob
+- His species list (sizes, growth) — the palette and CSV are ready; none ship.
+- Whether gravel and boardwalk should count as impervious (as built: yes; mulch and mown: no).
+- Street-tree setback default (walk + 3 ft as built).
+- Carried over: protected zone as drip line vs. a trunk-size radius (needs a cited method), eye height for views (5.5 ft assumed), whether a
+  porch counts as impervious, his professional-control rule in his own words.
