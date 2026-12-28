@@ -10,6 +10,7 @@ module.exports = async ({ page, shot, time, log, errors, out }) => {
     m.lots = [{ id: 'l1', pts: [p(-60, -200), p(120, -200), p(120, -320), p(-60, -320)], stall: 90, shift: 0, angle: null, setback: 0, endIslands: true, islandEvery: 0, gr: { max: 3 } }];
     m.plants = [{ id: 'g1', ls: 'lawn', pts: [p(150, -200), p(300, -200), p(300, -320), p(150, -320)] }, { id: 'g2', ls: 'meadow', pts: [p(-450, -330), p(-300, -330), p(-300, -200), p(-450, -200)] }];
     m.utils = [{ id: 'u1', ut: 'water', size: 8, pts: [p(-450, -120), p(230, 103)] }];
+    m.drives[0].stree = { oc: 50 };      // street trees: the sheet's New trees row
     S.setPlan(JSON.stringify(m)); S.select({ kind: 'drive', id: 'r1' });
   });
   await page.waitForSelector('.sk-card [data-k="setback"]'); await page.fill('.sk-card [data-k="setback"]', '15'); await page.keyboard.press('Enter'); await page.click('.sk-card [data-k="along"][data-side="LR"]'); await page.waitForTimeout(200);
