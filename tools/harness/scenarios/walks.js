@@ -53,6 +53,14 @@ module.exports = async ({ page, shot, log, errors }) => {
     await shot('w0b-ghost-walks'); await page.keyboard.press('Escape'); }
   { const q = await at(-120, 0); await page.keyboard.press('v'); await page.mouse.click(box.x + q[0], box.y + q[1]); await page.waitForTimeout(200); await shot('w0-path-walks'); await page.keyboard.press('Escape'); }
   await page.evaluate(() => { const S = window.__c2r.sketch, m = JSON.parse(S.getPlan()); m.walks = []; S.setPlan(JSON.stringify(m)); });
+  // Porch faces the commons (type A): every porch on the wall nearer the gathering space; back to the road: on the road side (no road → first wall).
+  await page.keyboard.press('h'); if (!(await page.$('[data-fly="typePorch"]'))) await page.click('[data-act="homeMore"]');
+  await page.fill('[data-fly="typePorch"]', '8'); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  await page.selectOption('[data-fly="typeFront"]', 'com'); await page.waitForTimeout(200); await page.keyboard.press('Escape');
+  const pf = await page.evaluate(() => { const S = window.__c2r.sketch, M = S.model, G = M.plants[0].pts, gc = [G.reduce((t, p) => t + p[0], 0) / 4, G.reduce((t, p) => t + p[1], 0) / 4], cen = P => [P.reduce((t, p) => t + p[0], 0) / P.length, P.reduce((t, p) => t + p[1], 0) / P.length];
+    return M.masses.filter(m => m.home).map(m => { const pc = S._porchesOf(m).find(q => q.kind === 'porch'); if (!pc) return null; const P = m.prm.pts, c = cen(P), q = cen(pc.poly || pc.pts), a = [P[0], P[1]], b = [P[2], P[3]], ma = cen(a), mb = cen(b);
+      const near = Math.hypot(ma[0] - gc[0], ma[1] - gc[1]) < Math.hypot(mb[0] - gc[0], mb[1] - gc[1]) ? ma : mb; if (near === mb) window.__flip = (window.__flip || 0) + 1; return Math.hypot(q[0] - near[0], q[1] - near[1]) < Math.hypot(q[0] - (near === ma ? mb : ma)[0], q[1] - (near === ma ? mb : ma)[1]); }); });
+  log('porch on the wall nearer the commons: ' + JSON.stringify(pf) + `, on the second wall (not the default): ${await page.evaluate(() => window.__flip || 0)}`); if (!pf.length || !pf.every(x => x === true)) fail('porches face the commons');
   // Strip: off by default; Compare shows both rows.
   const strip0 = await page.$eval('#ms-nums', e => e.dataset.text); log('strip: ' + strip0);
   if (/TO PARKING|TO COMMONS/i.test(strip0)) fail('walk numbers start off the strip');
