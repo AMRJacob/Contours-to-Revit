@@ -55,6 +55,14 @@ module.exports = async ({ page, shot, log, errors }) => {
   const gb = await page.locator('.sk-card [data-k="stFill"]').count(); log('gaps button: ' + gb);
   if (gb !== 1) fail('the card shows the gaps button');
   else { await page.click('.sk-card [data-k="stFill"]'); await page.waitForTimeout(150); const g = await page.evaluate(() => window.__c2r.sketch.model.drives[0].stree.skip); if (g) fail('gaps planted back'); }
+  // Woodland edge across the fan: its "views" box leaves out the trees inside it; the take-off counts the trees left.
+  const wv = await page.evaluate(() => { const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box, X = (b.xmin + b.xmax) / 2, Y = (b.ymin + b.ymax) / 2, p = (x, y) => [X + x * f, Y + y * f];
+    const m = JSON.parse(S.getPlan()); m.plants = [{ id: 'w1', ls: 'wood', plants: 40, pts: [p(-260, 60), p(-40, 60), p(-40, 160), p(-260, 160)] }]; S.setPlan(JSON.stringify(m)); S.select({ kind: 'plant', id: 'w1' });
+    const q = () => S.quantities().find(x => x.key === 'woodland.trees')?.qty; return { n0: S.trees3d().length, q0: q() }; });
+  await page.waitForSelector('.sk-card [data-k="wVw"]'); await page.check('.sk-card [data-k="wVw"]'); await page.waitForTimeout(200);
+  const wv1 = await page.evaluate(() => { const S = window.__c2r.sketch; return { n1: S.trees3d().length, q1: S.quantities().find(x => x.key === 'woodland.trees')?.qty, planted: S.plantedCount() }; });
+  log('woodland views box: ' + JSON.stringify({ ...wv, ...wv1 }));
+  if (!(wv1.n1 < wv.n0) || wv.q0 !== 40 || wv1.q1 !== 40 - (wv.n0 - wv1.n1)) fail('woodland trees inside the fan left out, take-off counts the rest');
   // Project round-trip keeps the settings.
   const plan = await page.evaluate(() => { const S = window.__c2r.sketch, d = S.model.drives[0]; d.stree.skip = ['L3']; const j = S.getPlan(); S.setPlan(j); return JSON.parse(S.getPlan()).drives[0].stree; });
   log('round-trip: ' + JSON.stringify(plan)); if (!plan.vw || plan.skip?.[0] !== 'L3') fail('saved with the plan');

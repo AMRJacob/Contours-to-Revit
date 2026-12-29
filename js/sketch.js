@@ -2242,7 +2242,7 @@ export function createSketch(ctx) {
         ${more('bound', `<div class="skc-row skc-wrap">${Array.from({ length: n }, (_, i) => `<span title="Edge ${i + 1}: ${fmtLen(Math.hypot(o.pts[(i + 1) % n][0] - o.pts[i][0], o.pts[(i + 1) % n][1] - o.pts[i][1]))} (blank = the setback above)">${i + 1}</span>${num('sbE', o.sbE?.[i] ?? '', 0, 500, 1, 40).replace('>', ` data-i="${i}" placeholder="${o.sb ?? 0}">`)}`).join('')}</div>`)}`;
     }
     if (kind === 'plant') return `<div class="skc-row"><select data-k="ls">${LSCAPE.map(x => `<option value="${x.id}"${lsOf(o).id === x.id ? ' selected' : ''}>${x.label}</option>`).join('')}</select><button type="button" data-k="del" title="Delete (Del)">🗑</button></div><div class="skc-row skc-read" data-o="read"></div>
-      ${lsOf(o).id === 'wood' ? `${spSel(o)}<div class="skc-row" data-tip="wood-trees"><span>Trees</span>${num('plants', o.plants ?? '', 0, 600, 1, 46).replace('>', ' placeholder="0">')}<select data-k="form">${[['broadleaf', 'Broadleaf'], ['pine', 'Pine'], ['cedar', 'Cedar']].map(([k, l]) => `<option value="${k}"${(o.form || 'broadleaf') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      ${lsOf(o).id === 'wood' ? `${spSel(o)}<div class="skc-row" data-tip="wood-trees"><span>Trees</span>${num('plants', o.plants ?? '', 0, 600, 1, 46).replace('>', ' placeholder="0">')}<select data-k="form">${[['broadleaf', 'Broadleaf'], ['pine', 'Pine'], ['cedar', 'Cedar']].map(([k, l]) => `<option value="${k}"${(o.form || 'broadleaf') === k ? ' selected' : ''}>${l}</option>`).join('')}</select>${o.plants > 0 ? `<label class="skc-chk" data-tip="wood-views"><input type="checkbox" data-k="wVw"${o.vw ? ' checked' : ''}> views</label>` : ''}</div>
       <div class="skc-row" data-tip="wood-trees"><span>Crown ⌀</span>${num('d', spOf(o.sp)?.d > 0 ? spOf(o.sp).d : o.d ?? '', 3, 120, 1, 40).replace('>', ` placeholder="25"${spOf(o.sp)?.d > 0 ? ' disabled' : ''}>`)}<span>height</span>${num('h', spOf(o.sp)?.h > 0 ? spOf(o.sp).h : o.h ?? '', 5, 150, 1, 40).replace('>', ` placeholder="${Math.round(Math.max(12, Math.min(80, (tv(o).d || 25) * 1.2)))}"${spOf(o.sp)?.h > 0 ? ' disabled' : ''}>`)}<span>${uLen()}</span></div>
       <div class="skc-row" data-tip="tree-growth"><span>Planted ⌀</span>${num('d0', o.d0 ?? '', 0, 120, 0.5, 42).replace('>', ' placeholder="—">')}<span>grows</span>${num('tg', o.g ?? '', 0, 20, 0.1, 42).replace('>', ' placeholder="—">')}<span>${uLen()} / yr</span></div>` : ''}
       ${['bed', 'rain'].includes(lsOf(o).id) ? `<div class="skc-row"><span title="${lsOf(o).id === 'rain' ? 'Soil media' : 'Planting mix'} depth — blank counts it by area">${lsOf(o).id === 'rain' ? 'Media' : 'Mix'} depth</span>${num('mixIn', o.mixIn ?? '', 0, 48, 1, 42)}<span>in</span><span title="Plants in the bed">Plants</span>${num('plants', o.plants ?? '', 0, 9999, 1, 50)}</div>` : ''}`;
@@ -2275,7 +2275,7 @@ export function createSketch(ctx) {
     }
     if (kind === 'walk') { const L = lenOf(o.pts) * ft, w = o.w || 5; return { cat: surfOf(o).cat, m: { sf: L * w, lf: L } }; }
     if (kind === 'util') return { cat: utilOf(o.ut).id, m: { lf: lenOf(o.pts) * ft } };
-    if (kind === 'island' || kind === 'plant') { const P = shapeOf(o, kind), sf = area(P) * sf2; return { cat: kind === 'plant' ? lsOf(o).cat : kind, m: { sf, lf: ringLen(P) * ft, mixIn: o.mixIn || 0, plants: o.plants || 0 } }; }
+    if (kind === 'island' || kind === 'plant') { const P = shapeOf(o, kind), sf = area(P) * sf2; return { cat: kind === 'plant' ? lsOf(o).cat : kind, m: { sf, lf: ringLen(P) * ft, mixIn: o.mixIn || 0, plants: kind === 'plant' && o.vw && lsOf(o).id === 'wood' ? woodTrees(o, true).length : o.plants || 0 } }; }
     if (kind === 'tree') return { cat: 'tree', m: { ea: 1 } };
     if (kind === 'bound') return { cat: 'bound', m: { sf: area(o.pts) * sf2, lf: ringLen(o.pts) * ft } };
     if (kind === 'upt') return { cat: structOf(o.st).id, m: { ea: 1 } };
@@ -2441,7 +2441,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb, o.rows.L?.mix, o.rows.R?.mix], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, o.rowsOut, kind === 'bound' && overSetback().size, kind === 'view' && [o.fov, o.eye, o.pts], o.apart, o.d0, o.g])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb, o.rows.L?.mix, o.rows.R?.mix], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, o.rowsOut, kind === 'bound' && overSetback().size, kind === 'view' && [o.fov, o.eye, o.pts], o.apart, o.d0, o.g, o.stree, o.vw])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + copyHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -2642,6 +2642,7 @@ export function createSketch(ctx) {
       else if (t.value === '' || !(v >= 0) || (k === 'stOc' && !(v >= 5))) delete S[f]; else S[f] = v;
       if (Object.keys(S).length) o.stree = S; else delete o.stree;
     }
+    if (k === 'wVw' && sk.sel.kind === 'plant') { if (t.checked) o.vw = true; else delete o.vw; t.blur(); }
     if (k === 'stVw' && sk.sel.kind === 'drive' && o.stree) { if (t.checked) o.stree.vw = true; else delete o.stree.vw; t.blur(); }
     if (k === 'surf' && sk.sel.kind === 'walk') { if (t.value === 'concrete') delete o.surf; else o.surf = t.value; sk.walkSurf = t.value; sk.cardVer = (sk.cardVer || 0) + 1; t.blur(); }
     if (k === 'ut' && sk.sel.kind === 'util') { o.ut = t.value; sk.utilType = t.value; }
@@ -4436,8 +4437,8 @@ export function createSketch(ctx) {
   /** Trees of a woodland edge (its Trees count): spread evenly inside the area (a Halton sequence, the same spots every time),
    *  each with the area's crown ⌀ / height / form (blank: the Tree tool's 25 ft and its height rule) and growth by year. */
   const WOODC = new Map();
-  function woodTrees(pl) {
-    if (lsOf(pl).id !== 'wood' || !(pl.plants > 0) || !builtAt(pl)) return [];
+  function woodTrees(pl, all = false) {
+    if (lsOf(pl).id !== 'wood' || !(pl.plants > 0) || (!all && !builtAt(pl))) return [];
     const P = shapeOf(pl), n = Math.min(600, Math.round(pl.plants)), sig = `${JSON.stringify(P)}|${n}`;
     let c = WOODC.get(pl.id);
     if (c?.sig !== sig) {
@@ -4446,8 +4447,8 @@ export function createSketch(ctx) {
       const pts = []; for (let i = 1; pts.length < n && i < n * 60 + 200; i++) { const x = x0 + (x1 - x0) * hal(i, 2), y = y0 + (y1 - y0) * hal(i, 3); if (inPoly(P, x, y)) pts.push([x, y]); }
       c = { sig, pts }; WOODC.set(pl.id, c);
     }
-    pl = tv(pl); const D = pl.d > 0 ? pl.d : 25, H = pl.h > 0 ? pl.h : Math.round(Math.max(12, Math.min(80, D * 1.2))), d = treeDia({ ...pl, d: D });
-    return c.pts.map(q => ({ c: q, d, D, h: H * d / D, form: pl.form || 'broadleaf', pl }));
+    const vw = pl.vw; pl = tv(pl); const D = pl.d > 0 ? pl.d : 25, H = pl.h > 0 ? pl.h : Math.round(Math.max(12, Math.min(80, D * 1.2))), d = treeDia({ ...pl, d: D }), r = D / 2 * perFt();
+    return (vw ? c.pts.filter(q => !inViewFan(q, r)) : c.pts).map(q => ({ c: q, d, D, h: H * d / D, form: pl.form || 'broadleaf', pl }));
   }
   /** Street trees along a road (its card: every n ft, set back from the pavement edge, one side or both, a species): one every
    *  spacing from half a spacing in, skipping other roads (and 3 ft past their edge) and the cul-de-sac bulb. */
@@ -4719,7 +4720,7 @@ export function createSketch(ctx) {
     },
     /** Select an item ({ kind, id }) or nothing (null). */
     select(s) { sk.sel = s; draw(); panel(); card(); },
-    autoGrades, trees3d, plantedCount: () => sk.model.trees.length + sk.model.plants.reduce((t, p) => t + (lsOf(p).id === 'wood' ? Math.min(600, Math.round(p.plants || 0)) : 0), 0) + sk.model.drives.reduce((t, d) => t + streetTrees(d, true).length, 0), exportShapes, revit3d, pavedAreas, treeHits, protKeys, toggleProt, viewStats, walkStats, walks, setYear, setPhYear, builtHomes, timeline: () => tl(), quantities, dxfItems, imperviousSf, openSf, phases, phaseOf,
+    autoGrades, trees3d, plantedCount: () => sk.model.trees.length + sk.model.plants.reduce((t, p) => t + (lsOf(p).id === 'wood' ? (p.vw ? woodTrees(p, true).length : Math.min(600, Math.round(p.plants || 0))) : 0), 0) + sk.model.drives.reduce((t, d) => t + streetTrees(d, true).length, 0), exportShapes, revit3d, pavedAreas, treeHits, protKeys, toggleProt, viewStats, walkStats, walks, setYear, setPhYear, builtHomes, timeline: () => tl(), quantities, dxfItems, imperviousSf, openSf, phases, phaseOf,
     get phaseView() { return !!sk.phView; }, set phaseView(v) { sk.phView = !!v; draw(); },
     /** Rational Method inputs (the user's own): { ci, cp, i } — C for hard surface, C for the rest, intensity in/hr. */
     get runoff() { return sk.model.runoff || {}; },
