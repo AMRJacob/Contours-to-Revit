@@ -17,6 +17,11 @@ module.exports = async ({ page, shot, log, errors }) => {
   log('centre: ' + JSON.stringify(chk));
   const want = [[61, 155, 87], [156, 197, 90], [230, 211, 76], [232, 137, 58], [214, 64, 47], [140, 30, 60]][[2, 5, 100 / 12, 15, 25].filter(b => chk.sl >= b).length];
   if (chk.rgb[3] === 0 || want.some((v, i) => Math.abs(v - chk.rgb[i]) > 3)) fail(`centre colour ${chk.rgb} is not its class ${want} (${chk.sl} %)`);
+  // Legend: each class's share of the site (hover text), adding up to 100 %; the centre's class has a share.
+  const sh = await page.$$eval('.slope-legend span', L => L.map(e => [Number(e.dataset.share), e.dataset.tipText]));
+  log('class shares: ' + sh.map(x => x[1]).join(' | ')); const tot = sh.reduce((t, x) => t + x[0], 0);
+  if (sh.length !== 6 || Math.abs(tot - 1) > 0.002) fail(`six class shares adding to 100 % (${tot})`);
+  if (await page.$eval('.slope-legend', e => e.hidden)) fail('legend shows with the layer');
   await shot('sl1-existing');
   // Site design: a level pad → the slope layer redraws from the proposed grade, the pad's centre flat.
   const box = await page.locator('#map').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
@@ -36,4 +41,5 @@ module.exports = async ({ page, shot, log, errors }) => {
   // Off again.
   await page.locator('.layers-panel .lp-row[data-key="slope"] input').uncheck(); await page.waitForTimeout(200);
   r = await px(); if (r.n) fail('cleared when switched off');
+  if (!(await page.$eval('.slope-legend', e => e.hidden))) fail('legend hidden with the layer off');
 };

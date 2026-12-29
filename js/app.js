@@ -2694,16 +2694,20 @@ function slopeImage(site, S) {
   if (slopeImg?.site === site && slopeImg.z === S.z && slopeImg.ver === S.ver) return slopeImg.c;
   const g = site.grid, { nx, ny } = g, z = S.z, k = 1 / (site.toOut || 1), c = document.createElement('canvas');
   c.width = nx; c.height = ny;
+  const cnt = new Array(SLOPE_COLS.length).fill(0);
   const cx = c.getContext('2d'), img = cx.createImageData(nx, ny), at = (i, j) => z[Math.max(0, Math.min(ny - 1, j)) * nx + Math.max(0, Math.min(nx - 1, i))];
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const v = z[j * nx + i], o = ((ny - 1 - j) * nx + i) * 4;
     if (Number.isNaN(v)) { img.data[o + 3] = 0; continue; }
     const gx = (at(i + 1, j) - at(i - 1, j)) / (2 * g.s) * k, gy = (at(i, j + 1) - at(i, j - 1)) / (2 * g.s) * k, sl = Math.hypot(gx, gy);
     let b = 0; while (b < SLOPE_BREAKS.length && sl >= SLOPE_BREAKS[b]) b++;
+    if (Number.isFinite(sl) && siteInside(site, g.x0 + i * g.s, g.y0 + j * g.s)) cnt[b]++;
     const col = SLOPE_COLS[b]; img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = Number.isFinite(sl) ? 255 : 0;
   }
   cx.putImageData(img, 0, 0);
   slopeImg = { site, z: S.z, ver: S.ver, c };
+  const tot = cnt.reduce((t, v) => t + v, 0) || 1, lab = i => i === 0 ? `under ${+(SLOPE_BREAKS[0] * 100).toFixed(2)} %` : i === SLOPE_BREAKS.length ? `over ${SLOPE_BREAKS[i - 1] * 100} %` : `${+(SLOPE_BREAKS[i - 1] * 100).toFixed(2)}–${+(SLOPE_BREAKS[i] * 100).toFixed(2)} %`;
+  slopeLeg.querySelectorAll('span').forEach((el, i) => { el.dataset.tipText = `${lab(i)} slope: ${fmt(cnt[i] / tot * 100, 0)} % of the ${S.prop ? 'proposed' : 'existing'} ground`; el.dataset.share = (cnt[i] / tot).toFixed(4); });
   return c;
 }
 /** Slope (rise / run) of the surface shown at native (x, y): central differences on the grid cell under it. */
