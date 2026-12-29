@@ -2715,8 +2715,14 @@ function slopeAt(xy) {
   const v = Math.hypot((at(i + 1, j) - at(i - 1, j)) / (2 * g.s) * k, (at(i, j + 1) - at(i, j - 1)) / (2 * g.s) * k);
   return Number.isFinite(v) ? v : null;
 }
+// Legend beside the scale bar while the slope layer shows.
+const slopeLeg = L.DomUtil.create('div', 'slope-legend', map.getContainer());
+slopeLeg.dataset.tip = 'slope-layer'; slopeLeg.hidden = true;
+slopeLeg.innerHTML = SLOPE_COLS.map((c, i) => `<span style="background:rgb(${c.join(',')})">${i ? `${+(SLOPE_BREAKS[i - 1] * 100).toFixed(1)}` : '0'}</span>`).join('') + '<b>%</b>';
+L.DomEvent.disableClickPropagation(slopeLeg);
 function slopeDraw() {
   const site = state.result, ctx = slopeCanvas.getContext('2d'), cont = map.getContainer(), dpr = window.devicePixelRatio || 1;
+  slopeLeg.hidden = !(visibility.slope && site);
   const W = cont.clientWidth, H = cont.clientHeight;
   if (slopeCanvas.width !== Math.round(W * dpr) || slopeCanvas.height !== Math.round(H * dpr)) {
     slopeCanvas.width = Math.round(W * dpr); slopeCanvas.height = Math.round(H * dpr);
