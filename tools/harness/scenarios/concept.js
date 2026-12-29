@@ -59,6 +59,18 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   });
   { const r = await page.evaluate(() => { const S = window.__c2r.sketch; return { planted: S.plantedCount(), gravel: !!S.quantities().find(q => q.key === 'gravelpath.surface') }; }); log('landscape concept: ' + JSON.stringify(r)); if (!(r.planted >= 60) || !r.gravel) fail('woodland trees, street trees and a gravel trail'); }
   await shot('c5-landscape');
+  // Night 11: the street trees closed the view — keep the view clear from the lane's card; the slope layer; a home's walk.
+  const v1 = Number((await cell('views'))?.t.match(/(\d+)%/)?.[1]);
+  await step('views-clear', async () => { await key('Escape'); await key('v'); const a = await at(-200, 60); await click(box.x + a[0], box.y + a[1]); await click('.sk-card [data-k="stVw"]'); });
+  const v2 = Number((await cell('views'))?.t.match(/(\d+)%/)?.[1]); log(`views with street trees: ${v1}% → kept clear ${v2}%`); if (!(v2 > v1)) fail('keeping the view clear opens it again');
+  await step('gap', async () => { await key('t'); const T = await page.evaluate(() => { const S = window.__c2r.sketch; const d = S.model.drives[0]; return S.trees3d().filter(t => t.sketch).map(t => window.__c2r.toScreen([t.x, t.y])); }); const p = T[Math.floor(T.length / 2)]; await click(box.x + p[0], box.y + p[1]); await key('v'); });
+  { const g = await page.evaluate(() => window.__c2r.sketch.model.drives[0].stree?.skip?.length || 0); log('gap clicked: ' + g); if (g !== 1) fail('one click leaves a gap in the street trees'); }
+  await step('slope', async () => { await click('.layers-panel .lp-group[data-group="ground"] .lp-caret'); await click('.layers-panel .lp-row[data-key="slope"] input'); });
+  await step('gathering', async () => { await key('Escape'); await key('j'); await click('[data-ls="gather"]'); const a = await at(-130, 30), b = await at(-70, 0); await drag(box.x + a[0], box.y + a[1], box.x + b[0], box.y + b[1]); await key('Escape'); });
+  await step('walk', async () => { await key('v'); await key('Escape'); const p = await at(-160, 110); await click(box.x + p[0], box.y + p[1]); });
+  { const w = await page.$eval('.sk-card [data-tip="walks"]', e => e.innerText.replace(/\s+/g, ' ')).catch(() => null); log('home walk: ' + w); if (!w) fail('the home card shows its walk'); }
+  await shot('c6-slope-walk');
+  await page.click('.layers-panel .lp-row[data-key="slope"] input');
   await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1500); await page.evaluate(() => { const S = window.__c2r.sketch, b = S.extent(), c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; window.__c2r.v3().aim([...c, window.__c2r.dz.design.proposedAt(...c)], (b[2] - b[0]) / 2.2, -25, 35); }); await page.waitForTimeout(600); await shot('c4-3d'); await page.click('.tab[data-view="map"]'); await page.waitForTimeout(400);
   const dx = await page.evaluate(() => { const L = window.__c2r.sketch.dxfItems().map(x => x.layer); return ['L-ANNO-VIEW', 'L-PLNT-TREE-PROT', 'L-PLNT-TREE-PROT-HIT'].map(k => L.filter(l => l === k).length); });
   log('DXF view / protected / reached: ' + dx.join(' / ')); if (!(dx[0] === 1 && dx[1] >= 6 && dx[2] === 0)) fail('view and protected zones in the proposed DXF (none reached in A)');

@@ -2098,7 +2098,7 @@ export function createSketch(ctx) {
   function walkRow(o) {
     const w = walks().get(o.id); if (!w || (!w.park && !w.com)) return '';
     const f = r => !r ? '—' : r.own ? 'own drive' : metric() ? `${Math.round(r.d * 0.3048)} m` : `${Math.round(r.d)} ft`;
-    return `<div class="skc-row skc-read" data-tip="walks"><span>Walk</span><span>P ${f(w.park)}</span><span>⌂ ${f(w.com)}</span></div>`;
+    return `<div class="skc-row skc-read" data-tip="walks"><span>Walk</span>${w.park ? `<span>P ${f(w.park)}</span>` : ''}${w.com ? `<span>⌂ ${f(w.com)}</span>` : ''}</div>`;
   }
   function homeCardRow(o) {
     const n = sk.model.masses.filter(m => m.home === o.home).length;
