@@ -1113,8 +1113,9 @@ export function createSketch(ctx) {
     // Woodland edge trees: lighter crowns, no strokes (many of them).
     { const W = allWoodTrees(); if (W.length) { g.save(); for (const t of W) { const q = scr(t.c), e = scr([t.c[0] + t.d / 2 * perFt(), t.c[1]]); if (!q || !e) continue; const rr = Math.max(2.5, Math.hypot(e[0] - q[0], e[1] - q[1]));
       g.beginPath(); g.arc(q[0], q[1], rr, 0, Math.PI * 2); g.fillStyle = diagramOn() ? paintOr(`g:${t.pl.id}`) : '#2c5a30'; g.globalAlpha = 0.8; g.fill(); g.globalAlpha = 1; g.strokeStyle = 'rgba(225,240,215,0.6)'; g.lineWidth = 0.8; g.stroke(); } g.restore(); } }
-    // A selected home: dashed walks to the nearest parking and commons, with their lengths.
-    { const m = sk.sel?.kind === 'mass' && !sk.v3 ? massById(sk.sel.id) : null, w = m?.home ? walks().get(m.id) : null;
+    // A selected home (or the Home tool's ghost): dashed walks to the nearest parking and commons, with their lengths.
+    { const m = sk.sel?.kind === 'mass' && !sk.v3 ? massById(sk.sel.id) : null, ghost = sk.tool === 'home' && !sk.v3 && !sk.draw && sk.homeAt && !sk.shared;
+      const w = ghost ? (walks(), sk.walkF?.(sk.homeAt)) : m?.home ? walks().get(m.id) : null;
       if (w) { g.save(); g.setLineDash([5, 4]); g.lineWidth = 1.6;
         for (const [k, col] of [['park', '#9ec5ff'], ['com', '#ffd38a']]) { const r = w[k]; if (!r || r.own || !(r.d > 0)) continue; const S = (r.route || [w.c, r.p]).map(scr); if (S.some(q => !q)) continue; const b = S.at(-1);
           g.beginPath(); S.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 3.2; g.stroke(); g.strokeStyle = col; g.lineWidth = 1.6; g.stroke();
@@ -4579,6 +4580,7 @@ export function createSketch(ctx) {
     const CM = [...sk.model.plants.filter(p => builtAt(p) && COMMONS_LS.has(lsOf(p).id)).map(p => shapeOf(p)), ...sk.model.masses.filter(m => builtAt(m) && COMMONS_SH.has(m.shared)).map(m => m.prm?.pts || info(m).foot)].filter(P => P?.length > 2);
     const best = (c, L) => { let b = null; for (const P of L) { const r = near(c, P); if (r && (!b || r.d < b.d)) b = r; } return b && { d: b.d / ft, p: b.p }; };
     const out = new Map(), N = walkNet(), RP = N && netFrom(N, PK), RC = N && netFrom(N, CM);
+    sk.walkF = c => ({ c, park: netWalk(N, RP, c, best(c, PK)), com: netWalk(N, RC, c, best(c, CM)) });      // the Home tool's ghost
     for (const m of sk.model.masses) {
       if (!m.home || !builtAt(m)) continue;
       const F = m.prm?.pts || info(m).foot; if (!F?.length) continue;

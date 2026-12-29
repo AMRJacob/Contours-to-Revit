@@ -47,6 +47,10 @@ module.exports = async ({ page, shot, log, errors }) => {
   if (!net.some(r => r.path[1])) fail('a route along the path');
   // back to straight lines for the rest
   for (const k of ['park', 'com']) for (let i = 0; i < 3; i++) chk[i][k] = chk[i][k];
+  { await page.keyboard.press('h'); const g = await at(60, -80); await page.mouse.move(box.x + g[0], box.y + g[1]); await page.waitForTimeout(150);
+    const gw = await page.evaluate(([x, y]) => { const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box; S.walks(); const w = S._sk.walkF?.([(b.xmin + b.xmax) / 2 + x * f, (b.ymin + b.ymax) / 2 + y * f]); return w && [Math.round(w.park?.d), Math.round(w.com?.d)]; }, [60, -80]);
+    log('ghost walk at (60, −80): ' + JSON.stringify(gw)); if (!gw || !(gw[0] > 0) || !(gw[1] > 0)) fail('the Home tool ghost shows its walks');
+    await shot('w0b-ghost-walks'); await page.keyboard.press('Escape'); }
   { const q = await at(-120, 0); await page.keyboard.press('v'); await page.mouse.click(box.x + q[0], box.y + q[1]); await page.waitForTimeout(200); await shot('w0-path-walks'); await page.keyboard.press('Escape'); }
   await page.evaluate(() => { const S = window.__c2r.sketch, m = JSON.parse(S.getPlan()); m.walks = []; S.setPlan(JSON.stringify(m)); });
   // Strip: off by default; Compare shows both rows.
