@@ -1172,11 +1172,12 @@ const LAYERS = [
   { key: 'utilLabels', label: 'Pipe size labels', swatch: '#e2e8f0' },
   { key: 'floodLabels', label: 'Flood zone labels', swatch: '#cfe0ff', sub: 'flood' },
   { key: 'labels', label: 'Labels', swatch: '#ffffff', note: 'preview · PNG · DXF' },
+  { key: 'slope', label: 'Slope', swatch: 'linear-gradient(90deg,#3d9b57,#9cc55a,#e6d34c,#e8893a,#d6402f)', note: 'map only', tip: 'slope-layer' },
   { key: 'imageFrame', label: 'Aerial image frame', swatch: '#93c5fd', note: 'DXF only' },
   { key: 'points', label: 'Grid points', swatch: '#7bd88f', note: 'DXF only' },
 ];
 const visibility = (() => {
-  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, parcelLabels: true, parcelInfo: true, zoning: true, zoningFill: false, zoningParcels: false, zoningLabels: true, zoningInfo: true, flood: true, floodLabels: true, floodInfo: true, utilWater: true, utilSewer: true, utilStorm: true, utilLabels: false, utilInfo: true, labels: true, points: false };
+  const v = { trees: true, siteImage: true, contours: true, bldgBest: true, buildings: false, bldgMs: false, bldgOsm: false, roads: true, roadWidths: true, roadEdges: true, streetAreas: true, parking: true, sidewalks: true, imageFrame: true, parcels: true, parcelLabels: true, parcelInfo: true, zoning: true, zoningFill: false, zoningParcels: false, zoningLabels: true, zoningInfo: true, flood: true, floodLabels: true, floodInfo: true, utilWater: true, utilSewer: true, utilStorm: true, utilLabels: false, utilInfo: true, labels: true, points: false, slope: false };
   try { Object.assign(v, JSON.parse(localStorage.getItem('c2r-layers') || '{}')); } catch { /* ignore */ }
   return v;
 })();
@@ -1190,7 +1191,7 @@ const UTIL = {                              // utility kinds: layer key, colour 
 /** Short pipe note: 8" DI. */
 const utilSize = u => (u.size ? `${u.size % 1 ? u.size.toFixed(1) : u.size}"` : '');
 const LAYER_GROUPS = [
-  { key: 'ground', label: 'Ground & aerial', icon: '<path d="M2 17l5-7 4 5 3-4 6 6z"/>', keys: ['siteImage', 'contours', 'points', 'imageFrame'] },
+  { key: 'ground', label: 'Ground & aerial', icon: '<path d="M2 17l5-7 4 5 3-4 6 6z"/>', keys: ['siteImage', 'contours', 'slope', 'points', 'imageFrame'] },
   { key: 'bldg', label: 'Buildings', icon: '<path d="M4 20V9l6-4 6 4v11M16 20V12h4v8M8 20v-5h4v5"/>', keys: BUILDING_SOURCES.map(b => b.key), pick: true },
   { key: 'roads', label: 'Roads & paving', icon: '<path d="M7 21L10 3M17 21L14 3M12 6v2M12 11v2M12 16v2"/>', keys: ['roads', 'roadWidths', 'roadEdges', 'streetAreas', 'parking', 'sidewalks'] },
   { key: 'trees', label: 'Trees', icon: '<path d="M12 21v-6"/><circle cx="12" cy="10" r="6"/>', keys: ['trees'] },
@@ -1210,7 +1211,7 @@ const LayersControl = L.Control.extend({
     if (matchMedia('(max-width: 820px)').matches) el.classList.add('lp-folded');
     el.addEventListener('click', e => { if (e.target.closest('.lp-title')) el.classList.toggle('lp-folded'); });
     const row = l => `
-      <label class="lp-row${l.sub ? ' lp-sub' : ''}" data-key="${l.key}"${l.sub ? ` data-sub="${l.sub}"` : ''}>
+      <label class="lp-row${l.sub ? ' lp-sub' : ''}" data-key="${l.key}"${l.sub ? ` data-sub="${l.sub}"` : ''}${l.tip ? ` data-tip="${l.tip}"` : ''}>
         <input type="checkbox" ${visibility[l.key] ? 'checked' : ''}>
         <span class="lp-sw" style="background:${l.swatch}"></span>
         <span class="lp-name">${l.label}</span>${l.hover ? `<button type="button" class="lp-h" data-hover="${l.hover}" aria-pressed="${!!visibility[l.hover]}" aria-label="${l.label}: info on hover" title="Info on hover — shows ${l.label.toLowerCase()} details beside the cursor on the map and in 3D">H</button>` : ''}
@@ -1318,6 +1319,7 @@ function updateLayerCounts(site) {
     labels: 'preview · PNG · DXF',
     siteImage: site ? (site.imagery ? (site.imagerySrc?.label || 'yes').replace(/ —.*$/, '') : 'none') : '',
     imageFrame: 'DXF only',
+    slope: 'map only',
   };
   // New site: turn on the most detailed building source that has footprints here (Microsoft, then OSM, then
   // FEMA/ORNL), the others off. A project being opened keeps the layers it was saved with.
@@ -2657,6 +2659,7 @@ function siteImgDraw() {
   L.DomUtil.setPosition(siteImgCanvas, map.containerPointToLayerPoint([0, 0]));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, siteImgCanvas.width, siteImgCanvas.height);
+  slopeDraw();
   if (!site?.imagery || !visibility.siteImage) return;
   ctx.save();
   const M = dzAffine(site), b = site.box, img = site.imagery;
@@ -2673,6 +2676,63 @@ function siteImgDraw() {
   ctx.drawImage(img, 0, 0);
   ctx.restore();
 }
+// ----- Slope layer: the ground shaded by slope class, from the proposed grade wherever it is shown, else the existing.
+// Class breaks: 2 % and 5 % (ADA 2010 Standards 403.3: cross slope 1:48, running slope 1:20), 8.33 % (405.2: ramp 1:12);
+// 15 % and 25 % are drawing conventions. Drawn in the aerial's pane, so it sits under the design and the Sketch.
+map.createPane('slopeImg').style.zIndex = 252;
+const slopeCanvas = L.DomUtil.create('canvas', 'slope-canvas', map.getPane('slopeImg'));
+slopeCanvas.style.pointerEvents = 'none';
+const SLOPE_BREAKS = [0.02, 0.05, 1 / 12, 0.15, 0.25];
+const SLOPE_COLS = [[61, 155, 87], [156, 197, 90], [230, 211, 76], [232, 137, 58], [214, 64, 47], [140, 30, 60]];
+let slopeImg = null;
+function slopeSurface() {
+  const site = state.result; if (!site) return null;
+  const des = dz.site === site ? dz.design : null, prop = des?.changed && dz.mode !== 'existing';
+  return prop ? { z: des.z, ver: des.version, prop: true } : { z: site.grid.z, ver: -1, prop: false };
+}
+function slopeImage(site, S) {
+  if (slopeImg?.site === site && slopeImg.z === S.z && slopeImg.ver === S.ver) return slopeImg.c;
+  const g = site.grid, { nx, ny } = g, z = S.z, k = 1 / (site.toOut || 1), c = document.createElement('canvas');
+  c.width = nx; c.height = ny;
+  const cx = c.getContext('2d'), img = cx.createImageData(nx, ny), at = (i, j) => z[Math.max(0, Math.min(ny - 1, j)) * nx + Math.max(0, Math.min(nx - 1, i))];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const v = z[j * nx + i], o = ((ny - 1 - j) * nx + i) * 4;
+    if (Number.isNaN(v)) { img.data[o + 3] = 0; continue; }
+    const gx = (at(i + 1, j) - at(i - 1, j)) / (2 * g.s) * k, gy = (at(i, j + 1) - at(i, j - 1)) / (2 * g.s) * k, sl = Math.hypot(gx, gy);
+    let b = 0; while (b < SLOPE_BREAKS.length && sl >= SLOPE_BREAKS[b]) b++;
+    const col = SLOPE_COLS[b]; img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = Number.isFinite(sl) ? 255 : 0;
+  }
+  cx.putImageData(img, 0, 0);
+  slopeImg = { site, z: S.z, ver: S.ver, c };
+  return c;
+}
+function slopeDraw() {
+  const site = state.result, ctx = slopeCanvas.getContext('2d'), cont = map.getContainer(), dpr = window.devicePixelRatio || 1;
+  const W = cont.clientWidth, H = cont.clientHeight;
+  if (slopeCanvas.width !== Math.round(W * dpr) || slopeCanvas.height !== Math.round(H * dpr)) {
+    slopeCanvas.width = Math.round(W * dpr); slopeCanvas.height = Math.round(H * dpr);
+    slopeCanvas.style.width = W + 'px'; slopeCanvas.style.height = H + 'px';
+  }
+  L.DomUtil.setPosition(slopeCanvas, map.containerPointToLayerPoint([0, 0]));
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, slopeCanvas.width, slopeCanvas.height);
+  const S = visibility.slope && site ? slopeSurface() : null;
+  if (!S) return;
+  const g = site.grid, M = dzAffine(site), img = slopeImage(site, S);
+  ctx.save();
+  if (site.mask) { ctx.beginPath(); site.mask.forEach(([x, y], i) => { const [sx, sy] = toScreen(M, x, y); ctx[i ? 'lineTo' : 'moveTo'](sx * dpr, sy * dpr); }); ctx.closePath(); ctx.clip(); }
+  // grid cell (i, j) centred on (x0 + i·s, y0 + j·s); image row 0 = top (j = ny − 1)
+  const x0 = g.x0 - g.s / 2, yT = g.y0 + (g.ny - 0.5) * g.s;
+  ctx.setTransform(dpr * M.a * g.s, dpr * M.b * g.s, -dpr * M.c * g.s, -dpr * M.d * g.s, dpr * (M.a * x0 + M.c * yT + M.e), dpr * (M.b * x0 + M.d * yT + M.f));
+  ctx.globalAlpha = 0.5; ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+}
+/** Proposed grade changed: the slope layer follows (at most every 200 ms). */
+let slopeT = 0;
+function slopeTouch() { if (!visibility.slope || slopeT) return; slopeT = setTimeout(() => { slopeT = 0; const S = slopeSurface(); if (!slopeImg || !S || slopeImg.z !== S.z || slopeImg.ver !== S.ver) slopeDraw(); }, 200); }
+map.on('zoomstart', () => { slopeCanvas.style.visibility = 'hidden'; });
+map.on('zoomend', () => { slopeCanvas.style.visibility = ''; });
+
 // A pan only slides the pane this canvas sits in, so the (large, smoothed) aerial is redrawn once the pan settles;
 // a zoom or resize redraws it at once.
 let siteImgTimer = 0, siteImgZoom = null;
@@ -3082,6 +3142,7 @@ function dzTilesDraw(ctx, M, dpr, W, H) {
 }
 
 function dzDraw() {
+  slopeTouch();
   if (dz.mode === 'sketch') { dzLayerSync(); if (dzCanvas.hidden) return; }
   if ((dz.sel || null) !== dzPopId) dzPopBuild(); else dzPopPlace();
   if (dzIn3d()) dzDraw3d();

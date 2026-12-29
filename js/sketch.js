@@ -152,7 +152,7 @@ const HINTS = {
   walk: 'Drag a straight sidewalk, or click points and double-click. Set the width in the box. It snaps to lots, blocks and the site lines.',
   plant: 'Drag a rectangle or click an outline and double-click: a planting bed or lawn.',
   view: 'Drag from a spot toward what it should look at: the fan shows what stays open — buildings, trees (new and existing) and the ground that rise above the line of sight block it. Angle, length, bearing and eye height in its card.',
-  tree: 'Click to plant a tree (the crown size in the box), or drag out its crown. Alt+drag a tree with Select to copy it.',
+  tree: 'Click to plant a tree (the crown size in the box), or drag out its crown. Click a street tree to leave a gap; click the ring to bring it back. Alt+drag a tree with Select to copy it.',
   drive: 'Drag a straight drive aisle, or click points and double-click. It snaps to aisle centres and lot edges; stalls it crosses are cleared; an end off the paving gets a curb cut.',
 };
 const DEFAULT_RATIOS = {   // examples only — every jurisdiction sets its own
@@ -1113,6 +1113,8 @@ export function createSketch(ctx) {
     // Woodland edge trees: lighter crowns, no strokes (many of them).
     { const W = allWoodTrees(); if (W.length) { g.save(); for (const t of W) { const q = scr(t.c), e = scr([t.c[0] + t.d / 2 * perFt(), t.c[1]]); if (!q || !e) continue; const rr = Math.max(2.5, Math.hypot(e[0] - q[0], e[1] - q[1]));
       g.beginPath(); g.arc(q[0], q[1], rr, 0, Math.PI * 2); g.fillStyle = diagramOn() ? paintOr(`g:${t.pl.id}`) : '#2c5a30'; g.globalAlpha = 0.8; g.fill(); g.globalAlpha = 1; g.strokeStyle = 'rgba(225,240,215,0.6)'; g.lineWidth = 0.8; g.stroke(); } g.restore(); } }
+    // Tree tool: the gaps left in rows of street trees, as faint dashed rings to click back.
+    if (sk.tool === 'tree' && !sk.v3) { g.save(); g.setLineDash([3, 3]); g.lineWidth = 1.2; for (const d of sk.model.drives) for (const t of streetTrees(d, false, true)) { const q = scr(t.c), e = scr([t.c[0] + t.d / 2 * perFt(), t.c[1]]); if (!q || !e) continue; g.beginPath(); g.arc(q[0], q[1], Math.max(4, Math.hypot(e[0] - q[0], e[1] - q[1])), 0, Math.PI * 2); g.strokeStyle = t.why === 'gap' ? 'rgba(235,245,225,0.75)' : 'rgba(120,200,255,0.7)'; g.stroke(); } g.restore(); }
     // Trees on top: crown, a few branch strokes, trunk dot.
     for (const t of sk.model.trees) {
       if (!builtAt(t)) continue;
@@ -2182,7 +2184,7 @@ export function createSketch(ctx) {
         <div class="skc-row"><span title="Spacing on centre (blank = width + 10 ft)">@</span>${num('rowOC', (r ? r.oc : sk.homeOC) ?? '', 0, 300, 1, 44).replace('>', ` placeholder="${(r ? rowEnv(r) : T).w + 10}">`)}<span>ft o.c.</span>${num('setback', (r ? r.sb : sk.homeSetback) ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">ft back</span><select data-k="dw" title="Driveway to each home in this road's rows: spaces side by side, ${PARK_DEFAULTS.stallW} ft wide each (or the home type's own width), front wall to back of curb. They count as parking where the drive is at least ${PARK_DEFAULTS.stallL} ft long (the usual starting stall, not a code) and that side has no parking along">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div></details>`; })()}
         <div class="skc-row"><span title="Stalls along the straight runs of each side (left / right looking from the start, S), clear of corners, other roads and lots; the curb, walk and homes move back behind them">Park</span>${['L', 'R'].map(q => `<select data-k="pk${q}">${[['', '—'], ['90', '90°'], ['60', '60°'], ['45', '45°'], ['0', 'Parallel']].map(([v, l]) => `<option value="${v}"${String(o.pk?.[q] ?? '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
         <div class="skc-row"><span title="Sidewalk along each side (0 = none)">Walk</span>${num('walkL', o.walkL || 0, 0, 30, 1, 38)}${num('walkR', o.walkR || 0, 0, 30, 1, 38)}<span>ft wide</span></div>
-        <div class="skc-row" data-tip="street-trees"><span>Trees @</span>${num('stOc', o.stree?.oc ?? '', 0, 500, 1, 40).replace('>', ' placeholder="—">')}<span>o.c.</span>${num('stOff', o.stree?.off ?? '', 0, 100, 0.5, 36).replace('>', ` placeholder="${3 + Math.max(o.walkL || 0, o.walkR || 0)}">`)}<span>back</span><select data-k="stSides">${[['LR', 'both'], ['L', 'left'], ['R', 'right']].map(([v, l]) => `<option value="${v}"${(o.stree?.sides || 'LR') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${species().length ? `<select data-k="stSp"><option value="">—</option>${species().map(x => `<option value="${x.id}"${o.stree?.sp === x.id ? ' selected' : ''}>${escapeHtml(x.name)}</option>`).join('')}</select>` : ''}</div>
+        <div class="skc-row" data-tip="street-trees"><span>Trees @</span>${num('stOc', o.stree?.oc ?? '', 0, 500, 1, 40).replace('>', ' placeholder="—">')}<span>o.c.</span>${num('stOff', o.stree?.off ?? '', 0, 100, 0.5, 36).replace('>', ` placeholder="${3 + Math.max(o.walkL || 0, o.walkR || 0)}">`)}<span>back</span><select data-k="stSides">${[['LR', 'both'], ['L', 'left'], ['R', 'right']].map(([v, l]) => `<option value="${v}"${(o.stree?.sides || 'LR') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${species().length ? `<select data-k="stSp"><option value="">—</option>${species().map(x => `<option value="${x.id}"${o.stree?.sp === x.id ? ' selected' : ''}>${escapeHtml(x.name)}</option>`).join('')}</select>` : ''}${o.stree?.oc > 0 ? `<label class="skc-chk" data-tip="street-views"><input type="checkbox" data-k="stVw"${o.stree?.vw ? ' checked' : ''}> views</label>${o.stree?.skip?.length ? `<button type="button" data-k="stFill" data-tip="street-gaps">${o.stree.skip.length} gap${o.stree.skip.length > 1 ? 's' : ''} ×</button>` : ''}` : ''}</div>
         <div class="skc-row skc-read" data-o="read"></div>
         ${more('drive', `${o.rows ? `<div class="skc-row"><span data-tip="row-mix">Pattern</span><input type="text" data-k="rowMix" maxlength="24" size="8" spellcheck="false" value="${rowTypes(Object.values(o.rows)[0]).length > 1 ? rowTypes(Object.values(o.rows)[0]).join('') : ''}" placeholder="${escapeHtml(Object.values(o.rows)[0].t)}" data-tip="row-mix"></div>` : ''}${o.pk ? `<div class="skc-row"><span title="Stall width × length along this road (blank = 9 × 18 at 90°, 8 × 22 parallel: usual starting sizes, not a code)">Stall</span>${num('pkW', o.pk.W ?? '', 5, 40, 0.5, 40).replace('>', ' placeholder="width">')}<span>×</span>${num('pkD', o.pk.D ?? '', 8, 60, 0.5, 40).replace('>', ' placeholder="length">')}<span>ft</span></div><div class="skc-row"><label class="skc-chk" data-tip="r211"><input type="checkbox" data-k="pkAda"${o.pkAda ? ' checked' : ''}> Accessible spaces (R211)</label>${o.pkAda ? `<span class="skc-read">${roadStalls(o).accReq || 0} of ${roadStalls(o).stalls.length}</span>` : ''}</div>` : ''}<div class="skc-row"><span title="Curb return where it meets a lot or another aisle, and at curb cuts">Turn radius</span>${num('r', o.r ?? 15, 0, 60, 1, 42)}<span>ft</span>
 </div>
@@ -2492,6 +2494,7 @@ export function createSketch(ctx) {
       for (const m of list) m.ph = n;
       sk.lastPh = n; cardEl.dataset.sig = ''; changed(); return;
     }
+    if (k === 'stFill' && o.stree?.skip) { before(); delete o.stree.skip; cardEl.dataset.sig = ''; changed(); return; }
     if (k === 'compAll') { sk.compAll = !sk.compAll; cardEl.dataset.sig = ''; card(); return; }
     if (k === 'editType' && o.home) { sk.homeType = o.home; sk.shared = null; sk.homeMore = true; homeFlyRefresh(); setTool('home'); return; }
     if (k === 'del') { removeSel(); return; }
@@ -2620,6 +2623,7 @@ export function createSketch(ctx) {
       else if (t.value === '' || !(v >= 0) || (k === 'stOc' && !(v >= 5))) delete S[f]; else S[f] = v;
       if (Object.keys(S).length) o.stree = S; else delete o.stree;
     }
+    if (k === 'stVw' && sk.sel.kind === 'drive' && o.stree) { if (t.checked) o.stree.vw = true; else delete o.stree.vw; t.blur(); }
     if (k === 'surf' && sk.sel.kind === 'walk') { if (t.value === 'concrete') delete o.surf; else o.surf = t.value; sk.walkSurf = t.value; sk.cardVer = (sk.cardVer || 0) + 1; t.blur(); }
     if (k === 'ut' && sk.sel.kind === 'util') { o.ut = t.value; sk.utilType = t.value; }
     if (k === 'udem' && sk.sel.kind === 'util') { const ut = utilOf(o.ut).id, D = sk.model.udem ||= {}; if (t.value === '' || !(v > 0)) delete D[ut]; else D[ut] = v; }
@@ -3566,6 +3570,7 @@ export function createSketch(ctx) {
     }
     if (t === 'util' && sk.utilPt) { const xy = groundSnap(ev, null); if (!xy) return true; before(); const o = { id: uid(), st: sk.utilPt, pts: [xy] }; (sk.model.upts ||= []).push(o); changed(); return true; }
     if (t === 'view') { const xy = groundSnap(ev, null); if (!xy) return true; sk.draw = { viewDraw: true, c: xy, e: null, cp: [ev.sx, ev.sy] }; draw(); return true; }
+    if (t === 'tree' && !ev.alt && streetTreeToggle(ev)) return true;
     if (t === 'tree') { const xy = groundSnap(ev, null); if (!xy) return true; sk.draw = { treeDraw: true, c: xy, r: sk.treeD / 2 * perFt(), cp: [ev.sx, ev.sy] }; draw(); return true; }
     if (t === 'pen') {
       if (sk.draw?.face) {                       // clicking out a line on a face
@@ -4428,7 +4433,7 @@ export function createSketch(ctx) {
   /** Street trees along a road (its card: every n ft, set back from the pavement edge, one side or both, a species): one every
    *  spacing from half a spacing in, skipping other roads (and 3 ft past their edge) and the cul-de-sac bulb. */
   const STRC = new Map();
-  function streetTrees(d, all = false) {
+  function streetTrees(d, all = false, gaps = false) {
     const S = d.stree; if (!S || !(S.oc > 0) || (!all && !builtAt(d))) return [];
     let hs = 0; for (const p of d.pts) hs = (hs * 31 + p[0] * 7 + p[1]) % 1e9;
     const key = `${sk.ver}|${tl().y}|${d.pts.length}|${hs}|${d.w}`, hit = STRC.get(d.id);
@@ -4440,11 +4445,12 @@ export function createSketch(ctx) {
       for (const [sd, sg] of [['L', 1], ['R', -1]]) {
         if ((S.sides || 'LR').indexOf(sd) < 0) continue;
         const off = Number.isFinite(S.off) ? S.off : (d[`walk${sd}`] || 0) + 3, e = w / 2 + pkExt(d, sd) + (0.5 + off) * ft, Ln = offsetLine(d.pts, sg * e);
-        let next = S.oc * ft / 2, cum = 0;
+        let next = S.oc * ft / 2, cum = 0, slot = 0;
         for (let i = 1; i < Ln.length; i++) {
           const a = Ln[i - 1], b = Ln[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
           for (; next <= cum + L; next += S.oc * ft) {
             const t = (next - cum) / (L || 1), q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+            q.k = sd + (slot++);
             if (d.culR > 0 && Math.hypot(q[0] - end[0], q[1] - end[1]) < (d.culR + 3) * ft + e - w / 2) continue;
             if (sk.model.drives.some(o => o !== d && o.pts.some((p, k) => k > 0 && distSeg(q, o.pts[k - 1], p) < ((o.w || 24) / 2 + 3) * ft))) continue;
             if (DW.length && inDw(q)) continue;
@@ -4456,7 +4462,33 @@ export function createSketch(ctx) {
       STRC.set(d.id, { key, pos });
     }
     const B = tv({ sp: S.sp, d: 25, form: 'broadleaf', ph: phaseOf(d) }), D = B.d > 0 ? B.d : 25, H = B.h > 0 ? B.h : Math.round(Math.max(12, Math.min(80, D * 1.2))), dd = treeDia({ ...B, d: D, sp: null });
-    return pos.map(c => ({ c, d: dd, D, h: H * dd / D, form: B.form || 'broadleaf', pl: d }));
+    const sk0 = new Set(S.skip || []), vr = D / 2 * perFt(), inV = S.vw ? q => inViewFan(q, vr) : () => false;
+    const keep = q => !sk0.has(q.k) && !inV(q);
+    if (gaps) return pos.filter(q => !keep(q)).map(c => ({ c, k: c.k, d: dd, why: sk0.has(c.k) ? 'gap' : 'view' }));
+    return pos.filter(keep).map(c => ({ c, k: c.k, d: dd, D, h: H * dd / D, form: B.form || 'broadleaf', pl: d }));
+  }
+  /** Inside any view fan's wedge (with r of margin): street trees set to keep views clear leave these spots open. */
+  function inViewFan(q, r = 0) {
+    for (const v of sk.model.views || []) {
+      const [a, e] = v.pts || []; if (!a || !e) continue;
+      const L = Math.hypot(e[0] - a[0], e[1] - a[1]), dx = q[0] - a[0], dy = q[1] - a[1], s = Math.hypot(dx, dy);
+      if (s > L + r || s < 1e-9) continue;
+      let dth = Math.atan2(dy, dx) - Math.atan2(e[1] - a[1], e[0] - a[0]); dth = Math.atan2(Math.sin(dth), Math.cos(dth));
+      const half = (v.fov || 60) * Math.PI / 360;
+      if (Math.abs(dth) <= half || s * Math.sin(Math.min(Math.PI / 2, Math.abs(dth) - half)) < r) return true;
+    }
+    return false;
+  }
+  /** Tree tool: a click on a street tree leaves a gap in its row; a click on a gap brings it back. true when handled. */
+  function streetTreeToggle(ev) {
+    const hit = (L, pad) => { let best = null; for (const d of sk.model.drives) for (const t of L(d)) { const q = scr(t.c), e = scr([t.c[0] + t.d / 2 * perFt(), t.c[1]]); if (!q || !e) continue; const r = Math.max(pad, Math.hypot(e[0] - q[0], e[1] - q[1])), s = Math.hypot(q[0] - ev.sx, q[1] - ev.sy); if (s <= r && (!best || s < best.s)) best = { d, t, s }; } return best; };
+    const on = hit(d => streetTrees(d), 6), off = on ? null : hit(d => streetTrees(d, false, true).filter(t => t.why === 'gap'), 8);
+    const h = on || off; if (!h) return false;
+    before(); const S = h.d.stree, set = new Set(S.skip || []);
+    if (on) set.add(h.t.k); else set.delete(h.t.k);
+    if (set.size) S.skip = [...set]; else delete S.skip;
+    sk.cardVer = (sk.cardVer || 0) + 1; changed();
+    return true;
   }
   const allWoodTrees = () => [...sk.model.plants.flatMap(woodTrees), ...sk.model.drives.flatMap(d => streetTrees(d))];
   function setYear(y) { tl().y = Number.isFinite(y) ? Math.max(0, Math.min(200, y)) : null; sk.ver++; draw(); clearTimeout(sk.saveT); sk.saveT = setTimeout(save, 400); ctx.onNumbers?.(); clearTimeout(sk.softT); sk.softT = setTimeout(() => ctx.onChange?.(), 150); }
