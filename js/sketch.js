@@ -1113,6 +1113,14 @@ export function createSketch(ctx) {
     // Woodland edge trees: lighter crowns, no strokes (many of them).
     { const W = allWoodTrees(); if (W.length) { g.save(); for (const t of W) { const q = scr(t.c), e = scr([t.c[0] + t.d / 2 * perFt(), t.c[1]]); if (!q || !e) continue; const rr = Math.max(2.5, Math.hypot(e[0] - q[0], e[1] - q[1]));
       g.beginPath(); g.arc(q[0], q[1], rr, 0, Math.PI * 2); g.fillStyle = diagramOn() ? paintOr(`g:${t.pl.id}`) : '#2c5a30'; g.globalAlpha = 0.8; g.fill(); g.globalAlpha = 1; g.strokeStyle = 'rgba(225,240,215,0.6)'; g.lineWidth = 0.8; g.stroke(); } g.restore(); } }
+    // A selected home: dashed walks to the nearest parking and commons, with their lengths.
+    { const m = sk.sel?.kind === 'mass' && !sk.v3 ? massById(sk.sel.id) : null, w = m?.home ? walks().get(m.id) : null;
+      if (w) { g.save(); g.setLineDash([5, 4]); g.lineWidth = 1.6;
+        for (const [k, col] of [['park', '#9ec5ff'], ['com', '#ffd38a']]) { const r = w[k]; if (!r || r.own || !(r.d > 0)) continue; const a = scr(w.c), b = scr(r.p); if (!a || !b) continue;
+          g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 3.2; g.stroke(); g.strokeStyle = col; g.lineWidth = 1.6; g.stroke();
+          g.setLineDash([]); g.beginPath(); g.arc(b[0], b[1], 3.5, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.setLineDash([5, 4]);
+          label(g, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], `${k === 'park' ? 'P' : '⌂'} ${metric() ? `${Math.round(r.d * 0.3048)} m` : `${Math.round(r.d)} ft`}`); }
+        g.restore(); } }
     // Tree tool: the gaps left in rows of street trees, as faint dashed rings to click back.
     if (sk.tool === 'tree' && !sk.v3) { g.save(); g.setLineDash([3, 3]); g.lineWidth = 1.2; for (const d of sk.model.drives) for (const t of streetTrees(d, false, true)) { const q = scr(t.c), e = scr([t.c[0] + t.d / 2 * perFt(), t.c[1]]); if (!q || !e) continue; g.beginPath(); g.arc(q[0], q[1], Math.max(4, Math.hypot(e[0] - q[0], e[1] - q[1])), 0, Math.PI * 2); g.strokeStyle = t.why === 'gap' ? 'rgba(235,245,225,0.75)' : 'rgba(120,200,255,0.7)'; g.stroke(); } g.restore(); }
     // Trees on top: crown, a few branch strokes, trunk dot.
@@ -2085,10 +2093,16 @@ export function createSketch(ctx) {
         <div class="skc-row"><span title="Upper floors step back from the outline">Step back above floor</span>${num('stepAt', st.at || 0, 0, 120, 1, 40)}<span>by</span>${num('stepIn', st.inset, 1, 200, 1, 40)}<span>${uLen()}</span></div>`;
   /** A home's type: swap this one, or every home of its type. */
   function sharedRow(o) { return `<div class="skc-row"><b>${escapeHtml(sharedOf(o.shared)?.name || '')}</b></div>`; }
+  /** A home's walks: to parking and to the commons (read-only; the plan draws them while it is selected). */
+  function walkRow(o) {
+    const w = walks().get(o.id); if (!w || (!w.park && !w.com)) return '';
+    const f = r => !r ? '—' : r.own ? 'own drive' : metric() ? `${Math.round(r.d * 0.3048)} m` : `${Math.round(r.d)} ft`;
+    return `<div class="skc-row skc-read" data-tip="walks"><span>Walk</span><span>P ${f(w.park)}</span><span>⌂ ${f(w.com)}</span></div>`;
+  }
   function homeCardRow(o) {
     const n = sk.model.masses.filter(m => m.home === o.home).length;
     return `<div class="skc-row skc-home"><span>Home</span>${homeTypes().map(t => `<button type="button" class="hm-t${t.id === o.home ? ' on' : ''}" data-k="htype" data-ht="${t.id}" title="${t.name} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}
-      <label class="skc-chk" title="Swap every home of type ${o.home} (${n})"><input type="checkbox" data-k="hall"${sk.homeAll ? ' checked' : ''}> all ${n}</label><button type="button" data-k="editType" data-tip="edit-type">Type ▸</button>${o.rd ? '' : `<label class="skc-chk" data-tip="home-apart"><input type="checkbox" data-k="hapart"${o.apart ? ' checked' : ''}> own</label>`}${o.rd ? '' : `<select data-k="hdw" data-tip="home-drive">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${o.dw > 0 ? `<span data-tip="home-dwa">∠</span>${num('hdwa', o.dwA ?? '', -60, 60, 5, 38).replace('>', ' placeholder="0" data-tip="home-dwa">')}<span>°</span>` : ''}`}</div>`;
+      <label class="skc-chk" title="Swap every home of type ${o.home} (${n})"><input type="checkbox" data-k="hall"${sk.homeAll ? ' checked' : ''}> all ${n}</label><button type="button" data-k="editType" data-tip="edit-type">Type ▸</button>${o.rd ? '' : `<label class="skc-chk" data-tip="home-apart"><input type="checkbox" data-k="hapart"${o.apart ? ' checked' : ''}> own</label>`}${o.rd ? '' : `<select data-k="hdw" data-tip="home-drive">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${o.dw > 0 ? `<span data-tip="home-dwa">∠</span>${num('hdwa', o.dwA ?? '', -60, 60, 5, 38).replace('>', ' placeholder="0" data-tip="home-dwa">')}<span>°</span>` : ''}`}</div>${walkRow(o)}`;
   }
   /** A type was edited: every placed copy on its own follows (same centre and turn), except copies set apart. Rows re-lay themselves. */
   function typeFollow(T, shared) {
@@ -4553,6 +4567,34 @@ export function createSketch(ctx) {
     return { trees, thru };
   }
   /** Views: [{ id, open (0–1), read }] for the strip. */
+  /** Walks from each home built by the year shown (straight line from the middle of the home): to the nearest parking — a lot,
+   *  a bay along a road, or its own drive (0) — and to the nearest commons: community building, pavilion, gathering space,
+   *  playground, community garden or dog park. Map id → { park: { d (ft), p } | null, com: { d, p } | null }. */
+  const COMMONS_LS = new Set(['gather', 'play', 'garden', 'dog']), COMMONS_SH = new Set(['community', 'pavilion']);
+  function walks() {
+    if (sk.walkC?.ver === sk.ver && sk.walkC.y === tl().y) return sk.walkC.m;
+    const ft = perFt(), near = (c, P) => { if (inPoly(P, c[0], c[1])) return { d: 0, p: c }; let b = null; for (let i = 0; i < P.length; i++) { const a = P[i], e = P[(i + 1) % P.length], dx = e[0] - a[0], dy = e[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / L2)), q = [a[0] + dx * t, a[1] + dy * t], d = Math.hypot(c[0] - q[0], c[1] - q[1]); if (!b || d < b.d) b = { d, p: q }; } return b; };
+    const PK = [...sk.model.lots.filter(builtAt).map(l => shapeOf(l)), ...sk.model.drives.filter(builtAt).flatMap(d => roadStalls(d).bays)].filter(P => P?.length > 2);
+    const CM = [...sk.model.plants.filter(p => builtAt(p) && COMMONS_LS.has(lsOf(p).id)).map(p => shapeOf(p)), ...sk.model.masses.filter(m => builtAt(m) && COMMONS_SH.has(m.shared)).map(m => m.prm?.pts || info(m).foot)].filter(P => P?.length > 2);
+    const best = (c, L) => { let b = null; for (const P of L) { const r = near(c, P); if (r && (!b || r.d < b.d)) b = r; } return b && { d: b.d / ft, p: b.p }; };
+    const out = new Map();
+    for (const m of sk.model.masses) {
+      if (!m.home || !builtAt(m)) continue;
+      const F = m.prm?.pts || info(m).foot; if (!F?.length) continue;
+      const c = centroid(F), dw = drivewayOf(m);
+      out.set(m.id, { c, park: dw ? { d: 0, p: c, own: true } : best(c, PK), com: best(c, CM) });
+    }
+    sk.walkC = { ver: sk.ver, y: tl().y, m: out };
+    return out;
+  }
+  /** For the strip: farthest walks over all homes (ft), and how many homes have each target at all. */
+  function walkStats() {
+    const W = [...walks().values()]; if (!W.length) return null;
+    const P = W.filter(w => w.park), C = W.filter(w => w.com);
+    if (!P.length && !C.length) return null;
+    const mx = L => L.reduce((t, w) => Math.max(t, w), 0), avg = L => L.reduce((t, w) => t + w, 0) / (L.length || 1);
+    return { park: P.length ? mx(P.map(w => w.park.d)) : null, com: C.length ? mx(C.map(w => w.com.d)) : null, parkAvg: P.length ? avg(P.map(w => w.park.d)) : null, comAvg: C.length ? avg(C.map(w => w.com.d)) : null, n: W.length };
+  }
   function viewStats() { return (sk.model.views || []).map(v => { const V = viewCalc(v); return { id: v.id, open: V.open, read: viewRead(V) }; }); }
   /** What the plan puts inside a circle (native x, y, r): [{ kind, label }] — buildings, paving, walks, utility lines and services.
    *  For protected trees: anything built inside the protected zone. Cached per plan version; candidates found by box first. */
@@ -4613,7 +4655,7 @@ export function createSketch(ctx) {
     },
     /** Select an item ({ kind, id }) or nothing (null). */
     select(s) { sk.sel = s; draw(); panel(); card(); },
-    autoGrades, trees3d, plantedCount: () => sk.model.trees.length + sk.model.plants.reduce((t, p) => t + (lsOf(p).id === 'wood' ? Math.min(600, Math.round(p.plants || 0)) : 0), 0) + sk.model.drives.reduce((t, d) => t + streetTrees(d, true).length, 0), exportShapes, revit3d, pavedAreas, treeHits, protKeys, toggleProt, viewStats, setYear, setPhYear, builtHomes, timeline: () => tl(), quantities, dxfItems, imperviousSf, openSf, phases, phaseOf,
+    autoGrades, trees3d, plantedCount: () => sk.model.trees.length + sk.model.plants.reduce((t, p) => t + (lsOf(p).id === 'wood' ? Math.min(600, Math.round(p.plants || 0)) : 0), 0) + sk.model.drives.reduce((t, d) => t + streetTrees(d, true).length, 0), exportShapes, revit3d, pavedAreas, treeHits, protKeys, toggleProt, viewStats, walkStats, walks, setYear, setPhYear, builtHomes, timeline: () => tl(), quantities, dxfItems, imperviousSf, openSf, phases, phaseOf,
     get phaseView() { return !!sk.phView; }, set phaseView(v) { sk.phView = !!v; draw(); },
     /** Rational Method inputs (the user's own): { ci, cp, i } — C for hard surface, C for the rest, intensity in/hr. */
     get runoff() { return sk.model.runoff || {}; },

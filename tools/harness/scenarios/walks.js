@@ -1,0 +1,62 @@
+// Walks: each home's straight-line walk to the nearest parking (lot / bay along a road / own drive) and commons (community
+// building, gathering space…): home card, dashed lines on the plan while selected, To parking / To commons on the strip (off
+// until ticked) and in Compare; checked against an independent point-to-polygon distance.
+module.exports = async ({ page, shot, log, errors }) => {
+  const box = await page.locator('#map').boundingBox();
+  const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
+  await page.click('.mode[data-mode="sketch"]');
+  const S = await page.evaluate(() => {
+    const { state, sketch } = window.__c2r, b = state.result.box, f = sketch._perFt(), X = (b.xmin + b.xmax) / 2, Y = (b.ymin + b.ymax) / 2, p = (x, y) => [X + x * f, Y + y * f];
+    const m = JSON.parse(sketch.getPlan());
+    m.lots = [{ id: 'l1', pts: [p(200, -60), p(320, -60), p(320, 40), p(200, 40)] }];
+    m.plants = [{ id: 'g1', ls: 'gather', pts: [p(-260, 120), p(-180, 120), p(-180, 180), p(-260, 180)] }];
+    sketch.setPlan(JSON.stringify(m));
+    const q = window.__c2r.toScreen(p(0, 0)); window.__c2r.map.setZoomAround(window.__c2r.map.containerPointToLatLng(q), 17.6, { animate: false });
+    window.__c2r.map.panBy([q[0] - window.__c2r.map.getSize().x / 2, q[1] - window.__c2r.map.getSize().y / 2], { animate: false });
+    return { f, X, Y };
+  });
+  await page.waitForTimeout(300);
+  const at = (dx, dy) => page.evaluate(([dx, dy, S]) => window.__c2r.toScreen([S.X + dx * S.f, S.Y + dy * S.f]), [dx, dy, S]);
+  // Three homes by hand.
+  await page.keyboard.press('h');
+  for (const dx of [-120, 0, 120]) { const q = await at(dx, 0); await page.mouse.click(box.x + q[0], box.y + q[1]); await page.waitForTimeout(80); }
+  await page.keyboard.press('Escape');
+  const n = await page.evaluate(() => window.__c2r.sketch.model.masses.filter(m => m.home).length); log('homes: ' + n); if (n !== 3) { fail('three homes placed'); return; }
+  // Independent: centroid of the footprint → nearest edge of the lot / gathering space (ft).
+  const chk = await page.evaluate(() => {
+    const S = window.__c2r.sketch, f = S._perFt(), M = S.model, W = S.walks();
+    const dPoly = (c, P) => { let inside = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > c[1]) !== (yj > c[1]) && c[0] < (xj - xi) * (c[1] - yi) / (yj - yi) + xi) inside = !inside; } if (inside) return 0;
+      let b = Infinity; for (let i = 0; i < P.length; i++) { const a = P[i], e = P[(i + 1) % P.length], dx = e[0] - a[0], dy = e[1] - a[1], t = Math.max(0, Math.min(1, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / (dx * dx + dy * dy))); b = Math.min(b, Math.hypot(c[0] - a[0] - dx * t, c[1] - a[1] - dy * t)); } return b; };
+    return M.masses.filter(m => m.home).map(m => { const P = m.prm.pts, c = [P.reduce((t, p) => t + p[0], 0) / P.length, P.reduce((t, p) => t + p[1], 0) / P.length], w = W.get(m.id);
+      return { id: m.id, park: dPoly(c, M.lots[0].pts) / f, com: dPoly(c, M.plants[0].pts) / f, got: [w?.park?.d, w?.com?.d] }; });
+  });
+  log('walks (independent / app): ' + JSON.stringify(chk.map(c => [c.park, c.com, ...c.got].map(v => +v.toFixed(2)))));
+  if (!chk.every(c => Math.abs(c.park - c.got[0]) < 0.01 && Math.abs(c.com - c.got[1]) < 0.01)) fail('walk lengths match the independent distances');
+  // Strip: off by default; Compare shows both rows.
+  const strip0 = await page.$eval('#ms-nums', e => e.dataset.text); log('strip: ' + strip0);
+  if (/TO PARKING|TO COMMONS/i.test(strip0)) fail('walk numbers start off the strip');
+  await page.click('#ms-nums', { button: 'right' }); await page.waitForSelector('#ms-pick:not([hidden])');
+  await page.check('#ms-pick [data-msk="walkP"]'); await page.check('#ms-pick [data-msk="walkC"]'); await page.keyboard.press('Escape'); await page.mouse.click(box.x + 20, box.y + box.height - 60);
+  await page.waitForTimeout(200);
+  const strip1 = await page.$eval('#ms-nums', e => e.dataset.text); log('strip ticked: ' + strip1);
+  const far = Math.max(...chk.map(c => c.park)), farC = Math.max(...chk.map(c => c.com));
+  if (!strip1.includes(`TO PARKING ${Math.round(far)} ft`.toUpperCase()) && !new RegExp(`PARKING\\s*${Math.round(far)}`).test(strip1.toUpperCase())) fail(`To parking ${Math.round(far)} ft on the strip`);
+  // Select the left home: card row and the dashed walks.
+  const q = await at(-120, 0); await page.keyboard.press('v'); await page.mouse.click(box.x + q[0], box.y + q[1]); await page.waitForTimeout(200);
+  const row = await page.$eval('.sk-card [data-tip="walks"]', e => e.innerText.replace(/\s+/g, ' ')).catch(() => null); log('card: ' + row);
+  const c0 = chk[0]; if (!row || !row.includes(`P ${Math.round(c0.park)} ft`) || !row.includes(`⌂ ${Math.round(c0.com)} ft`)) fail('home card shows its walks');
+  await shot('w1-home-walks');
+  // Option B: move the gathering space next to the homes → To commons drops; Compare shows the change.
+  await page.click('#opt-add'); await page.waitForTimeout(250);
+  await page.evaluate(() => { const S = window.__c2r.sketch, f = S._perFt(), m = JSON.parse(S.getPlan()); m.plants[0].pts = m.plants[0].pts.map(p => [p[0] + 140 * f, p[1] - 60 * f]); S.setPlan(JSON.stringify(m)); });
+  await page.waitForTimeout(300);
+  await page.click('#opt-cmp'); await page.waitForTimeout(300);
+  const cmp = await page.$eval('#opt-cmp-pop', e => e.innerText.replace(/\s+/g, ' ')).catch(() => ''); log('compare: ' + cmp.slice(0, 400));
+  if (!/TO COMMONS/i.test(cmp)) fail('To commons in Compare');
+  // The lot made a later phase and the year set before it: walks skip what is not built yet (no parking left → no To parking).
+  await page.evaluate(() => { const S = window.__c2r.sketch; const m = JSON.parse(S.getPlan()); m.lots[0].ph = 2; m.tl = { y: 1, ph: { 2: 5 } }; S.setPlan(JSON.stringify(m)); });
+  await page.waitForTimeout(200);
+  const ws = await page.evaluate(() => window.__c2r.sketch.walkStats()); log('year 1, lot in phase 2 at year 5: ' + JSON.stringify(ws)); if (ws?.park != null) fail('a lot not built by the year shown is not parking yet');
+  // Unchecked again: the strip keeps it off after the setting is cleared.
+  await page.evaluate(() => { localStorage.removeItem('c2r-ms-show'); });
+};

@@ -2706,6 +2706,15 @@ function slopeImage(site, S) {
   slopeImg = { site, z: S.z, ver: S.ver, c };
   return c;
 }
+/** Slope (rise / run) of the surface shown at native (x, y): central differences on the grid cell under it. */
+function slopeAt(xy) {
+  const site = state.result, S = site && slopeSurface(); if (!S) return null;
+  const g = site.grid, i = Math.round((xy[0] - g.x0) / g.s), j = Math.round((xy[1] - g.y0) / g.s);
+  if (i < 1 || j < 1 || i >= g.nx - 1 || j >= g.ny - 1) return null;
+  const z = S.z, k = 1 / (site.toOut || 1), at = (a, b) => z[b * g.nx + a];
+  const v = Math.hypot((at(i + 1, j) - at(i - 1, j)) / (2 * g.s) * k, (at(i, j + 1) - at(i, j - 1)) / (2 * g.s) * k);
+  return Number.isFinite(v) ? v : null;
+}
 function slopeDraw() {
   const site = state.result, ctx = slopeCanvas.getContext('2d'), cont = map.getContainer(), dpr = window.devicePixelRatio || 1;
   const W = cont.clientWidth, H = cont.clientHeight;
@@ -4623,7 +4632,8 @@ function dzReadout(xy) {
     ? ` · ${dz.poly.pts.length} corner${dz.poly.pts.length === 1 ? '' : 's'} — double-click or Enter to close`
     : ` · ${dz.poly.pts.length} point${dz.poly.pts.length === 1 ? '' : 's'}, ${fmt(dz.poly.pts.reduce((a, q, i, arr) => a + (i ? Math.hypot(q[0] - arr[i - 1][0], q[1] - arr[i - 1][1]) : 0), 0) * dz.site.toOut, 0)} ${u} — double-click or Enter to finish`;
   el.hidden = false;
-  el.innerHTML = `Existing <b>${ex.toFixed(2)}</b> · Proposed <b>${pr.toFixed(2)}</b> · ${Math.abs(d) < 0.01 ? 'no change' : `<span class="${d > 0 ? 'fill' : 'cut'}">${d > 0 ? 'Fill +' : 'Cut −'}${Math.abs(d).toFixed(2)}</span>`}${extra}`;
+  const sl = !extra ? slopeAt(xy) : null;
+  el.innerHTML = `Existing <b>${ex.toFixed(2)}</b> · Proposed <b>${pr.toFixed(2)}</b> · ${Math.abs(d) < 0.01 ? 'no change' : `<span class="${d > 0 ? 'fill' : 'cut'}">${d > 0 ? 'Fill +' : 'Cut −'}${Math.abs(d).toFixed(2)}</span>`}${sl != null ? ` · <b>${fmt(sl * 100, 1)} %</b> slope` : ''}${extra}`;
 }
 function dzStrokeTo(xy) {
   const R = dz.params.size / dz.site.toOut;
@@ -5440,6 +5450,7 @@ function planMetrics() {
     const P = sketch.phases(); if (P.length > 1) m.phHomes = P.map(p => sketch.model.masses.filter(o => o.home && sketch.phaseOf(o) === p).length);
     { const c = new Map(); for (const q of sketch.model.masses) if (q.home) c.set(q.home, (c.get(q.home) || 0) + 1); if (c.size > 1) m.mix = [...c].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([t, n]) => `${t} ${n}`).join(' · '); }   // homes by type
     { const V = sketch.viewStats(); if (V.length) m.views = V; }
+    { const W = sketch.walkStats?.(); if (W) m.walk = W; }
     { const T = sketch.timeline(), P = sketch.phases(); if (T.y != null || P.length > 1 || sketch.model.trees.some(t => t.d0 > 0 && t.g > 0) || Object.keys(sketch.lives).length) { m.year = T.y; m.built = sketch.builtHomes(); if (T.y != null) { const a = replacements().by.get(Math.round(T.y)) || []; if (a.length) { const c = a.reduce((t, x) => t + (x.cost || 0), 0); m.repl = `${a.length} replaced${c ? ` (${money(c)})` : ''}`; } } } }
     { const T = treeProtInfo(); if (T?.site_n) { m.treesN = T.site_n; m.treesKept = T.kept; m.protN = T.n; m.protReached = T.reached; m.plantedN = sketch.plantedCount();
       const hit = T.list.filter(z => z.hit), why = new Map(); for (const z of hit) for (const w of z.why) why.set(w, (why.get(w) || 0) + 1);
@@ -5508,17 +5519,20 @@ L.DomEvent.disableClickPropagation(optEl); L.DomEvent.disableScrollPropagation(o
 optEl.addEventListener('contextmenu', e => e.stopPropagation());
 // Right-click the numbers: tick which ones the strip shows (this browser only; Compare and the sheet keep them all).
 const MS_HIDE = (() => { try { return new Set(JSON.parse(localStorage.getItem('c2r-ms-hide') || '[]')); } catch { return new Set(); } })();
+// Numbers that start off the strip (still in Compare and the sheet) until ticked in the right-click list.
+const MS_DEF_OFF = new Set(['walkP', 'walkC']), MS_SHOW = (() => { try { return new Set(JSON.parse(localStorage.getItem('c2r-ms-show') || '[]')); } catch { return new Set(); } })();
+const msHidden = k => MS_HIDE.has(k) || (MS_DEF_OFF.has(k) && !MS_SHOW.has(k));
 $('ms-nums').addEventListener('contextmenu', e => {
   e.preventDefault();
   const p = $('ms-pick'), cells = metricCells(planMetrics()).filter(([k]) => k !== 'mix');
   ['q-pop', 'cost-pop', 'opt-cmp-pop', 'opt-menu'].forEach(id => { $(id).hidden = true; });
-  p.innerHTML = cells.filter(([k]) => k !== 'none').map(([k, l]) => `<label class="skc-chk"><input type="checkbox" data-msk="${k}"${MS_HIDE.has(k) ? '' : ' checked'}> ${escapeHtml(l)}</label>`).join('');
+  p.innerHTML = cells.filter(([k]) => k !== 'none').map(([k, l]) => `<label class="skc-chk"><input type="checkbox" data-msk="${k}"${msHidden(k) ? '' : ' checked'}> ${escapeHtml(l)}</label>`).join('');
   p.hidden = false;
 });
 $('ms-pick').addEventListener('change', e => {
   const k = e.target.dataset?.msk; if (!k) return;
-  if (e.target.checked) MS_HIDE.delete(k); else MS_HIDE.add(k);
-  try { localStorage.setItem('c2r-ms-hide', JSON.stringify([...MS_HIDE])); } catch { /* private mode */ }
+  if (e.target.checked) { MS_HIDE.delete(k); MS_SHOW.add(k); } else { MS_HIDE.add(k); MS_SHOW.delete(k); }
+  try { localStorage.setItem('c2r-ms-hide', JSON.stringify([...MS_HIDE])); localStorage.setItem('c2r-ms-show', JSON.stringify([...MS_SHOW])); } catch { /* private mode */ }
   $('ms-nums').dataset.html = ''; optRenderNums();
 });
 
@@ -5539,6 +5553,9 @@ function metricCells(m) {
     if (m.sbOut != null) cells.push(['sb', 'Setbacks', m.sbOut ? `${fmt(m.sbOut, 0)} over` : 'ok', m.sbOut ? 'bad' : 'ok']);
     if (m.fhOut != null) cells.push(['fh', 'Hydrants', m.fhOut ? `${fmt(m.fhOut, 0)} out` : 'ok', m.fhOut ? 'bad' : 'ok']);
   }
+  if (m.walk) { const U = u === 'm' ? 'm' : 'ft', f = v => v == null ? '—' : `${fmt(u === 'm' ? v * 0.3048 : v, 0)} ${U}`, tip = 'Farthest walk from a home, straight line from its middle, ';
+    if (m.walk.park != null) cells.push(['walkP', 'To parking', f(m.walk.park), '', `${tip}to parking: a lot, a bay along a road, or its own drive · average ${f(m.walk.parkAvg)}`]);
+    if (m.walk.com != null) cells.push(['walkC', 'To commons', f(m.walk.com), '', `${tip}to the commons: community building, pavilion, gathering space, playground, garden, dog park · average ${f(m.walk.comAvg)}`]); }
   if (m.phHomes) cells.push(['ph', 'Homes by phase', m.phHomes.join(' · '), sketch.phaseView ? 'on' : '']);
   if (m.blocks > (m.units || 0)) cells.push(['blocks', 'Other bldgs', fmt(m.blocks - (m.units || 0), 0), '']);
   if (m.gfa) cells.push(['gfa', 'Floor area', optArea(u === 'm' ? m.gfa * 0.092903 : m.gfa, u), '']);      // (kept in sf)
@@ -5560,7 +5577,7 @@ function metricCells(m) {
 const optPrev = new Map();
 function optRenderNums() {
   if (optEl.hidden) return;
-  const all = metricCells(planMetrics()), cells = all.filter(([k]) => !MS_HIDE.has(k) && k !== 'mix');
+  const all = metricCells(planMetrics()), cells = all.filter(([k]) => !msHidden(k) && k !== 'mix');
   if (!cells.length) cells.push(['none', 'Plan', '—', '']);
   const box = $('ms-nums');
   // squeeze: the unit moves up into the label and long labels shorten (the full label stays on hover).
