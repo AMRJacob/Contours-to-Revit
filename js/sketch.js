@@ -1116,10 +1116,11 @@ export function createSketch(ctx) {
     // A selected home: dashed walks to the nearest parking and commons, with their lengths.
     { const m = sk.sel?.kind === 'mass' && !sk.v3 ? massById(sk.sel.id) : null, w = m?.home ? walks().get(m.id) : null;
       if (w) { g.save(); g.setLineDash([5, 4]); g.lineWidth = 1.6;
-        for (const [k, col] of [['park', '#9ec5ff'], ['com', '#ffd38a']]) { const r = w[k]; if (!r || r.own || !(r.d > 0)) continue; const a = scr(w.c), b = scr(r.p); if (!a || !b) continue;
-          g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 3.2; g.stroke(); g.strokeStyle = col; g.lineWidth = 1.6; g.stroke();
+        for (const [k, col] of [['park', '#9ec5ff'], ['com', '#ffd38a']]) { const r = w[k]; if (!r || r.own || !(r.d > 0)) continue; const S = (r.route || [w.c, r.p]).map(scr); if (S.some(q => !q)) continue; const b = S.at(-1);
+          g.beginPath(); S.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 3.2; g.stroke(); g.strokeStyle = col; g.lineWidth = 1.6; g.stroke();
           g.setLineDash([]); g.beginPath(); g.arc(b[0], b[1], 3.5, 0, Math.PI * 2); g.fillStyle = col; g.fill(); g.setLineDash([5, 4]);
-          label(g, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], `${k === 'park' ? 'P' : '⌂'} ${metric() ? `${Math.round(r.d * 0.3048)} m` : `${Math.round(r.d)} ft`}`); }
+          let L = 0; for (let i = 1; i < S.length; i++) L += Math.hypot(S[i][0] - S[i - 1][0], S[i][1] - S[i - 1][1]); let acc = 0, mid = S[0]; for (let i = 1; i < S.length; i++) { const l = Math.hypot(S[i][0] - S[i - 1][0], S[i][1] - S[i - 1][1]); if (acc + l >= L / 2) { const t = (L / 2 - acc) / (l || 1); mid = [S[i - 1][0] + (S[i][0] - S[i - 1][0]) * t, S[i - 1][1] + (S[i][1] - S[i - 1][1]) * t]; break; } acc += l; }
+          label(g, mid, `${k === 'park' ? 'P' : '⌂'} ${metric() ? `${Math.round(r.d * 0.3048)} m` : `${Math.round(r.d)} ft`}`); }
         g.restore(); } }
     // Tree tool: the gaps left in rows of street trees, as faint dashed rings to click back.
     if (sk.tool === 'tree' && !sk.v3) { g.save(); g.setLineDash([3, 3]); g.lineWidth = 1.2; for (const d of sk.model.drives) for (const t of streetTrees(d, false, true)) { const q = scr(t.c), e = scr([t.c[0] + t.d / 2 * perFt(), t.c[1]]); if (!q || !e) continue; g.beginPath(); g.arc(q[0], q[1], Math.max(4, Math.hypot(e[0] - q[0], e[1] - q[1])), 0, Math.PI * 2); g.strokeStyle = t.why === 'gap' ? 'rgba(235,245,225,0.75)' : 'rgba(120,200,255,0.7)'; g.stroke(); } g.restore(); }
@@ -4577,15 +4578,66 @@ export function createSketch(ctx) {
     const PK = [...sk.model.lots.filter(builtAt).map(l => shapeOf(l)), ...sk.model.drives.filter(builtAt).flatMap(d => roadStalls(d).bays)].filter(P => P?.length > 2);
     const CM = [...sk.model.plants.filter(p => builtAt(p) && COMMONS_LS.has(lsOf(p).id)).map(p => shapeOf(p)), ...sk.model.masses.filter(m => builtAt(m) && COMMONS_SH.has(m.shared)).map(m => m.prm?.pts || info(m).foot)].filter(P => P?.length > 2);
     const best = (c, L) => { let b = null; for (const P of L) { const r = near(c, P); if (r && (!b || r.d < b.d)) b = r; } return b && { d: b.d / ft, p: b.p }; };
-    const out = new Map();
+    const out = new Map(), N = walkNet(), RP = N && netFrom(N, PK), RC = N && netFrom(N, CM);
     for (const m of sk.model.masses) {
       if (!m.home || !builtAt(m)) continue;
       const F = m.prm?.pts || info(m).foot; if (!F?.length) continue;
       const c = centroid(F), dw = drivewayOf(m);
-      out.set(m.id, { c, park: dw ? { d: 0, p: c, own: true } : best(c, PK), com: best(c, CM) });
+      out.set(m.id, { c, park: dw ? { d: 0, p: c, own: true } : netWalk(N, RP, c, best(c, PK)), com: netWalk(N, RC, c, best(c, CM)) });
     }
     sk.walkC = { ver: sk.ver, y: tl().y, m: out };
     return out;
+  }
+  /** The walking network: sidewalks / trails and road centrelines built by the year shown, split where they cross or where an end
+   *  comes within 30 ft of another line (a path meeting a road), as a graph: nodes [x, y], edges { a, b, L } (native units). */
+  function walkNet() {
+    const ft = perFt(), J = 30 * ft, lines = [...sk.model.walks, ...sk.model.drives].filter(o => builtAt(o) && o.pts?.length > 1).map(o => o.pts);
+    if (!lines.length) return null;
+    const cuts = lines.map(P => P.map((p, i) => ({ s: i, t: 0, p }))), links = [];
+    const segs = []; lines.forEach((P, li) => { for (let i = 1; i < P.length; i++) segs.push({ li, i: i - 1, a: P[i - 1], b: P[i] }); });
+    for (let x = 0; x < segs.length; x++) for (let y = x + 1; y < segs.length; y++) {
+      const A = segs[x], B = segs[y]; if (A.li === B.li && Math.abs(A.i - B.i) < 2) continue;
+      const r = [A.b[0] - A.a[0], A.b[1] - A.a[1]], q = [B.b[0] - B.a[0], B.b[1] - B.a[1]], den = r[0] * q[1] - r[1] * q[0]; if (Math.abs(den) < 1e-12) continue;
+      const w = [B.a[0] - A.a[0], B.a[1] - A.a[1]], t = (w[0] * q[1] - w[1] * q[0]) / den, u = (w[0] * r[1] - w[1] * r[0]) / den;
+      if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+      const p = [A.a[0] + r[0] * t, A.a[1] + r[1] * t]; cuts[A.li].push({ s: A.i, t, p }); cuts[B.li].push({ s: B.i, t: u, p });
+    }
+    lines.forEach((P, li) => { for (const e of [P[0], P.at(-1)]) { let b = null; segs.forEach(S => { if (S.li === li) return; const dx = S.b[0] - S.a[0], dy = S.b[1] - S.a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((e[0] - S.a[0]) * dx + (e[1] - S.a[1]) * dy) / L2)), q = [S.a[0] + dx * t, S.a[1] + dy * t], d = Math.hypot(e[0] - q[0], e[1] - q[1]); if (d < J && (!b || d < b.d)) b = { d, S, t, q }; });
+      if (b && b.d > 1e-6) { cuts[b.S.li].push({ s: b.S.i, t: b.t, p: b.q }); links.push([e, b.q]); } } });
+    const nodes = [], key = new Map(), id = p => { const k = `${Math.round(p[0] / ft * 4)},${Math.round(p[1] / ft * 4)}`; let n = key.get(k); if (n == null) { n = nodes.length; nodes.push(p); key.set(k, n); } return n; };
+    const edges = [], adj = [], add = (pa, pb) => { const a = id(pa), b = id(pb); if (a === b) return; const L = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]), e = { a, b, L }; edges.push(e); (adj[a] ||= []).push(e); (adj[b] ||= []).push(e); };
+    cuts.forEach(C => { C.sort((x, y) => x.s - y.s || x.t - y.t); for (let k = 1; k < C.length; k++) add(C[k - 1].p, C[k].p); });
+    for (const [a, b] of links) add(a, b);
+    return { nodes, edges, adj };
+  }
+  /** Nearest point of the network to p: { e, t (0 at e.a), q, d }. */
+  function netNear(N, p) { let b = null; for (const e of N.edges) { const A = N.nodes[e.a], B = N.nodes[e.b], dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - A[0]) * dx + (p[1] - A[1]) * dy) / L2)), q = [A[0] + dx * t, A[1] + dy * t], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (!b || d < b.d) b = { e, t, q, d }; } return b; }
+  /** Distances along the network from a set of target polygons (each entered from its nearest network point, every 10 ft of its edge). */
+  function netFrom(N, polys) {
+    if (!polys.length) return null;
+    const ft = perFt(), D = new Float64Array(N.nodes.length).fill(Infinity), pre = new Array(N.nodes.length), seed = new Array(N.nodes.length), Q = [], on = new Map();
+    const push = (n, d, from, sd) => { if (d < D[n]) { D[n] = d; pre[n] = from; seed[n] = sd; Q.push([d, n]); } };
+    for (const P of polys) for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], k = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (10 * ft)));
+      for (let j = 0; j < k; j++) { const s = [a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k], r = netNear(N, s); if (!r) continue; const o = r.d, L = r.e.L; const E = on.get(r.e) || []; E.push({ t: r.t, o, sd: { s, q: r.q } }); on.set(r.e, E); push(r.e.a, o + r.t * L, -1, { s, q: r.q }); push(r.e.b, o + (1 - r.t) * L, -1, { s, q: r.q }); }
+    }
+    while (Q.length) { let bi = 0; for (let i = 1; i < Q.length; i++) if (Q[i][0] < Q[bi][0]) bi = i; const [d, n] = Q[bi]; Q[bi] = Q[Q.length - 1]; Q.pop(); if (d > D[n]) continue; for (const e of N.adj[n] || []) { const m = e.a === n ? e.b : e.a; push(m, d + e.L, n, seed[n]); } }
+    return { D, pre, seed, on };
+  }
+  /** A home's walk: along the network when there is one (from the home to its nearest point on a path, along it, then to the target),
+   *  straight when that is no longer than reaching the paths. { d (ft), p (target end), route: [points] | null }. */
+  function netWalk(N, R, c, straight) {
+    if (!straight) return null;
+    if (!N || !R) return straight;
+    const ft = perFt(), h = netNear(N, c); if (!h) return straight;
+    const da = R.D[h.e.a] + h.t * h.e.L, db = R.D[h.e.b] + (1 - h.t) * h.e.L, viaA = da <= db, dn = h.d + Math.min(da, db);
+    if (!Number.isFinite(dn) || straight.d * ft <= h.d) return straight;
+    let same = null; for (const x of R.on.get(h.e) || []) { const d = h.d + Math.abs(h.t - x.t) * h.e.L + x.o; if (d < dn && (!same || d < same.d)) same = { d, x }; }    // the target is entered from this home's own stretch of path
+    if (same) return { d: Math.max(same.d / ft, straight.d), p: same.x.sd.s, route: [c, h.q, same.x.sd.q, same.x.sd.s], path: true };
+    let n = viaA ? h.e.a : h.e.b; const route = [c, h.q]; let guard = 0;
+    while (n != null && n >= 0 && guard++ < 10000) { route.push(N.nodes[n]); const sd = R.seed[n]; if (R.pre[n] === -1) { route.push(sd.q, sd.s); break; } n = R.pre[n]; }
+    const end = route.at(-1);
+    return { d: Math.max(dn / ft, straight.d), p: end, route, path: true };
   }
   /** For the strip: farthest walks over all homes (ft), and how many homes have each target at all. */
   function walkStats() {

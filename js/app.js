@@ -5553,7 +5553,7 @@ function metricCells(m) {
     if (m.sbOut != null) cells.push(['sb', 'Setbacks', m.sbOut ? `${fmt(m.sbOut, 0)} over` : 'ok', m.sbOut ? 'bad' : 'ok']);
     if (m.fhOut != null) cells.push(['fh', 'Hydrants', m.fhOut ? `${fmt(m.fhOut, 0)} out` : 'ok', m.fhOut ? 'bad' : 'ok']);
   }
-  if (m.walk) { const U = u === 'm' ? 'm' : 'ft', f = v => v == null ? '—' : `${fmt(u === 'm' ? v * 0.3048 : v, 0)} ${U}`, tip = 'Farthest walk from a home, straight line from its middle, ';
+  if (m.walk) { const U = u === 'm' ? 'm' : 'ft', f = v => v == null ? '—' : `${fmt(u === 'm' ? v * 0.3048 : v, 0)} ${U}`, tip = 'Farthest walk from a home (along the paths and roads where there are any), ';
     if (m.walk.park != null) cells.push(['walkP', 'To parking', f(m.walk.park), '', `${tip}to parking: a lot, a bay along a road, or its own drive · average ${f(m.walk.parkAvg)}`]);
     if (m.walk.com != null) cells.push(['walkC', 'To commons', f(m.walk.com), '', `${tip}to the commons: community building, pavilion, gathering space, playground, garden, dog park · average ${f(m.walk.comAvg)}`]); }
   if (m.phHomes) cells.push(['ph', 'Homes by phase', m.phHomes.join(' · '), sketch.phaseView ? 'on' : '']);

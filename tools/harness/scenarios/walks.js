@@ -32,6 +32,23 @@ module.exports = async ({ page, shot, log, errors }) => {
   });
   log('walks (independent / app): ' + JSON.stringify(chk.map(c => [c.park, c.com, ...c.got].map(v => +v.toFixed(2)))));
   if (!chk.every(c => Math.abs(c.park - c.got[0]) < 0.01 && Math.abs(c.com - c.got[1]) < 0.01)) fail('walk lengths match the independent distances');
+  // A path north of the homes (y = 40 ft, touching the lot's top edge): walks go along it — to the path, along, then across.
+  const net = await page.evaluate(() => {
+    const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box, X = (b.xmin + b.xmax) / 2, Y = (b.ymin + b.ymax) / 2, m = JSON.parse(S.getPlan());
+    m.walks = [{ id: 'w1', w: 5, pts: [[X - 300 * f, Y + 40 * f], [X + 300 * f, Y + 40 * f]] }]; S.setPlan(JSON.stringify(m));
+    const W = S.walks();
+    return m.masses.filter(o => o.home).map(o => { const P = o.prm.pts, cx = (P.reduce((t, p) => t + p[0], 0) / P.length - X) / f, cy = (P.reduce((t, p) => t + p[1], 0) / P.length - Y) / f, w = W.get(o.id);
+      const toPath = 40 - cy, park = toPath + Math.max(0, 200 - cx), com = toPath + Math.abs(cx - Math.max(-260, Math.min(-180, cx))) + 80;
+      const sP = Math.hypot(Math.max(0, 200 - cx, cx - 320), Math.max(0, -60 - cy, cy - 40)), sC = Math.hypot(Math.max(0, -260 - cx, cx + 180), Math.max(0, 120 - cy, cy - 180));
+      return { want: [sP <= toPath ? sP : park, sC <= toPath ? sC : com], got: [w.park.d, w.com.d], path: [!!w.park.path, !!w.com.path] }; });
+  });
+  log('along the path (want / got): ' + JSON.stringify(net.map(r => [...r.want, ...r.got].map(v => +v.toFixed(1)))));
+  if (!net.every(r => Math.abs(r.want[0] - r.got[0]) < 0.05 && Math.abs(r.want[1] - r.got[1]) < 0.05)) fail('walks along the path match');
+  if (!net.some(r => r.path[1])) fail('a route along the path');
+  // back to straight lines for the rest
+  for (const k of ['park', 'com']) for (let i = 0; i < 3; i++) chk[i][k] = chk[i][k];
+  { const q = await at(-120, 0); await page.keyboard.press('v'); await page.mouse.click(box.x + q[0], box.y + q[1]); await page.waitForTimeout(200); await shot('w0-path-walks'); await page.keyboard.press('Escape'); }
+  await page.evaluate(() => { const S = window.__c2r.sketch, m = JSON.parse(S.getPlan()); m.walks = []; S.setPlan(JSON.stringify(m)); });
   // Strip: off by default; Compare shows both rows.
   const strip0 = await page.$eval('#ms-nums', e => e.dataset.text); log('strip: ' + strip0);
   if (/TO PARKING|TO COMMONS/i.test(strip0)) fail('walk numbers start off the strip');
