@@ -1,29 +1,29 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.99.1';
-import { fetchElevation, sample } from './dem.js?v=0.99.1';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.99.1';
-import { Dxf } from './dxf.js?v=0.99.1';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.99.1';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.99.1';
-import { Flow } from './flow.js?v=0.99.1';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.100.0';
+import { fetchElevation, sample } from './dem.js?v=0.100.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.100.0';
+import { Dxf } from './dxf.js?v=0.100.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.100.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.100.0';
+import { Flow } from './flow.js?v=0.100.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch, PH_COL } from './sketch.js?v=0.99.1';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.99.1';
-import { initGps } from './gps.js?v=0.99.1';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.99.1';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.99.1';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.99.1';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.99.1';
-import { loadLidar, applyLidar } from './lidar.js?v=0.99.1';
-import { findTrees } from './trees.js?v=0.99.1';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.99.1';
-import { createOptions, fileStore } from './options.js?v=0.99.1';
-import { drawSheet } from './sheet.js?v=0.99.1';
-import { budget, budgetCsv, parseCostCsv, KIND_LABEL, componentsOf } from './components.js?v=0.99.1';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.99.1';
+import { createSketch, PH_COL } from './sketch.js?v=0.100.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.100.0';
+import { initGps } from './gps.js?v=0.100.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.100.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.100.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.100.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.100.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.100.0';
+import { findTrees } from './trees.js?v=0.100.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.100.0';
+import { createOptions, fileStore } from './options.js?v=0.100.0';
+import { drawSheet } from './sheet.js?v=0.100.0';
+import { budget, budgetCsv, parseCostCsv, KIND_LABEL, componentsOf } from './components.js?v=0.100.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.100.0';
 
-const VERSION = '0.99.1';
+const VERSION = '0.100.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -2812,6 +2812,7 @@ function designChanged() {
 var UNDO = { order: [], redo: [] };
 function undoHook(m) { UNDO.order.push(m); if (UNDO.order.length > 300) UNDO.order.shift(); UNDO.redo.length = 0; }
 const sketch = createSketch({
+  openTool: id => mtPick('sketch', id),
   // Select in the Sketch that lands on nothing sketched but on a site design feature (a pond, pad, wall…) picks that in Site design.
   pickOther(sx, sy) {
     if (!dz.design || dz.site !== state.result || !dz.design.features.length) return false;
@@ -4125,8 +4126,22 @@ function dzSelect(id, fromList = false) {
 }
 
 // ----- Mode switching -----
-function setMode(mode) {
+// Sketch and Planning are two toolsets over the same drawing: inside the app both are mode 'sketch', and dz.plan says
+// which of the two tabs is showing (or was last, while another tab is open).
+const skTab = () => (dz.plan ? 'planning' : 'sketch');
+/** The Sketch / Planning tab: its name on the tabs and the panel, and its toolbar. */
+function tabShow(tab) {
+  document.body.dataset.mode = tab;
+  document.querySelectorAll('.mode').forEach(b => { const on = b.dataset.mode === tab; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
+  const st = $('step-sketch'); st.dataset.art = skTab();
+  st.querySelector('summary').dataset.tip = skTab(); st.querySelector('.st-title').textContent = dz.plan ? 'Planning' : 'Sketch';
+  if (sketch.plan !== !!dz.plan) sketch.setLayout(mtTabs[skTab()], !!dz.plan);
+}
+function setMode(tab) {
   if (pick.active) stopPick();
+  const mode = tab === 'planning' ? 'sketch' : tab;
+  if (mode === 'sketch') dz.plan = tab === 'planning';
+  if (mode === 'sketch' && dz.mode === 'sketch') { projTouch(); tabShow(tab); return; }     // same drawing, other tools: the view stays as it is
   dz.mode = mode;
   if (mode !== 'diagram') presStop();                            // the highlighted zone tools live in Diagram
   if (pres) presUi();
@@ -4134,7 +4149,7 @@ function setMode(mode) {
   $('panel').classList.toggle('mode-design', mode === 'design');
   $('panel').classList.toggle('mode-sketch', mode === 'sketch');
   $('panel').classList.toggle('mode-diagram', mode === 'diagram');
-  document.body.dataset.mode = mode;
+  tabShow(tab);
   const diagramOn = mode === 'diagram';
   const sketchOn = mode === 'sketch' || diagramOn;
   map.getContainer().classList.toggle('diagram-view', diagramOn);
@@ -4142,7 +4157,6 @@ function setMode(mode) {
   dgMapStyle();
   try { dzTreeSummary(); } catch { /* (before the design is set up) */ }
   map.getContainer().classList.toggle('sketch-mode', sketchOn);
-  document.querySelectorAll('.mode').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
   const design = mode === 'design';
   if (design && !$('preview').hidden) document.querySelector('.tab[data-view="map"]').click();
   document.querySelector('.tab[data-view="preview"]').hidden = design;
@@ -4278,9 +4292,9 @@ document.querySelectorAll('.tool').forEach(b => b.addEventListener('click', () =
   dzApplyTool(); dzFeatureList();
 }));
 
-// ----- One map toolbar for Site design and Sketch, grouped by purpose, one key map -----
-// Each mode's bar shows the same layout: its own tools natively, the other mode's tools as proxies that switch
-// mode + tool in one click. The four brushes share one Brush button (B cycles; the kind is picked in its options).
+// ----- Map toolbars grouped by purpose, one key map -----
+// Site design's bar shows its own tools natively and the sketch tools as proxies that switch tab + tool in one click;
+// Sketch and Planning show only their own (TAB_TOOLS). The four brushes share one Brush button (B cycles; the kind is picked in its options).
 const DZ_KEYS = { select: 'V', brush: 'B', slope: 'G', wall: 'W', pad: 'P', pond: 'O', swale: 'S', trees: 'X', bldgs: 'C' };
 const MAP_TOOLS = [
   { g: '', t: [['*', 'select'], ['sketch', 'dim']] },
@@ -4293,6 +4307,25 @@ const MAP_TOOLS = [
   { g: 'Utilities', t: [['sketch', 'util']] },
   { g: 'Site', t: [['sketch', 'bound'], ['design', 'bldgs']] },
 ];
+// Sketch and Planning each show only their own tools: a single building and its lot, or the whole site. A third item is
+// the tool's name on that tab. Every other tool keeps its key, which goes to the tab that has it.
+const TAB_TOOLS = {
+  sketch: [
+    { g: '', t: ['select', 'dim'] },
+    { g: 'Building', t: ['mass', 'pen', 'push', 'slope', 'point', 'radius'] },
+    { g: 'Parking', t: ['lot', 'island', ['drive', 'Drive']] },
+    { g: 'Landscape', t: ['walk', 'plant', 'tree'] },
+  ],
+  planning: [
+    { g: '', t: ['select', 'dim'] },
+    { g: 'Site', t: ['bound', 'view'] },
+    { g: 'Roads & lots', t: ['drive', 'radius', 'walk', 'lot'] },
+    { g: 'Buildings', t: ['home', 'mass'] },
+    { g: 'Landscape', t: ['plant', 'tree'] },
+    { g: 'Utilities', t: ['util'] },
+  ],
+};
+var mtTabs = {};   // the two tabs' layouts, built with the Site design one
 var dzBar = document.createElement('div'); dzBar.className = 'sketch-bar dz-bar m-bar'; dzBar.hidden = true;
 var dzOpts = document.createElement('div'); dzOpts.className = 'dz-opts'; dzOpts.hidden = true;
 var mtDz = {};   // Site design tool buttons by id
@@ -4349,8 +4382,13 @@ function mtBuild() {
   const hid = document.createElement('div'); hid.hidden = true;   // the four brush buttons: picked through Brush
   for (const t of BRUSHES) hid.appendChild(mtDz[t]);
   dzBar.appendChild(hid);
-  sketch.setLayout(mtLayout);
+  for (const [tab, L] of Object.entries(TAB_TOOLS)) mtTabs[tab] = L.map(G => ({ g: G.g, items: G.t.map(x => {
+    const [id, label] = [].concat(x), t = SK.find(q => q.id === id); return { mode: 'sketch', id, key: t.key, label: label || t.label };
+  }) }));
+  sketch.setLayout(mtTabs[skTab()], !!dz.plan);
 }
+/** The tab a sketch tool is picked in: the current (or last) of Sketch / Planning if it has the tool, else the other. */
+const mtTabOf = id => { const has = t => mtTabs[t].some(G => G.items.some(x => x.id === id)); return has(skTab()) ? skTab() : dz.plan ? 'sketch' : 'planning'; };
 /** Pick a tool of either mode (switching mode when needed). */
 function mtPick(mode, id) {
   if (mode === 'design') {
@@ -4363,7 +4401,8 @@ function mtPick(mode, id) {
     dz.tool = id;
     if (dz.mode !== 'design') setMode('design'); else { dzApplyTool(); dzFeatureList(); }
   } else {
-    if (dz.mode !== 'sketch') setMode('sketch');
+    const tab = mtTabOf(id);
+    if (dz.mode !== 'sketch' || tab !== skTab()) setMode(tab);
     sketch.setTool(id);
   }
 }
@@ -4390,7 +4429,7 @@ window.addEventListener('keydown', e => {
   if (m === (dz.mode === 'design' ? 'dz' : 'sk')) return;    // same mode: its own handler does it
   e.preventDefault(); e.stopPropagation();
   if (m === 'dz') { setMode('design'); if (redo ? dz.design.doRedo() : dz.design.doUndo()) dzAfterChange(); }
-  else { setMode('sketch'); redo ? sketch.redo() : sketch.undo(); }
+  else { setMode(skTab()); redo ? sketch.redo() : sketch.undo(); }
 }, true);
 // One image export for every view: this view (the Diagram image path, plan or 3D) or the printable sheet.
 $('img-toggle').addEventListener('click', e => { e.stopPropagation(); $('img-menu').hidden = !$('img-menu').hidden; });
@@ -4762,7 +4801,7 @@ function dzDown(ev) {
     dz.sel = null; dz.tool = 'select'; dz.fromSelect = false; dzApplyTool(); dzFeatureList();
     // Nothing of the site design here, but a sketched item: Select picks it in the Sketch (one Select for both).
     const sh = !dzIn3d() && sketch.pickAt(ev.cp.x, ev.cp.y, xy);
-    if (sh) { setMode('sketch'); sketch.setTool('select'); sketch.select(sh); }
+    if (sh) { setMode(skTab()); sketch.setTool('select'); sketch.select(sh); }
     return;
   }
   // Features: drag a handle of the selected one, or (with a shape tool) select / move one.
@@ -5222,7 +5261,7 @@ function projSnapshot() {
     align: { ...align },
     layers: { ...visibility },
     prefix: folder.prefix,
-    mode: dz.mode,
+    mode: dz.mode === 'sketch' ? skTab() : dz.mode,
     view: { lat: c.lat, lng: c.lng, zoom: map.getZoom() },
     designKey: des ? designKey(site.grid, site.zone.code) : null,
     design: des && des.edited ? des.serialize() : null,
@@ -5352,7 +5391,7 @@ async function projOpen(id) {
       try { await generate(); } catch (err) { console.error(err); setStatus(`Opened “${meta.name}”, but generating failed: ${err.message || err}.`, true); }
       finally { $('generate').disabled = !state.rect; }
       if (state.result && snap.mode === 'design') { setMode('design'); await dzEnsure(); }
-      if (state.result && (snap.mode === 'sketch' || snap.mode === 'diagram')) setMode(snap.mode);
+      if (state.result && ['sketch', 'planning', 'diagram'].includes(snap.mode)) setMode(snap.mode);
       if (state.result) setStatus(`Opened “${meta.name}”.`);
       OPTS.importAll(state.result ? snap.options : null);
     } else { OPTS.importAll(null); setStatus(`Opened “${meta.name}” (no site boundary yet).`); }
@@ -5698,7 +5737,7 @@ document.addEventListener('mousedown', e => { if (!e.target.closest('#mstrip')) 
 $('ms-nums').addEventListener('click', e => {
   { const w = e.target.closest('[data-k="walkP"], [data-k="walkC"]');           // the home with the farthest walk: selected and brought into view
     if (w) { const k = w.dataset.k === 'walkP' ? 'park' : 'com'; let id = null, far = -1; for (const [hid, v] of sketch.walks()) if (v[k] && v[k].d > far) { far = v[k].d; id = hid; }
-      if (id) { if (document.body.dataset.mode !== 'sketch') document.querySelector('.mode[data-mode="sketch"]')?.click(); sketch.select({ kind: 'mass', id }); const c = sketch.walks().get(id)?.c, site = state.result;
+      if (id) { if (dz.mode !== 'sketch') setMode('planning'); sketch.select({ kind: 'mass', id }); const c = sketch.walks().get(id)?.c, site = state.result;
         if (c && site) { const q = toScreen(dzAffine(site), c[0], c[1]), sz = map.getSize(); if (q[0] < 60 || q[1] < 60 || q[0] > sz.x - 60 || q[1] > sz.y - 120) map.panBy([q[0] - sz.x / 2, q[1] - sz.y / 2], { animate: false }); } }
       return; } }
   if (e.target.closest('[data-k="ph"]')) { sketch.phaseView = !sketch.phaseView; optRenderNums(); return; }
@@ -5900,7 +5939,7 @@ async function summarySheet() {
   const dpr0 = window.devicePixelRatio || 1, snap0 = map.options.zoomSnap;
   let plan, planFt;
   try {
-    if (dz.mode === 'design') setMode('sketch');
+    if (dz.mode === 'design') setMode(skTab());
     sketch.select(null);
     // As large as the window holds, drawn at twice the pixels so lines and text print crisp.
     // Framed on what's drawn (and the property lines), with a margin, inside the surveyed box; the whole box when nothing is drawn.
@@ -8250,7 +8289,7 @@ window.c2r = { state, map, makers: MAKERS, dz, get v3() { return v3; }, flow }; 
 // ---------- Interface: task colours, hover help, tool notes, settings drawer ----------
 document.body.dataset.mode = dz.mode || 'existing';
 initTips();
-for (const [id, m] of [['sk-hint', 'sketch'], ['dg-hint', 'diagram'], ['tool-hint', 'design']]) coachFrom($(id), m);
+for (const [id, m] of [['sk-hint', ['sketch', 'planning']], ['dg-hint', 'diagram'], ['tool-hint', 'design']]) coachFrom($(id), m);
 {
   const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === '1'; } catch { return d; } };
   const setPref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* ignore */ } };

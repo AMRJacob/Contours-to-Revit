@@ -17,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
   <link rel="stylesheet" href="lib/leaflet-draw/leaflet.draw.css">
-  <link rel="stylesheet" href="css/app.css?v=0.99.1">
+  <link rel="stylesheet" href="css/app.css?v=0.100.0">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231c2226'/%3E%3Cpath d='M5 22c5-6 9 2 14-4s8-2 8-2M5 15c5-5 9 2 14-3s8-3 8-3' stroke='%23e08a2e' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -65,6 +65,7 @@
         <button role="tab" class="mode" data-mode="design" aria-selected="false" data-tip="mode-design"><svg class="mode-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h6v-4h6v-4h6"/><path d="M3 21h18" opacity=".6"/></svg><span>Site design</span></button>
         <button role="tab" class="mode" data-mode="sketch" aria-selected="false" data-tip="mode-sketch"><svg class="mode-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9" opacity=".6"/></svg><span>Sketch</span></button>
         <button role="tab" class="mode" data-mode="diagram" aria-selected="false" data-tip="mode-diagram"><svg class="mode-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18C8 9 13 8 19 8"/><path d="M15 5l4 3-4 4"/></svg><span>Diagram</span></button>
+        <button role="tab" class="mode mode-slim" data-mode="planning" aria-selected="false" data-tip="mode-planning"><svg class="mode-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20C9 17 8 9 21 6"/><path d="M4 8h5v4H4zM11 3h4v4h-4zM14 14h5v5h-5z" opacity=".7"/></svg><span>Planning</span></button>
       </nav>
 
       <details class="step existing-only" id="step-site" data-art="site" open data-tone="site">
@@ -282,7 +283,7 @@
           <p><strong>Survey the existing site first.</strong> Sketches sit on that site — switch to <em>Existing site</em>, draw a boundary and click Survey the site.</p>
         </div>
         <div id="sk-body" hidden>
-          <details class="step" open data-tone="tools" data-art="sketch">
+          <details class="step" id="step-sketch" open data-tone="tools" data-art="sketch">
             <summary data-tip="sketch"><span class="num">1</span><span class="st-title">Sketch</span><span class="st-sum">live totals</span></summary>
             <div class="step-body">
               <p class="hint coach-src" id="sk-hint"></p>
@@ -778,6 +779,6 @@
   <script src="lib/proj4.js"></script>
   <script src="lib/geotiff.js"></script>
   <script src="lib/jszip.min.js"></script>
-  <script type="module" src="js/app.js?v=0.99.1"></script>
+  <script type="module" src="js/app.js?v=0.100.0"></script>
 </body>
 </html>

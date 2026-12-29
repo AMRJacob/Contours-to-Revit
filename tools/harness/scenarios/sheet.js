@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path');
 module.exports = async ({ page, shot, time, log, errors, out }) => {
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
-  await page.click('.mode[data-mode="sketch"]');
+  await page.click('.mode[data-mode="planning"]');
   await page.evaluate(() => {
     const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box, X = (b.xmin + b.xmax) / 2, Y = (b.ymin + b.ymax) / 2, p = (x, y) => [X + x * f, Y + y * f];
     const m = JSON.parse(S.getPlan());

@@ -1,7 +1,7 @@
 // Parking along a road: 90° on one side, parallel on the other, clear of a side road, a lot and the ends; counts, take-off, curbs, homes and walk behind it.
 module.exports = async ({ page, shot, time, log, errors }) => {
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
-  await page.click('.mode[data-mode="sketch"]');
+  await page.click('.mode[data-mode="planning"]');
   await page.evaluate(() => {
     const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box, X = (b.xmin + b.xmax) / 2, Y = (b.ymin + b.ymax) / 2, p = (x, y) => [X + x * f, Y + y * f], m = JSON.parse(S.getPlan());
     m.drives = [{ id: 'r1', w: 24, r: 15, walkL: 5, culR: 40, pts: [p(-200, 0), p(150, 0)] }, { id: 'r2', w: 20, r: 15, pts: [p(-40, -120), p(-40, 0)] }];

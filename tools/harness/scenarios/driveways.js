@@ -2,7 +2,7 @@
 // that side has no parking along; area in impervious and the take-off; too short shows amber; plan, 3D, undo.
 module.exports = async ({ page, shot, log, errors }) => {
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
-  await page.click('.mode[data-mode="sketch"]');
+  await page.click('.mode[data-mode="planning"]');
   await page.evaluate(() => {
     const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box, X = (b.xmin + b.xmax) / 2, Y = (b.ymin + b.ymax) / 2, p = (x, y) => [X + x * f, Y + y * f], m = JSON.parse(S.getPlan());
     m.drives = [{ id: 'r1', w: 24, r: 15, walkL: 5, walkR: 5, pts: [p(-200, 0), p(200, 0)] }];

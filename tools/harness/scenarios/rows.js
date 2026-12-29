@@ -3,7 +3,7 @@
 module.exports = async ({ page, shot, time, log, errors, timings }) => {
   const box = await page.locator('#map').boundingBox();
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
-  await page.click('.mode[data-mode="sketch"]');
+  await page.click('.mode[data-mode="planning"]');
   await page.evaluate(() => { const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box, X = (b.xmin + b.xmax) / 2, Y = (b.ymin + b.ymax) / 2, p = (x, y) => [X + x * f, Y + y * f], m = JSON.parse(S.getPlan()); m.drives = [{ id: 'r1', w: 24, r: 20, walkL: 5, pts: [p(-300, 0), p(50, 0), p(300, 0)] }]; S.setPlan(JSON.stringify(m)); S.select({ kind: 'drive', id: 'r1' }); });
   const at = async (x, y) => { const q = await page.evaluate(([x, y]) => { const S = window.__c2r.sketch, f = S._perFt(), b = window.__c2r.state.result.box; return window.__c2r.toScreen([(b.xmin + b.xmax) / 2 + x * f, (b.ymin + b.ymax) / 2 + y * f]); }, [x, y]); return [box.x + q[0], box.y + q[1]]; };
   // Every row home: distance of its centre from road r1's centreline, in feet.

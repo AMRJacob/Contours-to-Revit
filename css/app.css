@@ -726,16 +726,18 @@ kbd { font: 600 10.5px/1 var(--mono, monospace); border: 1px solid var(--line); 
 body { --mode: #2b7a68; }
 body[data-mode="design"]  { --mode: #a8641f; }
 body[data-mode="sketch"]  { --mode: #4f52c4; }
+body[data-mode="planning"] { --mode: #5c7a22; }
 body[data-mode="diagram"] { --mode: #b8406f; }
 .mode[data-mode="existing"] { --c: #2b7a68; } .mode[data-mode="design"] { --c: #a8641f; }
-.mode[data-mode="sketch"] { --c: #4f52c4; } .mode[data-mode="diagram"] { --c: #b8406f; }
+.mode[data-mode="sketch"] { --c: #4f52c4; } .mode[data-mode="diagram"] { --c: #b8406f; } .mode[data-mode="planning"] { --c: #5c7a22; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body { --mode: #5cc0a8; }
   :root:not([data-theme="light"]) body[data-mode="design"] { --mode: #e0a05a; } :root:not([data-theme="light"]) body[data-mode="sketch"] { --mode: #9a9af0; }
   :root:not([data-theme="light"]) body[data-mode="diagram"] { --mode: #ec8ab2; }
   :root:not([data-theme="light"]) .mode[data-mode="existing"] { --c: #5cc0a8; } :root:not([data-theme="light"]) .mode[data-mode="design"] { --c: #e0a05a; }
+  :root:not([data-theme="light"]) body[data-mode="planning"] { --mode: #b5cc6a; } :root:not([data-theme="light"]) .mode[data-mode="planning"] { --c: #b5cc6a; }
   :root:not([data-theme="light"]) .mode[data-mode="sketch"] { --c: #9a9af0; } :root:not([data-theme="light"]) .mode[data-mode="diagram"] { --c: #ec8ab2; } }
 :root[data-theme="dark"] body { --mode: #5cc0a8; } :root[data-theme="dark"] body[data-mode="design"] { --mode: #e0a05a; }
-:root[data-theme="dark"] body[data-mode="sketch"] { --mode: #9a9af0; } :root[data-theme="dark"] body[data-mode="diagram"] { --mode: #ec8ab2; }
+:root[data-theme="dark"] body[data-mode="sketch"] { --mode: #9a9af0; } :root[data-theme="dark"] body[data-mode="diagram"] { --mode: #ec8ab2; } :root[data-theme="dark"] body[data-mode="planning"] { --mode: #b5cc6a; }
 
 .app { position: relative; }
 .panel-bg, .panel-art { position: absolute; left: 0; top: 0; bottom: 0; width: 400px; pointer-events: none; z-index: 0; }
@@ -744,7 +746,7 @@ body[data-mode="diagram"] { --mode: #b8406f; }
   -webkit-mask: url(../img/art-existing.svg) center bottom / 100% auto no-repeat, linear-gradient(to top, #000 35%, transparent 92%);
   -webkit-mask-composite: source-in; mask: url(../img/art-existing.svg) center bottom / 100% auto no-repeat, linear-gradient(to top, #000 35%, transparent 92%); mask-composite: intersect; }
 body[data-mode="design"] .panel-art { -webkit-mask-image: url(../img/art-design.svg), linear-gradient(to top, #000 35%, transparent 92%); mask-image: url(../img/art-design.svg), linear-gradient(to top, #000 35%, transparent 92%); }
-body[data-mode="sketch"] .panel-art { -webkit-mask-image: url(../img/art-sketch.svg), linear-gradient(to top, #000 35%, transparent 92%); mask-image: url(../img/art-sketch.svg), linear-gradient(to top, #000 35%, transparent 92%); }
+body[data-mode="sketch"] .panel-art, body[data-mode="planning"] .panel-art { -webkit-mask-image: url(../img/art-sketch.svg), linear-gradient(to top, #000 35%, transparent 92%); mask-image: url(../img/art-sketch.svg), linear-gradient(to top, #000 35%, transparent 92%); }
 body[data-mode="diagram"] .panel-art { -webkit-mask-image: url(../img/art-diagram.svg), linear-gradient(to top, #000 35%, transparent 92%); mask-image: url(../img/art-diagram.svg), linear-gradient(to top, #000 35%, transparent 92%); }
 @media (prefers-color-scheme: light) { .panel-art { opacity: .11; } }
 .panel { position: relative; z-index: 1; background: transparent; }
@@ -782,7 +784,7 @@ button[data-tip], summary[data-tip], .sk-tool[data-tip], label[data-tip] { curso
   background: linear-gradient(180deg, #23292d, #1a1e21); color: #e7e4dd; border: 1px solid color-mix(in srgb, var(--mode, #888) 55%, #3c464c);
   box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05); opacity: 0; transform: translateY(3px); transition: opacity .12s, transform .12s; pointer-events: auto; }
 .tip.in { opacity: 1; transform: none; }
-.tip[data-mode="existing"] { --mode: #5cc0a8; } .tip[data-mode="design"] { --mode: #e0a05a; } .tip[data-mode="sketch"] { --mode: #9a9af0; } .tip[data-mode="diagram"] { --mode: #ec8ab2; }
+.tip[data-mode="existing"] { --mode: #5cc0a8; } .tip[data-mode="design"] { --mode: #e0a05a; } .tip[data-mode="sketch"] { --mode: #9a9af0; } .tip[data-mode="diagram"] { --mode: #ec8ab2; } .tip[data-mode="planning"] { --mode: #b5cc6a; }
 .tip-h { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid #343c41; }
 .tip-h b { color: var(--mode, #e8913f); font-size: 13px; letter-spacing: .01em; }
 .tip-keys { margin-left: auto; }
@@ -843,8 +845,9 @@ body.theme-legend {
 body.theme-legend[data-mode="design"] { --mode: #e3a456; }
 body.theme-legend[data-mode="sketch"] { --mode: #9c9cf2; }
 body.theme-legend[data-mode="diagram"] { --mode: #ee8db5; }
+body.theme-legend[data-mode="planning"] { --mode: #b9d070; }
 body.theme-legend .mode[data-mode="existing"] { --c: #5cc0a8; } body.theme-legend .mode[data-mode="design"] { --c: #e3a456; }
-body.theme-legend .mode[data-mode="sketch"] { --c: #9c9cf2; } body.theme-legend .mode[data-mode="diagram"] { --c: #ee8db5; }
+body.theme-legend .mode[data-mode="sketch"] { --c: #9c9cf2; } body.theme-legend .mode[data-mode="diagram"] { --c: #ee8db5; } body.theme-legend .mode[data-mode="planning"] { --c: #b9d070; }
 
 /* Key art: one painted scene per task, slowly drifting, dimmed toward the bottom where the menus sit. */
 body.theme-legend .panel-art { display: none; }
@@ -854,6 +857,7 @@ body.theme-legend .panel-bg::before { content: ""; position: absolute; inset: -3
 body.theme-legend[data-mode="design"] .panel-bg::before { background-image: url(../img/key-design.jpg); }
 body.theme-legend[data-mode="sketch"] .panel-bg::before { background-image: url(../img/key-sketch.jpg); }
 body.theme-legend[data-mode="diagram"] .panel-bg::before { background-image: url(../img/key-diagram.jpg); }
+body.theme-legend[data-mode="planning"] .panel-bg::before { background-image: url(../img/key-planning.jpg); }
 body.theme-legend .panel-bg::after { content: ""; position: absolute; inset: 0;
   background: radial-gradient(120% 45% at 50% 0%, color-mix(in srgb, var(--mode) 18%, transparent), transparent 70%),
     linear-gradient(180deg, rgba(6, 8, 12, 0) 0%, rgba(6, 8, 12, .18) 22%, rgba(6, 8, 12, .5) 45%, rgba(6, 8, 12, .82) 75%, #080b10 100%);
@@ -976,6 +980,7 @@ body.theme-legend .step[data-art="features"] { --art: url(../img/banner-features
 body.theme-legend .step[data-art="save"] { --art: url(../img/banner-save.svg); }
 body.theme-legend .step[data-art="sketch"] { --art: url(../img/banner-sketch.svg); }
 body.theme-legend .step[data-art="diagram"] { --art: url(../img/banner-diagram.svg); }
+body.theme-legend .step[data-art="planning"] { --art: url(../img/banner-planning.svg); }
 body.theme-legend .dz-empty { margin: 10px 14px; border: 1px solid var(--line); border-radius: 0; background: rgba(10, 13, 18, .72); backdrop-filter: blur(6px); color: var(--ink-2); }
 body.theme-legend .dz-empty strong { color: var(--brass-hi); }
 body.theme-legend .lp-ghead { font-family: var(--display); letter-spacing: .06em; font-size: 12px; }
@@ -1314,3 +1319,13 @@ body.presenting .panel-fold { display: none; }
 .slope-legend span { padding: 3px 5px; min-width: 22px; text-align: center; opacity: .92; }
 .slope-legend span:last-of-type { color: #fff; }
 .slope-legend b { background: rgba(16,18,24,.85); color: #e8e8e8; padding: 3px 5px; }
+
+/* Planning: a slim bar under the four task tabs (used now and then, so it takes little room) */
+.mode-tabs { flex-wrap: wrap; }
+.mode.mode-slim { flex: 1 0 100%; padding: 3px 8px; font-size: 12px; }
+.mode.mode-slim::after { left: 42%; right: 42%; bottom: 1px; }
+body.theme-legend .mode:nth-last-child(2) { border-right: 0; }
+body.theme-legend .mode.mode-slim { flex-direction: row; justify-content: center; gap: 7px; padding: 5px 4px; border-top: 1px solid var(--line); }
+body.theme-legend .mode.mode-slim .mode-ic { width: 15px; height: 15px; }
+body.theme-legend .mode.mode-slim::after { left: 44%; right: 44%; }
+body.theme-legend .mode.mode-slim.active::after { left: 0; right: 0; }

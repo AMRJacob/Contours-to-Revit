@@ -4,7 +4,7 @@ module.exports = async ({ page, shot, log, errors }) => {
   const box = await page.locator('#map').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
   const drag = async (a, b, c, d) => { await page.mouse.move(a, b); await page.mouse.down(); await page.mouse.move(c, d, { steps: 6 }); await page.mouse.up(); };
-  await page.click('.mode[data-mode="sketch"]');
+  await page.click('.mode[data-mode="planning"]');
   await page.keyboard.press('j'); await page.click('[data-ls="wood"]');
   await drag(cx - 60, cy - 120, cx + 100, cy + 0);
   await page.keyboard.press('Escape'); await page.waitForTimeout(150);

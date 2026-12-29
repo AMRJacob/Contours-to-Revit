@@ -65,6 +65,12 @@ Read this whole file at the start of every nightly session, then `docs/NIGHTLY-L
     summary can be shown at any year. For feasibility (cost and work by year) and for planning (what the place looks like at year 5, 15, 30).
   - The game feel, precision drawing, no-explanatory-text and no-duplicate-tools rules above still hold.
 
+- Dec 29: **Planning tab.** His words: "I think the sketch toolbar has gotten too complicated - I think we need to make a 4th tab called planning …
+  this is where we will do planning tasks like placing multiple buildings / plan out new roads etc at a large scale. Since it may only be used
+  occasionally - maybe we make it a short horizontal bar under the other 4? This would allow us to keep sketching simpler for single building
+  projects." Built in v0.100.0 (`TAB_TOOLS` in app.js). This replaces the one shared toolbar for Sketch: **Sketch stays small, for one building
+  and its lot.** New master-plan tools and card rows go in Planning (or Site design), not on the Sketch bar.
+
 ## Standing preferences (from Jacob)
 - If a figure has no primary source, say so. **Unit costs:** never invent prices. Ship cost fields empty or marked "no source – enter yours", allow import/export of his own cost table (CSV), and show which numbers are his vs. defaults. Code-based defaults (ADA, parking ratios, fire access) name their source in the hover tip.
 - No unrequested directives/next steps in UI text or in reports to him.

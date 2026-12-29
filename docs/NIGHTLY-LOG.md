@@ -1143,3 +1143,20 @@ click-to-type precision feature; noted for a later look.
 - Slope classes: the 15 % and 25 % breaks are conventions; his own breaks if he uses others.
 - Carried over: his species list, gravel / boardwalk as impervious, street-tree setback default, protected zone as drip line vs. a trunk-size
   radius, eye height for views (5.5 ft assumed), porch as impervious, his professional-control rule in his own words.
+
+## 2026-12-29 — daytime, with Jacob (v0.99.1 → v0.100.0): Planning tab
+- **Planning**: a slim bar under the four tabs. Same drawing as Sketch (inside the app both are mode `sketch`; `dz.plan` says which toolset),
+  its own colour, backdrop and banner. A project saved on Planning reopens there. Selection and view stay when switching between the two.
+- **Sketch bar 27 → 14 tools**; Planning has 13.
+
+| Tool | Sketch | Planning |
+|---|---|---|
+| Select, Dimension, Shapes, Radius, Lot, Road (named Drive in Sketch), Sidewalk, Planting, Tree | yes | yes |
+| Draw, Push/Pull, Pitch, Add point, Island | yes | by key |
+| Home, Property, View, Utility | by key (View has no key) | yes |
+| Brush, Slope, Wall, Pad, Pond, Swale, Trees, Demolish | by key | by key — on the Site design bar as before |
+
+- Every key still works from every one of these tabs and goes to the tab that has the tool. Site design's bar is unchanged.
+- A drive's card in Sketch leaves out Homes, Park and Trees @ unless that road already has them; all rows show in Planning.
+- Checks: all 45 harness scenarios pass (new: planning; 14 scenarios now start on Planning; toolbar reads the Site design bar). Looked at:
+  both bars, both cards, 1366 × 768, the classic style, phone width. Not verified: a real GPU, touch, the Revit plugin panel.

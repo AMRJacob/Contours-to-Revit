@@ -31,6 +31,7 @@ export const TIPS = {
   'mode-existing': { t: 'Existing site', b: 'Pick a site, generate ' + term('3dep', 'USGS 3DEP') + ' topography with buildings, roads and parcels, then export for Revit.' },
   'mode-design': { t: 'Site design', b: 'Sculpt proposed grades — brushes, slopes, walls, pads and swales — with live cut / fill, then export new-construction contours.' },
   'mode-sketch': { t: 'Sketch', b: 'Brainstorm on the real site: massing ' + term('solid', 'solids') + ' with live ' + term('floors', 'floor area') + ', and parking lots with live counts against your ' + term('ratios', 'ratios') + '.' },
+  'mode-planning': { t: 'Planning', b: 'The site at a large scale: roads, homes and repeated buildings, property lines and setbacks, view corridors and utilities. Same drawing as Sketch — everything shows and can be edited in both tabs.' },
   'mode-diagram': { t: 'Diagram', b: 'Site analysis and concept diagrams over a faded site — arrows, lines, regions and labels on the ground or on any block face, flat or standing up.' },
   site: { t: '1 · Site', b: 'Search a place, then drag a rectangle or click a polygon around the site (click the first point to close). Edit the boundary with the pencil tool on the map. Then set the survey detail and click Survey the site.' },
   rect: { t: 'Rectangle', b: 'Drag a box over the site.' },
@@ -118,6 +119,7 @@ export const TIPS = {
   'wall-elev': { t: 'Wall elevations', b: 'Start is where you began dragging. Leave End blank for a level top or bottom; different values make it slope. The high side is graded to TW, the low side to BW.' },
 
   // ---- Sketch
+  planning: { t: '1 · Planning', b: 'Live totals for the whole plan. Tools are on the map\'s toolbar — hover each for its keys. A key for a tool that lives in another tab goes to that tab.' },
   sketch: { t: '1 · Sketch', b: 'Live totals for what you\'ve drawn. Tools are on the map\'s toolbar — hover each for its keys. Drawing ' + term('snap', 'snaps') + '. Floors: ' + term('floors', 'how they\'re counted') + '. Accessible spaces: ' + term('ada', 'how they\'re counted') + '. Sketches save with the site and with projects.' },
   'sk-select': { t: 'Select', k: 'V', b: 'Click to edit; drag to move; ⟳ rotate, ⤡ scale; drag a corner or an edge of the selection to reshape it ('+K('Shift')+' = any direction). ' + K('Shift') + '+click a second block to join, intersect or cut the two. ' + K('Ctrl') + '+drag a point, edge or face to move it (add ' + K('Shift') + ' for up / down). ' + K('Alt') + '+drag duplicates; ' + K('Alt') + '+click a corner removes it. The lengths beside a selection are live: click one (or ' + K('Tab') + ') and type a new length; ' + K('Tab') + ' goes on to the next side. ' + K('↑ ↓') + ' floors or slide rows · ' + K('Del') + ' delete.' },
   'bool-join': { t: 'Join', b: 'One block from both: everything either covers. Overlapping floors are counted once.' },
@@ -286,7 +288,7 @@ export function coachFrom(el, mode) {
   let last = '';
   new MutationObserver(() => {
     const t = el.innerHTML.trim();
-    if (t && t !== last && !el.closest('[hidden]') && (!mode || document.body.dataset.mode === mode)) coach(t);
+    if (t && t !== last && !el.closest('[hidden]') && (!mode || [].concat(mode).includes(document.body.dataset.mode))) coach(t);
     last = t;
   }).observe(el, { childList: true, characterData: true, subtree: true });
 }

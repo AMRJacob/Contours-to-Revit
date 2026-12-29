@@ -1,4 +1,4 @@
-// One grouped map toolbar: every Site design + Sketch tool reachable from either mode, one key map with no
+// Map toolbars: every tool on Site design's grouped bar (Sketch / Planning have their own, see planning.js), one key map with no
 // duplicate letters, keys switch mode, Brush cycles, Pond draws a pad that is a pond.
 module.exports = async ({ page, shot, time, log, errors }) => {
   const box = await page.locator('#map').boundingBox();
@@ -6,15 +6,12 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
   const drag = async (x0, y0, x1, y1) => { await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move(x1, y1, { steps: 6 }); await page.mouse.up(); };
   const state = () => page.evaluate(() => ({ mode: window.__c2r.dz.mode, dz: window.__c2r.dz.tool, sk: window.__c2r.sketch.tool, pond: !!window.__c2r.dz.pondTool }));
-  await page.click('.mode[data-mode="sketch"]'); await page.waitForTimeout(300);
+  await page.click('.mode[data-mode="design"]'); await page.waitForTimeout(400);
   const bar = async () => page.$$eval('.m-bar:not([hidden]) > .sk-tool', bs => bs.map(b => ({ id: b.dataset.tool || b.dataset.xtool, mode: b.dataset.xmode || '', key: b.querySelector('kbd')?.textContent, label: b.querySelector('span')?.textContent })));
   const A = await bar();
-  log('sketch bar: ' + A.map(b => `${b.key} ${b.label}`).join(' · '));
+  log('design bar: ' + A.map(b => `${b.key} ${b.label}`).join(' · '));
   const keys = A.map(b => b.key); const dup = keys.filter((k, i) => keys.indexOf(k) !== i);
   if (dup.length) fail('duplicate keys: ' + dup.join(','));
-  await page.click('.mode[data-mode="design"]'); await page.waitForTimeout(400);
-  const B = await bar();
-  if (A.map(b => b.key).join() !== B.map(b => b.key).join()) fail('design bar layout differs from sketch bar');
   const hb = await page.$eval('.m-bar:not([hidden])', e => e.getBoundingClientRect().height);
   log(`bar height ${Math.round(hb)} px, ${A.length} tools`);
   // Every key from either mode lands on its tool and mode.
@@ -37,15 +34,15 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   if (seq.join() !== 'raise,lower,flatten,smooth') fail('brush cycle wrong: ' + seq.join());
   await page.click('.dz-bkind [data-bk="flatten"]'); if ((await state()).dz !== 'flatten') fail('brush kind chip');
   const bl = await page.$eval('.dz-bar [data-tool="brush"] span', e => e.textContent); if (bl !== 'Flatten') fail('brush label ' + bl);
-  // Proxy click from Sketch: Pond → a pad that is a pond.
+  // Pond's key from Sketch → a pad that is a pond.
   await page.click('.mode[data-mode="sketch"]'); await page.waitForTimeout(200);
-  await page.click('.m-bar:not([hidden]) [data-xtool="pond"]'); await page.waitForTimeout(300);
+  await page.keyboard.press('o'); await page.waitForTimeout(300);
   const s2 = await state(); if (s2.mode !== 'design' || s2.dz !== 'pad' || !s2.pond) fail('pond proxy: ' + JSON.stringify(s2));
   await drag(cx + 60, cy + 60, cx + 120, cy + 110); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
   const pf = await page.evaluate(() => window.__c2r.dz.design.features.at(-1)?.p.pond);
   if (!pf) fail('pond tool drew a pad that is not a pond');
   await shot('30-toolbar-design');
-  // Proxy click from Site design: Home → Sketch home tool.
+  // Proxy click from Site design: Home → the Planning tab's home tool.
   await page.click('.m-bar:not([hidden]) [data-xtool="home"]'); await page.waitForTimeout(300);
   const s3 = await state(); if (s3.mode !== 'sketch' || s3.sk !== 'home') fail('home proxy: ' + JSON.stringify(s3));
   await shot('31-toolbar-sketch');

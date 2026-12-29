@@ -4,7 +4,7 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   const box = await page.locator('#map').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
   const cell = k => page.$eval(`#ms-nums [data-k="${k}"]`, e => ({ t: e.innerText.replace(/\s+/g, ' '), tip: e.getAttribute('title') || e.dataset.tipText || '' })).catch(() => null);
-  await page.click('.mode[data-mode="sketch"]');
+  await page.click('.mode[data-mode="planning"]');
   let t = Date.now();
   await page.click('.m-bar:not([hidden]) .sk-tool[data-tool="view"]');
   await page.mouse.move(cx - 150, cy + 40); await page.mouse.down(); await page.mouse.move(cx + 50, cy + 40, { steps: 6 }); await page.mouse.move(cx + 150, cy + 40, { steps: 4 }); await page.mouse.up();

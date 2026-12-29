@@ -8,15 +8,15 @@
 // rows · R roof form (shape presets) · [ ] turn parking rows · Enter / double-click finish · Alt+drag duplicate ·
 // Alt+click a corner removes it · Ctrl+drag (Select tool) moves a point, edge or face; add Shift to move it up/down ·
 // Shift: square corners, snap rotation, free (unsnapped) push/pull.
-import { layoutLot, PARK_DEFAULTS, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.99.1';
-import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.99.1';
-import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.99.1';
-import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.99.1';
-import * as SO from './solid.js?v=0.99.1';
-import { noteGeom, WIDTHS } from './notes.js?v=0.99.1';
-import { booleanSolids } from './bool.js?v=0.99.1';
+import { layoutLot, PARK_DEFAULTS, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.100.0';
+import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.100.0';
+import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.100.0';
+import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.100.0';
+import * as SO from './solid.js?v=0.100.0';
+import { noteGeom, WIDTHS } from './notes.js?v=0.100.0';
+import { booleanSolids } from './bool.js?v=0.100.0';
 import { CODES, codeFor, spacesFor } from './parking-codes.js?v=0.51.1';
-import { componentsOf, takeoff, setSystems } from './components.js?v=0.99.1';
+import { componentsOf, takeoff, setSystems } from './components.js?v=0.100.0';
 
 const TOOLS = [
   { id: 'select', key: 'V', label: 'Select', icon: '<path d="M5 3l14 8-6 1.5L10 19z"/>' },
@@ -1876,13 +1876,11 @@ export function createSketch(ctx) {
     bar.dataset.set = sk.set;
     // Tools in groups (Building / Parking), each with its hotkey. Undo / redo are Ctrl+Z / Ctrl+Y.
     const btn = t => `<button type="button" class="sk-tool" data-tool="${t.id}" data-tip="${sk.set === 'diagram' ? 'dg' : 'sk'}-${t.id}" aria-label="${t.label}${t.key ? ` (${t.key})` : ''}">${svg(t.icon)}${t.key ? `<kbd>${t.key}</kbd>` : ''}<span>${t.label}</span></button>`;
-    // One map toolbar for Site design and Sketch (app.js gives the layout): tools of the other mode are
-    // proxies (data-xmode / data-xtool) that switch mode and tool in one click.
+    // The Sketch or Planning tab's own tools, in groups (app.js gives the layout).
     const lay = sk.set === 'sketch' && sk.layout;
     bar.classList.toggle('m-bar', !!lay);
     bar.innerHTML = (lay ? lay.map(G => `${G.g ? `<div class="sk-grp">${G.g}</div>` : ''}` + G.items.map(it => {
-      if (it.mode === 'sketch' || it.mode === '*') { const t = T.find(x => x.id === it.id); return t ? btn(t) : ''; }
-      return `<button type="button" class="sk-tool xt" data-xmode="${it.mode}" data-xtool="${it.id}"${it.tip ? ` data-tip="${it.tip}"` : ''}${it.tipText ? ` data-tip-text="${escapeHtml(it.tipText)}"` : ''} aria-label="${escapeHtml(it.label)} (${it.key})">${it.icon}<kbd>${it.key}</kbd><span>${escapeHtml(it.label)}</span></button>`;
+      const t = T.find(x => x.id === it.id); return t ? btn({ ...t, label: it.label || t.label }) : '';
     }).join('')).join('') : T.map(t => `${t.group ? `<div class="sk-grp">${t.group}</div>` : ''}${btn(t)}`).join(''))
       + (sk.set === 'diagram'
         ? `<div class="sk-fly dg-style" data-for="style" hidden><div class="dg-sws">${swatchHtml(sk.style.color)}</div>
@@ -2017,8 +2015,11 @@ export function createSketch(ctx) {
   try { if (localStorage.getItem('c2r-mt-compact') === '1') document.body.classList.add('mt-compact'); } catch { /* none */ }
   document.addEventListener('click', e => { if (e.target.closest?.('.mt-fold')) { e.preventDefault(); e.stopPropagation(); foldBars(); } }, true);
   document.addEventListener('keydown', e => { if (e.key !== '|' || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); foldBars(); });
+  /** The tool is on the tab's toolbar (Sketch and Planning each have their own; Diagram has one list). */
+  const inBar = t => sk.set !== 'sketch' || !sk.layout || sk.layout.some(G => G.items.some(x => x.id === t));
   function setTool(t) {
     if (!tools().some(x => x.id === t)) t = 'select';
+    if (!inBar(t)) { if (sk.active && ctx.openTool) { ctx.openTool(t); return; } t = 'select'; }      // a tool of the other tab (Sketch / Planning): go there
     if (t !== 'radius') sk.rpopClose?.();
     sk.tool = t; sk.draw = null; sk.hov = null;
     card();
@@ -2195,15 +2196,16 @@ export function createSketch(ctx) {
         <div class="skc-row"><span title="Width of the end and in-row planter islands">Island</span>${n('islandW', 9)}<span title="Accessible stall width, access aisle, van access aisle — 2010 ADA Standards 502.2, 502.3">Acc.</span>${n('accW', D.accW)}${n('accAisle', D.accAisle)}${n('vanAisle', D.vanAisle)}<span>ft</span></div>`; })())}`;
     }
     if (kind === 'drive') {
-      return `<div class="skc-row"><span>Road</span>${num('w', o.w || 24, 10, 60, 1)}<span>ft wide</span><span style="flex:1"></span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
+      const plan = sk.plan;      // on the Sketch tab a drive's card leaves out the road-scale rows (homes, parking along, street trees) unless it has them
+      return `<div class="skc-row"><span>${plan ? 'Road' : 'Drive'}</span>${num('w', o.w || 24, 10, 60, 1)}<span>ft wide</span><span style="flex:1"></span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
         ${gradeRow(o)}${o.gr ? (() => { const A = ctx.autoOut?.(o.id); return `<div class="skc-row"><span data-tip="road-els">EL</span><span>S</span>${num('grEl0', o.gr.el0 ?? '', -2000, 30000, 0.1, 62).replace('>', ` placeholder="${A?.z0 != null ? A.z0.toFixed(1) : ''}">`)}<span>E</span>${num('grEl1', o.gr.el1 ?? '', -2000, 30000, 0.1, 62).replace('>', ` placeholder="${A?.z1 != null ? A.z1.toFixed(1) : ''}">`)}${A && ((Number.isFinite(o.gr.el0) && Math.abs(A.z0 - o.gr.el0) > 0.05) || (Number.isFinite(o.gr.el1) && Math.abs(A.z1 - o.gr.el1) > 0.05)) ? `<span class="skc-read" style="color:#ffb15c">${A.z0.toFixed(1)} → ${A.z1.toFixed(1)}</span>` : ''}</div>`; })() : ''}${o.gr ? roadProfile(o) : ''}
         <div class="skc-row"><span title="Curb each side (left / right looking from the start, S)">Curb</span>${['curbL', 'curbR'].map(k => `<select data-k="${k}">${[['cg', 'Curb & gutter'], ['roll', 'Rollover'], ['ribbon', 'Ribbon'], ['none', 'None']].map(([v, l]) => `<option value="${v}"${(o[k] || 'cg') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
         <div class="skc-row"><span title="Centerline radius for every bend (blank = sharp corners); a bend below can have its own. Dragging a point afterwards keeps the shape as it is">Bends R</span>${num('bendR', bendOf(o) ?? '', 0, 5000, 5, 46)}<span title="Cul-de-sac at the end (E): pavement radius, blank = none">Cul-de-sac R</span>${num('culR', o.culR ?? '', 0, 200, 1, 46)}<span>ft</span></div>
-        ${(() => { const r = o.rows?.L || o.rows?.R, t = r?.t || sk.homeType, T = homeTypeOf(t); return `<details class="skc-more skc-rows" data-more="rows"${(o.rows ? sk.moreOpen?.rows !== false : sk.moreOpen?.rows) ? ' open' : ''}><summary data-tip="rows-fold">Homes</summary><div class="skc-row skc-home"><span title="A row of homes along either side. The row follows the road: move it, bend it, widen it and the homes go along; other roads and lots are kept clear">Homes</span>${homeTypes().map(q => { const sd = ['L', 'R'].filter(x => o.rows?.[x] && rowTypes(o.rows[x]).includes(q.id)), on = o.rows ? sd.length : q.id === t, mix = o.rows?.L && o.rows?.R && rowTypes(o.rows.L).join('') !== rowTypes(o.rows.R).join(''); return `<button type="button" class="hm-t${on ? ' on' : ''}" data-k="rowT" data-ht="${q.id}" data-tip="row-type" title="${q.name} · ${q.w} × ${q.d} ft">${q.id}${mix && sd.length === 1 ? `<sub>${sd[0]}</sub>` : ''}</button>`; }).join('')}<button type="button" data-k="along" data-side="L" class="${o.rows?.L ? 'on' : ''}" title="Left side">L</button><button type="button" data-k="along" data-side="R" class="${o.rows?.R ? 'on' : ''}" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button></div>
+        ${!plan && !o.rows ? '' : (() => { const r = o.rows?.L || o.rows?.R, t = r?.t || sk.homeType, T = homeTypeOf(t); return `<details class="skc-more skc-rows" data-more="rows"${(o.rows ? sk.moreOpen?.rows !== false : sk.moreOpen?.rows) ? ' open' : ''}><summary data-tip="rows-fold">Homes</summary><div class="skc-row skc-home"><span title="A row of homes along either side. The row follows the road: move it, bend it, widen it and the homes go along; other roads and lots are kept clear">Homes</span>${homeTypes().map(q => { const sd = ['L', 'R'].filter(x => o.rows?.[x] && rowTypes(o.rows[x]).includes(q.id)), on = o.rows ? sd.length : q.id === t, mix = o.rows?.L && o.rows?.R && rowTypes(o.rows.L).join('') !== rowTypes(o.rows.R).join(''); return `<button type="button" class="hm-t${on ? ' on' : ''}" data-k="rowT" data-ht="${q.id}" data-tip="row-type" title="${q.name} · ${q.w} × ${q.d} ft">${q.id}${mix && sd.length === 1 ? `<sub>${sd[0]}</sub>` : ''}</button>`; }).join('')}<button type="button" data-k="along" data-side="L" class="${o.rows?.L ? 'on' : ''}" title="Left side">L</button><button type="button" data-k="along" data-side="R" class="${o.rows?.R ? 'on' : ''}" title="Right side">R</button><button type="button" data-k="along" data-side="LR" title="Both sides">Both</button></div>
         <div class="skc-row"><span title="Spacing on centre (blank = width + 10 ft)">@</span>${num('rowOC', (r ? r.oc : sk.homeOC) ?? '', 0, 300, 1, 44).replace('>', ` placeholder="${(r ? rowEnv(r) : T).w + 10}">`)}<span>ft o.c.</span>${num('setback', (r ? r.sb : sk.homeSetback) ?? '', 0, 100, 1, 40)}<span title="Setback from back of walk / curb">ft back</span><select data-k="dw" title="Driveway to each home in this road's rows: spaces side by side, ${PARK_DEFAULTS.stallW} ft wide each (or the home type's own width), front wall to back of curb. They count as parking where the drive is at least ${PARK_DEFAULTS.stallL} ft long (the usual starting stall, not a code) and that side has no parking along">${[['', '0-car'], ['1', '1-car'], ['2', '2-car']].map(([v, l]) => `<option value="${v}"${String(o.dw || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div></details>`; })()}
-        <div class="skc-row"><span title="Stalls along the straight runs of each side (left / right looking from the start, S), clear of corners, other roads and lots; the curb, walk and homes move back behind them">Park</span>${['L', 'R'].map(q => `<select data-k="pk${q}">${[['', '—'], ['90', '90°'], ['60', '60°'], ['45', '45°'], ['0', 'Parallel']].map(([v, l]) => `<option value="${v}"${String(o.pk?.[q] ?? '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>
+        ${!plan && !o.pk ? '' : `<div class="skc-row"><span title="Stalls along the straight runs of each side (left / right looking from the start, S), clear of corners, other roads and lots; the curb, walk and homes move back behind them">Park</span>${['L', 'R'].map(q => `<select data-k="pk${q}">${[['', '—'], ['90', '90°'], ['60', '60°'], ['45', '45°'], ['0', 'Parallel']].map(([v, l]) => `<option value="${v}"${String(o.pk?.[q] ?? '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`).join('')}</div>`}
         <div class="skc-row"><span title="Sidewalk along each side (0 = none)">Walk</span>${num('walkL', o.walkL || 0, 0, 30, 1, 38)}${num('walkR', o.walkR || 0, 0, 30, 1, 38)}<span>ft wide</span></div>
-        <div class="skc-row" data-tip="street-trees"><span>Trees @</span>${num('stOc', o.stree?.oc ?? '', 0, 500, 1, 40).replace('>', ' placeholder="—">')}<span>o.c.</span>${num('stOff', o.stree?.off ?? '', 0, 100, 0.5, 36).replace('>', ` placeholder="${3 + Math.max(o.walkL || 0, o.walkR || 0)}">`)}<span>back</span><select data-k="stSides">${[['LR', 'both'], ['L', 'left'], ['R', 'right']].map(([v, l]) => `<option value="${v}"${(o.stree?.sides || 'LR') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${species().length ? `<select data-k="stSp"><option value="">—</option>${species().map(x => `<option value="${x.id}"${o.stree?.sp === x.id ? ' selected' : ''}>${escapeHtml(x.name)}</option>`).join('')}</select>` : ''}${o.stree?.oc > 0 ? `<label class="skc-chk" data-tip="street-views"><input type="checkbox" data-k="stVw"${o.stree?.vw ? ' checked' : ''}> views</label>${o.stree?.skip?.length ? `<button type="button" data-k="stFill" data-tip="street-gaps">${o.stree.skip.length} gap${o.stree.skip.length > 1 ? 's' : ''} ×</button>` : ''}` : ''}</div>
+        ${!plan && !o.stree ? '' : `<div class="skc-row" data-tip="street-trees"><span>Trees @</span>${num('stOc', o.stree?.oc ?? '', 0, 500, 1, 40).replace('>', ' placeholder="—">')}<span>o.c.</span>${num('stOff', o.stree?.off ?? '', 0, 100, 0.5, 36).replace('>', ` placeholder="${3 + Math.max(o.walkL || 0, o.walkR || 0)}">`)}<span>back</span><select data-k="stSides">${[['LR', 'both'], ['L', 'left'], ['R', 'right']].map(([v, l]) => `<option value="${v}"${(o.stree?.sides || 'LR') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${species().length ? `<select data-k="stSp"><option value="">—</option>${species().map(x => `<option value="${x.id}"${o.stree?.sp === x.id ? ' selected' : ''}>${escapeHtml(x.name)}</option>`).join('')}</select>` : ''}${o.stree?.oc > 0 ? `<label class="skc-chk" data-tip="street-views"><input type="checkbox" data-k="stVw"${o.stree?.vw ? ' checked' : ''}> views</label>${o.stree?.skip?.length ? `<button type="button" data-k="stFill" data-tip="street-gaps">${o.stree.skip.length} gap${o.stree.skip.length > 1 ? 's' : ''} ×</button>` : ''}` : ''}</div>`}
         <div class="skc-row skc-read" data-o="read"></div>
         ${more('drive', `${o.rows ? `<div class="skc-row"><span data-tip="row-mix">Pattern</span><input type="text" data-k="rowMix" maxlength="24" size="8" spellcheck="false" value="${rowTypes(Object.values(o.rows)[0]).length > 1 ? rowTypes(Object.values(o.rows)[0]).join('') : ''}" placeholder="${escapeHtml(Object.values(o.rows)[0].t)}" data-tip="row-mix"></div>` : ''}${o.pk ? `<div class="skc-row"><span title="Stall width × length along this road (blank = 9 × 18 at 90°, 8 × 22 parallel: usual starting sizes, not a code)">Stall</span>${num('pkW', o.pk.W ?? '', 5, 40, 0.5, 40).replace('>', ' placeholder="width">')}<span>×</span>${num('pkD', o.pk.D ?? '', 8, 60, 0.5, 40).replace('>', ' placeholder="length">')}<span>ft</span></div><div class="skc-row"><label class="skc-chk" data-tip="r211"><input type="checkbox" data-k="pkAda"${o.pkAda ? ' checked' : ''}> Accessible spaces (R211)</label>${o.pkAda ? `<span class="skc-read">${roadStalls(o).accReq || 0} of ${roadStalls(o).stalls.length}</span>` : ''}</div>` : ''}<div class="skc-row"><span title="Curb return where it meets a lot or another aisle, and at curb cuts">Turn radius</span>${num('r', o.r ?? 15, 0, 60, 1, 42)}<span>ft</span>
 </div>
@@ -4755,8 +4757,10 @@ export function createSketch(ctx) {
     getPlan: () => snapshot(),
     /** Area inside the property lines (sf); 0 with none. */
     boundSf: () => boundSf(),
-    /** The shared map-toolbar layout (Site design + Sketch tools in groups); rebuilds the bar. */
-    setLayout(lay) { sk.layout = lay; if (sk.set === 'sketch') { buildBar(); setTool(sk.tool); } },
+    /** The toolbar layout of the Sketch or Planning tab (tools in groups); rebuilds the bar, keeps the tool if it is on it. */
+    setLayout(lay, plan) { sk.layout = lay; sk.plan = !!plan; cardEl.dataset.sig = ''; if (sk.set === 'sketch') { if (!inBar(sk.tool)) sk.tool = 'select'; buildBar(); setTool(sk.tool); } },
+    /** The Planning toolset is on (else Sketch's). */
+    get plan() { return sk.plan; },
     setTool: t => setTool(t),
     undo: () => doUndo(), redo: () => doRedo(), canUndo: () => sk.undo.length > 0, canRedo: () => sk.redo.length > 0,
     toolList: () => TOOLS,

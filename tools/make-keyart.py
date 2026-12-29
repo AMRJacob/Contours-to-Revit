@@ -6,9 +6,12 @@ mood of a strategy game's menu backdrop. Each task gets its own scene and palett
   existing  dawn over layered hills, contour lines catching the light
   design    golden-hour terraces and graded pads
   sketch    massing blocks in evening haze
+  planning  morning over a broad valley dotted with small buildings
   diagram   twilight, with drafting geometry over the land
 Usage: python3 tools/make-keyart.py  → img/key-*.jpg
 """
+import sys
+
 import numpy as np
 from PIL import Image, ImageFilter
 from scipy import ndimage
@@ -143,7 +146,7 @@ def contour_glints(img, r, mask, prof, color, step=14, alpha=0.5):
     return img + hexc(color) * (ln * fade * alpha)[..., None]
 
 
-def blocks(img, r, pal, n=34, y0=0.55, y1=0.8):
+def blocks(img, r, pal, n=34, y0=0.55, y1=0.8, k0=1.0):
     """Massing blocks: lit tops and two shaded sides, back to front, sinking into the haze."""
     haze = hexc(pal['haze'])
     out = img.copy()
@@ -154,7 +157,7 @@ def blocks(img, r, pal, n=34, y0=0.55, y1=0.8):
     items.sort()
     for y in items:
         far = 1 - (y - y0) / (y1 - y0)
-        s = 0.35 + 0.65 * (1 - far)
+        s = (0.35 + 0.65 * (1 - far)) * k0
         cx = r.uniform(-0.05, 1.05) * W
         w = r.uniform(70, 170) * s
         d = r.uniform(40, 110) * s
@@ -239,6 +242,8 @@ SCENES = {
                            dict(y=0.52, amp=0.06, far=0.35, col='#3f2712', terrace=22, fog=0.2), dict(y=0.62, amp=0.05, far=0.1, col='#2a190b', terrace=30, fog=0.1, rim=0.65)]),
     'sketch': dict(seed=33, sun=(0.5, 0.34), pal=dict(top='#0c0e24', mid='#373a7a', low='#d7a6b5', sun='#ffc7c0', cloud='#c9b6e4', haze='#6a6aa6', rim='#e9d9ff', foot='#0a0b18', blocks=['#4b4f9a', '#5a5fb0', '#3e4285', '#6b6fc0']),
                    layers=[dict(y=0.4, amp=0.03, far=0.85, col='#3b3d78', fog=0.35), dict(y=0.46, amp=0.03, far=0.6, col='#2b2d63', fog=0.3), dict(y=0.5, amp=0.004, far=0.3, col='#1d1f4a', fog=0.1, rim=0.2)]),
+    'planning': dict(seed=58, sun=(0.36, 0.31), pal=dict(top='#10200f', mid='#4c6a2c', low='#e6d79a', sun='#fff0b8', cloud='#f1ecc4', haze='#8fa468', rim='#f3ffc4', foot='#0b1208', blocks=['#7d8f4d', '#90a45c', '#66783c', '#a8b878']),
+                     layers=[dict(y=0.38, amp=0.05, far=0.85, col='#456030', fog=0.3), dict(y=0.44, amp=0.05, far=0.6, col='#344b24', fog=0.28), dict(y=0.5, amp=0.012, far=0.3, col='#22341a', fog=0.12, rim=0.3)]),
     'diagram': dict(seed=45, sun=(0.62, 0.3), pal=dict(top='#1a0c1c', mid='#6a2c56', low='#f0b6a8', sun='#ffd1c2', cloud='#f2c0d0', haze='#9a5a84', rim='#ffd8e8', foot='#140a14'),
                     layers=[dict(y=0.4, amp=0.04, far=0.85, col='#5c2a4d', fog=0.3), dict(y=0.47, amp=0.05, far=0.6, col='#46203c', fog=0.25),
                             dict(y=0.56, amp=0.05, far=0.3, col='#30152a', fog=0.2), dict(y=0.64, amp=0.05, far=0.08, col='#200c1c', fog=0.1, rim=0.55)]),
@@ -246,6 +251,8 @@ SCENES = {
 
 if __name__ == '__main__':
     for name, S in SCENES.items():
+        if sys.argv[1:] and name not in sys.argv[1:]:
+            continue
         r = rng(S['seed'])
         pal = S['pal']
         sun = (S['sun'][0] * W, S['sun'][1] * H)
@@ -259,6 +266,9 @@ if __name__ == '__main__':
             img = contour_glints(img, r, masks[-1][0], masks[-1][1], pal['rim'], 18, 0.18)
         if name == 'sketch':
             img = blocks(img, r, pal, 46, 0.5, 0.64)
+        if name == 'planning':
+            img = contour_glints(img, r, masks[-1][0], masks[-1][1], pal['rim'], 20, 0.12)
+            img = blocks(img, r, dict(pal), 90, 0.51, 0.7, 0.42)
         if name == 'diagram':
             img = drafting(img, pal['rim'], r, 0.32)
         finish(img, r, name, pal)

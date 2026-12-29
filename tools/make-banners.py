@@ -112,6 +112,12 @@ b += '<path d="M168,42 L196,38 L204,52 L172,58 Z" opacity=".55" stroke-dasharray
 b += '<path d="M226,6 L256,6 L256,20 L240,20 L234,26 L234,20 L226,20 Z"/>'
 B['diagram'] = svg(b)
 
+# Planning: a road winding through the site with buildings along it.
+b = '<path d="M98,58 C140,50 150,20 190,24 S236,44 260,22" stroke-width="2.2"/><path d="M98,48 C134,42 146,10 190,14 S234,34 260,12" stroke-width="2.2"/>'
+for x, y, a in ((112, 26, -18), (134, 8, -30), (166, 34, 12), (188, 38, 8), (212, 46, 14), (208, 2, 14), (232, 10, 8)):
+    b += f'<rect x="{x}" y="{y}" width="14" height="10" transform="rotate({a} {x + 7} {y + 5})" opacity=".8"/>'
+B['planning'] = svg(b)
+
 for k, v in B.items():
     with open(os.path.join(OUT, f'banner-{k}.svg'), 'w') as f:
         f.write(v)

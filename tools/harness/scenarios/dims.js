@@ -7,7 +7,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   const type = async t => { for (const ch of t) await page.keyboard.press(ch === ' ' ? 'Space' : ch); };
   const near = (a, b, tol = 0.02) => Math.abs(a - b) <= tol;
   const last = k => page.evaluate(k => { const S = window.__c2r.sketch, o = S._sk.model[k].at(-1), P = o.prm?.pts || o.ctl || o.pts, f = S._perFt(); return { n: S._sk.model[k].length, L: P.map((p, i) => { const q = P[(i + 1) % P.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]) / f; }), P: P.map(p => [p[0] / f, p[1] / f]) }; }, k);
-  await page.click('.mode[data-mode="sketch"]');
+  await page.click('.mode[data-mode="planning"]');
   // 1. Drag a lot and type 120,60 with the button still down.
   await page.keyboard.press('k');
   await page.mouse.move(cx - 60, cy + 40); await page.mouse.down(); await page.mouse.move(cx + 10, cy + 90, { steps: 5 });

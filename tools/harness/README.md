@@ -23,7 +23,8 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: â
 | utilities | sewer by typed lengths, water by clicks, take-off keys |
 | perf | in-page medians: metrics, take-off, option switch, undo/redo, frame |
 | exports | existing-site DXF / CSV and proposed DXF / CSV hashes â€” compare with the previous build |
-| toolbar | one grouped map toolbar: same layout in Site design and Sketch, no duplicate keys, every key lands on its tool and mode, Brush cycle, Pond proxy, undo / redo across modes |
+| planning | Sketch and Planning tabs: every tool on at least one bar, keys go to the tab that has the tool, selection kept across the two, short drive card in Sketch, undo and a project file return to the right tab, 3D |
+| toolbar | Site design's grouped map toolbar, no duplicate keys, every key lands on its tool and mode, Brush cycle, Pond proxy, undo / redo across modes |
 | roads | L-shaped road by typed lengths, bends rounded at R 100 (checks 457 ft), homes along the rounded road with driveway lengths, impervious % and Rational Method peak Q |
 | structures | hydrants / manholes from the Utility tool, take-off counts, retype, move, delete / undo, hydrant reach check, Sketch layers in the proposed DXF |
 | dims | typed rectangle size, edge dimensions by click / Tab, placed dimensions, copy, offset, grid, spacing on a curve, stall sizes |

@@ -4,7 +4,7 @@ module.exports = async ({ page, shot, log, errors }) => {
   const box = await page.locator('#map').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
   const widths = () => page.evaluate(() => { const S = window.__c2r.sketch, f = S._perFt(); return S.model.masses.filter(m => m.home).map(m => { const P = m.prm.pts; return { w: +(Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) / f).toFixed(2), rd: !!m.rd, own: !!m.apart, c: [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2] }; }); });
-  await page.click('.mode[data-mode="sketch"]');
+  await page.click('.mode[data-mode="planning"]');
   // A road with a row of A on one side.
   await page.keyboard.press('d'); await page.mouse.click(cx - 200, cy + 120); await page.mouse.click(cx + 100, cy + 120); await page.keyboard.press('Enter'); await page.keyboard.press('v');
   await page.waitForSelector('.sk-card [data-k="along"][data-side="L"]'); await page.click('.sk-card [data-k="along"][data-side="L"]'); await page.keyboard.press('Escape');

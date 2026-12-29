@@ -3,7 +3,7 @@
 module.exports = async ({ page, shot, log, errors }) => {
   const box = await page.locator('#map').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const fail = m => { errors.push('SCENARIO: ' + m); log('FAIL ' + m); };
-  await page.click('.mode[data-mode="sketch"]');
+  await page.click('.mode[data-mode="planning"]');
   await page.keyboard.press('d'); await page.mouse.click(cx - 200, cy + 120); await page.mouse.click(cx + 100, cy + 120); await page.keyboard.press('Enter'); await page.keyboard.press('v');
   await page.waitForSelector('.sk-card [data-k="along"][data-side="L"]'); await page.click('.sk-card [data-k="along"][data-side="L"]'); await page.keyboard.press('Escape');
   await page.keyboard.press('h'); await page.mouse.click(cx - 100, cy - 160); await page.keyboard.press('Escape');
