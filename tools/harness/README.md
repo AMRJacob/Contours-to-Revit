@@ -33,7 +33,7 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: �
 | onstreet | 90° and parallel parking along a road: count, bays, homes behind it; accessible spaces by PROWAG Table R211 |
 | shared | extra home type, shared buildings |
 | sheet | summary sheet download (landscape areas by type, every table fits), Fly |
-| meeting | the owner meeting by mouse and keys only, with action counts and times (starts with a property line; 2-car drives; a playground and open space; To pond checked right after switching back; Compare differences; the strip on one row with four and five options at 1600 and 1366 px; Home fits the plan; Option E mixes two types in the rows, home mix on the Homes hover and in Compare; porches on type A) |
+| meeting | the owner meeting by mouse and keys only, with action counts and times (starts with a property line; 2-car drives; a playground and open space; To pond checked right after switching back; Compare differences; the strip on one row with four and five options at 1600 and 1366 px; Home fits the plan; Option E mixes two types in the rows, home mix on the Homes hover and in Compare; porches on type A; walks timed on the meeting plan) |
 | services | services from mains to homes (lengths, nearest main, undo, DXF), served by phase with a demand per home, hydrants / light poles every n ft along a line, rain garden |
 | phases | phase from a road's card carries its rows; one home on its own; strip and phase view; cost table and CSV by phase; typed site area |
 | padwall | pads with 0 : 1 sides: retaining wall length / face area, less earthwork, 3D, back to slopes |
@@ -45,7 +45,7 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: �
 | views | View tool: fan from a spot, open share on the plan / card / strip, a home blocking part of it, typed angle / length / bearing, a tall target at the far end, undo, options |
 | siting | a home on its own: fall tag, 0 turns it along the contours, the card's fall, 0 on a selected home, undo; ≈ (along the contours) for three homes by one click each |
 | types | editing a type resizes every copy (rows too), own homes kept, type floors / roof, type name, type first floor, undo |
-| concept | the site-first owner meeting (Dec 25): protect a row of trees, a view, a lane, homes by hand along the contours (≈, one click each), Option B into a drip line, Compare; street trees along the lane, a woodland edge with trees, a gravel trail; 3D, DXF |
+| concept | the site-first owner meeting (Dec 25): protect a row of trees, a view, a lane, homes by hand along the contours (≈, one click each), Option B into a drip line, Compare; street trees along the lane, a woodland edge with trees, a gravel trail; the lane's street trees kept out of the view, a gap clicked, the slope layer, a gathering space and a home's walk; 3D, DXF |
 | timeline | Year on the strip: phase years, veiled phases, 3D shows only what is built by then, tree growth by year, service life in the cost table and replacements by year (bars, click a year) |
 | landscape | meadow, woodland edge, gathering space: components, open space, hard surface, DXF; a line's length through the meadow |
 | porch | porch and deck per home type: every copy (rows too), porch on the wall facing the road, take-off sf, impervious (porch only), DXF layers, undo |
@@ -54,6 +54,9 @@ scenario. It exits non-zero on console errors or scenario failures (`SCENARIO: �
 | woodland | woodland edge Trees count: spread inside (plan, 3D, DXF, take-off), even spacing, crown / form, growth by year, blocks a view, undo; species palette in the Tree tool (a tree and the woodland follow its edits and growth; delete keeps sizes; undo); species CSV in / out |
 | paths | Sidewalk tool surface (gravel from the tool's options), own take-off line, mulch out of impervious, undo, DXF |
 | streettrees | street trees from a road's card: count at 40 ft o.c., setback from the centreline, one side / 10 ft back, a road through, the road moved, 3D; none inside a home's drive |
+| streetgaps | gaps in a row of street trees: the Tree tool clicks one out (and its dashed ring back), undo / redo, the road card's *views* box leaves out the trees inside a view fan (count checked against the wedge), *n gaps ×* plants them back, saved with the plan |
+| slope | Slope layer (Layers ▸ Ground & aerial): off → nothing drawn; on → classes drawn, the colour under the site centre matches its slope class; a level pad in Site design reads as the flat class; 3D ground; off again |
+| walks | walks from each home to the nearest parking and commons: straight-line lengths against an independent point-to-polygon distance, along a path (to it, along it, across) against a hand calculation, the Home tool ghost's walks, porches facing the commons (type setting), To parking / To commons off the strip until ticked, the home card row, Compare, phases by year |
 
 `run.js` opens the road card's Homes ▸ fold before older scenarios (as for a user who opened it once); a scenario exporting
 `foldsClosed = true` (meeting) starts with it closed. Playwright's `mouse.click` ignores `modifiers`: hold Alt with `keyboard.down('Alt')`.
