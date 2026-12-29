@@ -1172,7 +1172,7 @@ const LAYERS = [
   { key: 'utilLabels', label: 'Pipe size labels', swatch: '#e2e8f0' },
   { key: 'floodLabels', label: 'Flood zone labels', swatch: '#cfe0ff', sub: 'flood' },
   { key: 'labels', label: 'Labels', swatch: '#ffffff', note: 'preview · PNG · DXF' },
-  { key: 'slope', label: 'Slope', swatch: 'linear-gradient(90deg,#3d9b57,#9cc55a,#e6d34c,#e8893a,#d6402f)', note: 'map only', tip: 'slope-layer' },
+  { key: 'slope', label: 'Slope', swatch: 'linear-gradient(90deg,#3d9b57,#9cc55a,#e6d34c,#e8893a,#d6402f)', note: 'map · 3D', tip: 'slope-layer' },
   { key: 'imageFrame', label: 'Aerial image frame', swatch: '#93c5fd', note: 'DXF only' },
   { key: 'points', label: 'Grid points', swatch: '#7bd88f', note: 'DXF only' },
 ];
@@ -1319,7 +1319,7 @@ function updateLayerCounts(site) {
     labels: 'preview · PNG · DXF',
     siteImage: site ? (site.imagery ? (site.imagerySrc?.label || 'yes').replace(/ —.*$/, '') : 'none') : '',
     imageFrame: 'DXF only',
-    slope: 'map only',
+    slope: 'map · 3D',
   };
   // New site: turn on the most detailed building source that has footprints here (Microsoft, then OSM, then
   // FEMA/ORNL), the others off. A project being opened keeps the layers it was saved with.
@@ -2687,7 +2687,7 @@ const SLOPE_COLS = [[61, 155, 87], [156, 197, 90], [230, 211, 76], [232, 137, 58
 let slopeImg = null;
 function slopeSurface() {
   const site = state.result; if (!site) return null;
-  const des = dz.site === site ? dz.design : null, prop = des?.changed && dz.mode !== 'existing';
+  const des = dz.site === site ? dz.design : null, prop = des?.changed && (curView() === '3d' ? v3Surf() === 'prop' : dz.mode !== 'existing');
   return prop ? { z: des.z, ver: des.version, prop: true } : { z: site.grid.z, ver: -1, prop: false };
 }
 function slopeImage(site, S) {
@@ -7189,7 +7189,8 @@ function v3Texture(site) {
   const look = presLook(site);
   const wImg = windS.on && $('wind-ground').checked && windS.flow && windS.site === site ? windGroundImage() : null;
   const bkey = JSON.stringify(vis());
-  const key = JSON.stringify([bkey, look, wImg ? windS.gKey : '']);
+  const sS = visibility.slope ? slopeSurface() : null, sImg = sS ? slopeImage(site, sS) : null;
+  const key = JSON.stringify([bkey, look, wImg ? windS.gKey : '', sS ? `${sS.prop}|${sS.ver}` : '']);
   if (v3Tex && v3Tex.site === site && v3Tex.key === key) return v3Tex.canvas;
   // The aerial and map layers are drawn once per layer set; fades, the highlighted zone and the wind map go on a copy.
   if (!v3TexBase || v3TexBase.site !== site || v3TexBase.key !== bkey) {
@@ -7198,7 +7199,7 @@ function v3Texture(site) {
     drawMap(bc, { ...site, tinted: false, vis: vis() }, 'texture');
     v3TexBase = { site, key: bkey, canvas: bc };
   }
-  const plain = !look.fade && !look.zone && !wImg;
+  const plain = !look.fade && !look.zone && !wImg && !sImg;
   const c = plain ? v3TexBase.canvas : document.createElement('canvas');
   if (!plain) {
     c.width = v3TexBase.canvas.width; c.height = v3TexBase.canvas.height;
@@ -7215,6 +7216,12 @@ function v3Texture(site) {
       if (look.zoneFade) { g.fillStyle = white(look.zoneFade); g.fill(ring, 'evenodd'); }
       if (look.line) { g.strokeStyle = look.line; g.lineWidth = Math.max(3, Math.max(c.width, c.height) / 500); g.lineJoin = 'round'; g.stroke(ring); }
     } else if (look.fade) { g.fillStyle = white(look.fade); g.fillRect(0, 0, c.width, c.height); }   // fade toward white
+    if (sImg) {                                                   // slope classes on the 3D ground
+      const G = site.grid;
+      g.save(); g.globalAlpha = 0.5; g.imageSmoothingEnabled = false;
+      g.drawImage(sImg, (G.x0 - G.s / 2 - b.xmin) * sx, (b.ymax - (G.y0 + (G.ny - 0.5) * G.s)) * sy, G.nx * G.s * sx, G.ny * G.s * sy);
+      g.restore();
+    }
     if (wImg) {                                                   // ground wind map on the 3D ground
       const F = windS.flow;
       g.save(); g.globalAlpha = 0.62; g.imageSmoothingEnabled = true;

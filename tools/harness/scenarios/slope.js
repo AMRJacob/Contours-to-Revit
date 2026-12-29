@@ -30,6 +30,9 @@ module.exports = async ({ page, shot, log, errors }) => {
   // flat class is green: green channel the strongest
   if (!(pad[3] > 0 && pad[1] >= pad[0] && pad[1] >= pad[2])) fail('the pad reads as the flat (green) class');
   await shot('sl2-design');
+  await page.click('.tab[data-view="3d"]'); await page.waitForTimeout(1800); await shot('sl3-3d');
+  const t3 = await page.evaluate(() => !!window.__c2r.v3Tex?.());
+  await page.click('.tab[data-view="map"]'); await page.waitForTimeout(300);
   // Off again.
   await page.locator('.layers-panel .lp-row[data-key="slope"] input').uncheck(); await page.waitForTimeout(200);
   r = await px(); if (r.n) fail('cleared when switched off');
