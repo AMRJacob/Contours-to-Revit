@@ -1123,7 +1123,8 @@ click-to-type precision feature; noted for a later look.
 
 ### Sources
 - 2010 ADA Standards for Accessible Design, 403.3 (walking surface running slope not steeper than 1:20, cross slope not steeper than 1:48)
-  and 405.2 (ramp running slope not steeper than 1:12) — the slope layer's first three breaks. https://www.ada.gov/law-and-regs/design-standards/2010-stds/
+  and 405.2 (ramp running slope not steeper than 1:12) — the slope layer's first three breaks; text checked tonight on the U.S. Access
+  Board's copy, chapter 4: https://www.access-board.gov/ada/chapter/ch04/
 - Looked at for cited growth defaults by species, not used: USDA Forest Service Urban Tree Database (McPherson, van Doorn, Peper 2016,
   PSW-GTR-253; data RDS-2016-0005) — growth equations by species and climate region. Which region covers Hot Springs and the coefficients were
   not checked tonight, so nothing ships from it. https://research.fs.usda.gov/treesearch/52933 · https://www.fs.usda.gov/rds/archive/Product/RDS-2016-0005
