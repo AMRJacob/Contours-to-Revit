@@ -1038,3 +1038,107 @@ night 9 is not in `rebuild()` itself; not chased further.
 - Street-tree setback default (walk + 3 ft as built).
 - Carried over: protected zone as drip line vs. a trunk-size radius (needs a cited method), eye height for views (5.5 ft assumed), whether a
   porch counts as impervious, his professional-control rule in his own words.
+
+## 2026-12-28 — night 11 (v0.98.0 → v0.99.1)
+Run started 22:41 CST Dec 28 (04:41 UTC). Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated. The
+repo was already cloned in the workspace and level with origin/main (`4a8a932`); the add_repo tool was not offered in this session.
+
+### What changed
+- **Slope layer** (A): Layers ▸ Ground & aerial ▸ *Slope* shades the ground in six classes — under 2 %, 2–5 %, 5–8.33 %, 8.33–15 %, 15–25 %,
+  over 25 %. Breaks 2 % and 5 % from the 2010 ADA Standards 403.3 (cross slope 1:48, running slope 1:20) and 8.33 % from 405.2 (ramp 1:12);
+  15 % and 25 % are drawing conventions — all named in the hover tip. It reads the proposed grade wherever that is shown (Site design, Sketch
+  over a graded design, 3D *Proposed*), else the existing ground, and follows grading edits (at most every 200 ms). Drawn on the plan under the
+  design and the Sketch, and on the 3D ground; a legend sits by the scale bar (hover a colour: that class's share of the ground). Off by default;
+  not in exports. The Site design readout under the cursor now also gives the slope there (`… · 14.2 % slope`).
+- **Gaps in street trees** (E, the view case from night 10): with the Tree tool, a click on a street tree takes it out of its row; the gap shows
+  as a dashed ring while the Tree tool is on, and a click on the ring plants it back. Undoable, saved with the plan (`stree.skip`, by side and
+  slot, so gaps stay put when the road moves). The road card gets *views* (leave out every street tree whose crown reaches a view fan — the spots
+  show as blue rings) and *n gaps ×* (plant every clicked gap back). The woodland card gets the same *views* box; the take-off counts the trees
+  left.
+- **Walks** (A / E, new): each home's walk to the nearest **parking** (a lot, a bay along a road, or its own drive = 0) and the nearest
+  **commons** (community building, pavilion, gathering space, playground, community garden, dog park). It goes along the sidewalks, trails and
+  roads where there are any (lines joined where they cross or where an end comes within 30 ft of another line), from the home to its nearest
+  point on a path, along it, then across to the target — straight across when the target is nearer than the nearest path. Built by the year
+  shown, like everything else. Shown: a *Walk P … ⌂ …* row on the home card; the routes drawn dashed (blue parking, gold commons) with their
+  lengths while a home is selected; the same live on the Home tool's ghost before a home is placed; *To parking* / *To commons* (farthest
+  home, average in the hover) in Compare and on the summary sheet, and on the strip once ticked in its right-click list (they start off there,
+  so the strip still fits one row at 1366 px); a click on either selects the farthest home. Only measured lengths — no limit or target ships.
+- **Porch faces** (B): per home type in the Home tool ▾ (`→ road` / `→ commons`): the porch goes on the wall nearer the commons instead of the
+  road (the deck opposite). For pocket-neighbourhood layouts around a shared green.
+
+### Controls moved / added (all existing functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| Slope layer + legend | — | Layers ▸ Ground & aerial ▸ Slope; legend by the scale bar |
+| Slope under the cursor | — | Site design readout |
+| Street tree gap | — | Tree tool: click a street tree / its ring |
+| Keep views clear | — | road card (street trees) and woodland card: *views* |
+| Plant gaps back | — | road card: *n gaps ×* |
+| Walks | — | home card row; plan while selected; Home tool ghost; Compare, sheet; strip by right-click |
+| Porch faces | road only | Home tool ▾ type editor: → road / → commons |
+
+### Ease-of-use run
+Owner meeting (`meeting`, 1366 × 768, run alone at the start on v0.98.0; actions / ms): property line 8 / 431 · road 9 / 630 · homes 3 / 347 ·
+parking along 1 / 222 · drives 1 / 135 · main 5 / 313 · services + hydrants 7 / 482 · community + lot 6 / 467 · playground 4 / 515 · pond 3 /
+1,561 · B swing road 4 / 931 · C swap type 2 / 310 · D bigger pond 4 / 873 · compare 1 / 238 · back to A 1 / 400 · fit 2 / 426 · E mix 4 / 711 ·
+F porches 7 / 398 (the pond and option steps include fixed waits in the scenario). Same steps pass on v0.99.1; walks on that plan (56 homes) take
+~0.6 ms after a change; farthest home to the commons 701 ft.
+Site-first (`concept`, v0.98.0 alone): protect 2 / 631 · view 2 / 447 · lane 5 / 204 · 8 homes by hand 12 / 488 · B into a drip line 4 / 230 ·
+compare 1 / 183 · back to A 1 / 229 · street trees 4 / 183 · woodland 10 / 499 · gravel trail 8 / 223; **new tonight (v0.99.1, run alone
+earlier in the night): views kept clear 4 / 262 (Views 0 % → 24 %) · one street tree out 3 / 154 · slope layer 2 / 240 · gathering space 5 /
+390 · a home's walk 3 / 154 (⌂ 113 ft along the lane).**
+Found: (1) the street trees closing the view had no answer (fixed: *views* box, gaps); (2) the steepness of the ground could only be read from
+contour spacing — on this synthetic site 47 % of the ground is 8.33–15 %, which the contours don't say at a glance (fixed: Slope layer and
+shares); (3) the "gathering spot" in the concept meeting was only a view point, so nothing said how far the homes were from it or from
+parking (fixed: walks; the scenario now draws a gathering space); (4) after drawing an area it stays selected and its edge dimensions sit over
+small homes nearby — a click meant for a home opened the dimension box instead (needed Esc first). Not changed: the dimension labels are the
+click-to-type precision feature; noted for a later look.
+
+### Checks
+- All 44 harness scenarios pass with no console errors (new: streetgaps, slope, walks; added to: concept, meeting). In the first full run
+  `dims` failed on typing timing with three running at once and passed alone (as on nights 7–10); the final full run on v0.99.1's files passed
+  all 44.
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to v0.98.0 on the synthetic site with an empty Sketch
+  (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c / 9098e3c68bbf).
+- Numbers checked in the scenarios: street trees 30 → one click 29 (take-off 29) → ring 30 → undo / redo 30 / 29; *views* removed exactly the
+  5 trees whose 25 ft crowns reach the 30° × 320 ft fan (independent wedge test) and the view went 18 % → 100 %; woodland of 40 with *views*
+  → 14 left, take-off 14; slope at the site centre 14.17 % drawn in the 8.33–15 % colour, a level pad drawn flat, class shares add to 100 %;
+  walks straight-line equal to an independent point-to-polygon distance (to 0.01 ft) for three homes, along a path equal to a hand
+  calculation (to the path + along + across: 360.3 / 177.3, 240.4 / 299.8, 120.4 / 419.1 ft); a lot in a later phase is not parking at an
+  earlier year; porches of all three homes moved to the wall facing the commons; the farthest home selected by a click on To commons.
+- In-page medians (ms), v0.98.0 / v0.99.1 alternated: metrics 4.4 / 4.5, 4.2 / 4.5 · take-off 0.7 / 0.6, 0.6 / 0.6 · option switch 23.9 / 22.2,
+  21.6 / 20.4 · undo + redo 7.2 / 5.1, 5.3 / 6.6 · frame 27.9 / 27.5, 28.1 / 25.5 — same within noise.
+- Screenshots looked at: slope layer on the existing ground, in Site design under a pad, and in 3D; the legend; street-tree gaps and the view
+  fan with rings; a selected home's walks (straight and along a path); the Home tool ghost's walks; the concept plan with slope, gathering
+  space and a home's walk.
+- Not verified: the live site with real lidar / USGS / imagery, a real GPU, touch, the Revit plugin, the sheet on paper, Cmd on a Mac, the
+  slope layer over a polygon (masked) survey, walks on a site with many crossing roads (tested: one path, one lane).
+
+### Ship
+- Pushed to main (checks passed): v0.99.0 at `882f18b`, then v0.99.1 at `471aed9` (origin/main had nothing new). Between them `1f5c8bd` was
+  on main for a few minutes without its version stamp (the bump commit was missed and added right after). The `nightly-2026-12-28` tag push
+  was cut off by the session's git proxy and the API route is refused (HTTP 403), same as nights 1–10. Rollback point: `4a8a932` (before
+  tonight, v0.98.0). The live site could not be opened from this session (the fetch needed a permission no one was there to give), so the
+  deploy itself is not verified.
+
+### Sources
+- 2010 ADA Standards for Accessible Design, 403.3 (walking surface running slope not steeper than 1:20, cross slope not steeper than 1:48)
+  and 405.2 (ramp running slope not steeper than 1:12) — the slope layer's first three breaks. https://www.ada.gov/law-and-regs/design-standards/2010-stds/
+- Looked at for cited growth defaults by species, not used: USDA Forest Service Urban Tree Database (McPherson, van Doorn, Peper 2016,
+  PSW-GTR-253; data RDS-2016-0005) — growth equations by species and climate region. Which region covers Hot Springs and the coefficients were
+  not checked tonight, so nothing ships from it. https://research.fs.usda.gov/treesearch/52933 · https://www.fs.usda.gov/rds/archive/Product/RDS-2016-0005
+- No costs, sizes, growth rates or walk limits ship. The 30 ft join distance for paths and the 15 % / 25 % slope breaks are drawing
+  conventions chosen here, named in the tips.
+
+### Next
+- Dimension labels of a selected area covering nearby small objects (finding 4).
+- Plant growth defaults by species only with a cited source (the Urban Tree Database above is a candidate once its region and coefficients are
+  checked).
+- Vertical curves and swale ↔ pond sizing only with cited methods.
+
+### Needs Jacob
+- Whether walks should count walking across open ground or only along paths (as built: along paths, straight when the target is nearer than
+  the nearest path), and which buildings count as commons (as built: community building and pavilion; mail kiosk and laundry not).
+- Slope classes: the 15 % and 25 % breaks are conventions; his own breaks if he uses others.
+- Carried over: his species list, gravel / boardwalk as impervious, street-tree setback default, protected zone as drip line vs. a trunk-size
+  radius, eye height for views (5.5 ft assumed), porch as impervious, his professional-control rule in his own words.

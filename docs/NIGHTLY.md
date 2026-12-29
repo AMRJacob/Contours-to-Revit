@@ -137,12 +137,13 @@ default per species is still open). (E) **woodland edge with trees** (count spre
 out of impervious), **street trees along a road** (road card: every n ft, set back, sides, species; skip other roads, cul-de-sacs and home
 drives), **New trees** on the summary sheet — done.
 
-Status after night 11 (v0.99.0): (A) **Slope layer** (Layers ▸ Ground & aerial ▸ Slope: classes < 2 / 5 / 8.33 / 15 / 25 % / over — the first
+Status after night 11 (v0.99.1): (A) **Slope layer** (Layers ▸ Ground & aerial ▸ Slope: classes < 2 / 5 / 8.33 / 15 / 25 % / over — the first
 three from the 2010 ADA Standards 403.3 / 405.2, the last two drawing conventions; proposed grade where shown, else existing; plan, 3D ground,
 legend by the scale bar; slope % in the Site design readout); **gaps in street trees** (Tree tool: click a street tree out, click its ring back;
 road card *views* keeps every view fan clear; *n gaps ×* plants them back); **walks** from each home to the nearest parking and commons —
 along sidewalks, trails and roads where there are any — on the home card, drawn while a home is selected and on the Home tool's ghost before it
-is placed, *To parking* / *To commons* in Compare and the sheet (on the strip by right-click). (B) **porch faces road or commons** per home
+is placed, *To parking* / *To commons* in Compare and the sheet (on the strip by right-click; a click on either selects the farthest home);
+**woodland edge keeps views clear** too; the slope legend gives each class's share of the ground. (B) **porch faces road or commons** per home
 type — done.
 
 1. **Interface overhaul (first, and revisited every night).**
