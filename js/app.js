@@ -5560,8 +5560,8 @@ function metricCells(m) {
     if (m.fhOut != null) cells.push(['fh', 'Hydrants', m.fhOut ? `${fmt(m.fhOut, 0)} out` : 'ok', m.fhOut ? 'bad' : 'ok']);
   }
   if (m.walk) { const U = u === 'm' ? 'm' : 'ft', f = v => v == null ? '—' : `${fmt(u === 'm' ? v * 0.3048 : v, 0)} ${U}`, tip = 'Farthest walk from a home (along the paths and roads where there are any), ';
-    if (m.walk.park != null) cells.push(['walkP', 'To parking', f(m.walk.park), '', `${tip}to parking: a lot, a bay along a road, or its own drive · average ${f(m.walk.parkAvg)}`]);
-    if (m.walk.com != null) cells.push(['walkC', 'To commons', f(m.walk.com), '', `${tip}to the commons: community building, pavilion, gathering space, playground, garden, dog park · average ${f(m.walk.comAvg)}`]); }
+    if (m.walk.park != null) cells.push(['walkP', 'To parking', f(m.walk.park), '', `${tip}to parking: a lot, a bay along a road, or its own drive · average ${f(m.walk.parkAvg)} · click: that home`]);
+    if (m.walk.com != null) cells.push(['walkC', 'To commons', f(m.walk.com), '', `${tip}to the commons: community building, pavilion, gathering space, playground, garden, dog park · average ${f(m.walk.comAvg)} · click: that home`]); }
   if (m.phHomes) cells.push(['ph', 'Homes by phase', m.phHomes.join(' · '), sketch.phaseView ? 'on' : '']);
   if (m.blocks > (m.units || 0)) cells.push(['blocks', 'Other bldgs', fmt(m.blocks - (m.units || 0), 0), '']);
   if (m.gfa) cells.push(['gfa', 'Floor area', optArea(u === 'm' ? m.gfa * 0.092903 : m.gfa, u), '']);      // (kept in sf)
@@ -5692,6 +5692,11 @@ optEl.addEventListener('dblclick', e => { const b = e.target.closest('.opt-chip'
 document.addEventListener('mousedown', e => { if (!e.target.closest('#mstrip')) { $('opt-menu').hidden = true; $('opt-cmp-pop').hidden = true; $('cost-pop').hidden = true; $('q-pop').hidden = true; $('ms-pick').hidden = true; } });
 // Click Impervious / Peak Q on the strip: the Rational Method inputs (the user's own C and i; nothing built in).
 $('ms-nums').addEventListener('click', e => {
+  { const w = e.target.closest('[data-k="walkP"], [data-k="walkC"]');           // the home with the farthest walk: selected and brought into view
+    if (w) { const k = w.dataset.k === 'walkP' ? 'park' : 'com'; let id = null, far = -1; for (const [hid, v] of sketch.walks()) if (v[k] && v[k].d > far) { far = v[k].d; id = hid; }
+      if (id) { if (document.body.dataset.mode !== 'sketch') document.querySelector('.mode[data-mode="sketch"]')?.click(); sketch.select({ kind: 'mass', id }); const c = sketch.walks().get(id)?.c, site = state.result;
+        if (c && site) { const q = toScreen(dzAffine(site), c[0], c[1]), sz = map.getSize(); if (q[0] < 60 || q[1] < 60 || q[0] > sz.x - 60 || q[1] > sz.y - 120) map.panBy([q[0] - sz.x / 2, q[1] - sz.y / 2], { animate: false }); } }
+      return; } }
   if (e.target.closest('[data-k="ph"]')) { sketch.phaseView = !sketch.phaseView; optRenderNums(); return; }
   if (e.target.closest('[data-k="year"]')) {          // the year shown: slider, and the year each phase is built
     const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true; if (p.hidden) return;

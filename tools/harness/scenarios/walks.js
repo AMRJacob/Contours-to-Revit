@@ -70,6 +70,10 @@ module.exports = async ({ page, shot, log, errors }) => {
   const strip1 = await page.$eval('#ms-nums', e => e.dataset.text); log('strip ticked: ' + strip1);
   const far = Math.max(...chk.map(c => c.park)), farC = Math.max(...chk.map(c => c.com));
   if (!strip1.includes(`TO PARKING ${Math.round(far)} ft`.toUpperCase()) && !new RegExp(`PARKING\\s*${Math.round(far)}`).test(strip1.toUpperCase())) fail(`To parking ${Math.round(far)} ft on the strip`);
+  // Click To commons: the home farthest from the commons is selected.
+  await page.click('#ms-nums [data-k="walkC"]'); await page.waitForTimeout(200);
+  { const sel = await page.evaluate(() => window.__c2r.sketch._sk.sel?.id), want = chk.reduce((a, c) => c.com > a.com ? c : a).id; log(`farthest from the commons: ${sel} (want ${want})`); if (sel !== want) fail('clicking To commons selects the farthest home'); }
+  await page.keyboard.press('Escape');
   // Select the left home: card row and the dashed walks.
   const q = await at(-120, 0); await page.keyboard.press('v'); await page.mouse.click(box.x + q[0], box.y + q[1]); await page.waitForTimeout(200);
   const row = await page.$eval('.sk-card [data-tip="walks"]', e => e.innerText.replace(/\s+/g, ' ')).catch(() => null); log('card: ' + row);
