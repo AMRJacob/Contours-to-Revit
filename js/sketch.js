@@ -16,7 +16,7 @@ import * as SO from './solid.js?v=0.100.0';
 import { noteGeom, WIDTHS } from './notes.js?v=0.100.0';
 import { booleanSolids } from './bool.js?v=0.100.0';
 import { CODES, codeFor, spacesFor } from './parking-codes.js?v=0.51.1';
-import { componentsOf, takeoff, setSystems } from './components.js?v=0.100.0';
+import { componentsOf, takeoff, setSystems, budget } from './components.js?v=0.100.0';
 
 const TOOLS = [
   { id: 'select', key: 'V', label: 'Select', icon: '<path d="M5 3l14 8-6 1.5L10 19z"/>' },
@@ -835,6 +835,7 @@ export function createSketch(ctx) {
     if (!sk.active) return;                       // the plan only: nothing to pick or edit from here
     if (diagramOn()) { drawNotes(g); drawNoteSel(g); drawNoteDraft(g); drawSnap(g); return; }
     drawSelection(g);
+    drawGroup(g);
     drawEdgeDims(g);
     drawEdgeHover(g);
     drawRadiusHover(g);
@@ -844,6 +845,7 @@ export function createSketch(ctx) {
     drawDimDraft(g);
     drawOp(g);
     drawSnap(g);
+    if (sk.lastMove?.at && sk.typed && !sk.draw) tag(g, [sk.lastMove.at[0] + 16, sk.lastMove.at[1] + 22], `⌨ ${sk.typed}`);
   }
   /** Screen path of a ring (null if any corner is behind the camera). */
   function sPath(g, P, zf, close = true, begin = true) {
@@ -2435,6 +2437,7 @@ export function createSketch(ctx) {
   });
   cardEl.addEventListener('toggle', e => { if (e.target.classList?.contains('skc-comp')) sk.compOpen = e.target.open; }, true);
   function card() {
+    if (groupCard()) return;
     const o = findSel();
     if (!o || !sk.active || !sk.site || sk.drag || sk.draw || sk.op || (sk.set === 'sketch' && sk.tool !== 'select') || (sk.set === 'diagram' && sk.tool !== 'select' && !(sk.tool === 'label' && o.type === 'label')) || (sk.v3 && !sk.v3.visible)) { cardEl.hidden = true; return; }
     const kind = sk.sel.kind;
@@ -3554,10 +3557,11 @@ export function createSketch(ctx) {
   /** Pointer down; true when the sketch took it (so the map / 3D camera shouldn't). */
   function down(ev) {
     if (!sk.active || !sk.site) return false;
+    sk.lastMove = null; sk.typed = sk.draw ? sk.typed : '';
     if (sk.set === 'diagram') return noteDown(ev);
     const t = sk.tool;
     if (!dpop.hidden) commitDim();
-    if (t === 'select' && !ev.ctrl && !ev.alt) { const ed = edgeDimAt(ev); if (ed) { openDim(ed); return true; } }
+    if (t === 'select' && !ev.ctrl && !ev.alt && !ev.shift) { const ed = dimOver(ev); if (ed) { openDim(ed); return true; } }
     if (t === 'dim') { dimDown(ev); return true; }
     // Face tools.
     if (t === 'push' || t === 'slope' || (t === 'select' && ev.ctrl)) {
@@ -3637,13 +3641,20 @@ export function createSketch(ctx) {
       sk.sel = { kind: 'lot', id: l.id }; draw(); panel(); card(); return true;
     }
     const h = hit(ev);
-    if (!h) { sk.clickEmpty = [ev.sx, ev.sy]; return false; }
+    if (!h) {
+      if (ev.shift && !sk.v3 && t === 'select') { sk.box = { a: [ev.sx, ev.sy], b: [ev.sx, ev.sy] }; draw(); return true; }    // Shift+drag on open ground: a box takes in a group
+      sk.clickEmpty = [ev.sx, ev.sy]; return false;
+    }
+    const plain = m => m && !m.home && !m.shared;
+    if (grouped().length > 1 && !ev.shift && inGroup(h.kind, h.id)) { gStart(ev, ev.alt); return true; }   // drag one of a group: all of it moves (Alt: a copy)
     // Shift+click a second block: the two can be joined, intersected or cut (see the card).
-    if (ev.shift && !h.h && h.kind === 'mass' && sk.sel?.kind === 'mass' && h.id !== sk.sel.id) {
+    if (ev.shift && !h.h && h.kind === 'mass' && sk.sel?.kind === 'mass' && h.id !== sk.sel.id && !grouped().length && plain(massById(h.id)) && plain(findSel())) {
       sk.sel2 = sk.sel2?.id === h.id ? null : { id: h.id };
       cardEl.dataset.sig = ''; draw(); card(); return true;
     }
+    if (ev.shift && !h.h && groupable(h.kind, list(h.kind).find(o => o.id === h.id))) { gToggle(h.kind, h.id); return true; }   // Shift+click: in or out of the group
     if (!ev.shift) sk.sel2 = null;
+    if (grouped().length) sk.multi = [];
     const src = list(h.kind).find(o => o.id === h.id);
     if (ev.alt && h.h?.t === 'v') {                         // Alt+click a corner: remove it
       const P = edgePts(h.kind, src);
@@ -3671,6 +3682,181 @@ export function createSketch(ctx) {
     draw(); panel(); card();
     return true;
   }
+  // ---------------------------------------------------------------- group (Shift+click items, or Shift+drag a box, with Select)
+  // Several items move, turn, copy, retype, phase or delete together. Homes in a road's rows follow their road, so they join a group only with it.
+  const GROUP_KINDS = ['mass', 'tree', 'view', 'plant', 'lot', 'island', 'walk', 'drive', 'util', 'upt'];
+  const gObj = s => list(s.kind)?.find(o => o.id === s.id);
+  const grouped = () => (sk.multi || []).filter(s => gObj(s));
+  const inGroup = (kind, id) => (sk.multi || []).some(s => s.kind === kind && s.id === id);
+  const groupable = (kind, o) => GROUP_KINDS.includes(kind) && !!o && !(kind === 'mass' && o.rd && sk.model.drives.some(d => d.id === o.rd));
+  const gPts = (kind, o) => (kind === 'mass' ? (o.prm?.pts || o.v.map(p => [p[0], p[1]])) : o.pts || []);
+  const G_KEYS = ['pts', 'v', 'f', 'prm', 'angle', 'ctl', 'ctlSig', 'bendEff'];
+  function gSet(M) {
+    sk.sel2 = null;
+    if (M.length === 1) { sk.multi = []; sk.sel = { kind: M[0].kind, id: M[0].id }; } else { sk.multi = M; if (M.length) sk.sel = null; }
+    sk.cardFor = null; cardEl.dataset.sig = ''; draw(); panel(); card();
+  }
+  function gToggle(kind, id) {
+    const M = grouped();
+    if (!M.length && sk.sel && groupable(sk.sel.kind, findSel()) && !(sk.sel.kind === kind && sk.sel.id === id)) M.push({ kind: sk.sel.kind, id: sk.sel.id });
+    const i = M.findIndex(s => s.kind === kind && s.id === id);
+    if (i >= 0) M.splice(i, 1); else M.push({ kind, id });
+    gSet(M);
+  }
+  /** Everything with its centre inside the screen box joins the group. */
+  function gBox(b) {
+    const x0 = Math.min(b.a[0], b.b[0]), x1 = Math.max(b.a[0], b.b[0]), y0 = Math.min(b.a[1], b.b[1]), y1 = Math.max(b.a[1], b.b[1]);
+    const M = grouped(); if (!M.length && sk.sel && groupable(sk.sel.kind, findSel())) M.push({ kind: sk.sel.kind, id: sk.sel.id });
+    for (const kind of GROUP_KINDS) for (const o of list(kind) || []) {
+      if (!groupable(kind, o) || M.some(s => s.kind === kind && s.id === o.id)) continue;
+      const P = gPts(kind, o); if (!P.length) continue;
+      const q = scr(centroid(P)); if (q && q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1) M.push({ kind, id: o.id });
+    }
+    gSet(M);
+  }
+  function gCentre() { const P = []; for (const s of grouped()) P.push(...gPts(s.kind, gObj(s))); const B = bbox(P); return [(B[0] + B[2]) / 2, (B[1] + B[3]) / 2]; }
+  /** Apply fn to every point of the group (and the diagram notes drawn on its blocks). */
+  function gMap(fn, a) {
+    const ids = new Set();
+    for (const s of grouped()) { const o = gObj(s); mapObj(o, fn); if (s.kind === 'lot' && a && o.angle != null) o.angle += a; if (s.kind === 'mass') ids.add(o.id); }
+    for (const n of sk.model.notes) if (ids.has(n.mid) && n.pts) n.pts = n.pts.map(fn);
+  }
+  const gTurn = (c, a) => { const cs = Math.cos(a), sn = Math.sin(a); return ([x, y]) => [c[0] + (x - c[0]) * cs - (y - c[1]) * sn, c[1] + (x - c[0]) * sn + (y - c[1]) * cs]; };
+  function gDup() {
+    const M = [];
+    for (const s of grouped()) { const o = JSON.parse(JSON.stringify(gObj(s))); o.id = uid(); freeCopy(o); list(s.kind).push(o); M.push({ kind: s.kind, id: o.id }); }
+    sk.multi = M;
+  }
+  function gStart(ev, copy) {
+    const start = ev.xy || ev.at(0); if (!start) return;
+    before(); if (copy) gDup();
+    sk.gdrag = { start, sx: ev.sx, sy: ev.sy, copy, orig: grouped().map(s => ({ s, o: JSON.stringify(gObj(s)) })), notes: sk.model.notes.map(n => n.pts && JSON.stringify(n.pts)) };
+    draw();
+  }
+  function gRestore(g) {
+    for (const { s, o: j } of g.orig) { const o = gObj(s), O = JSON.parse(j); if (o) for (const k of G_KEYS) if (k in O) o[k] = O[k]; }
+    sk.model.notes.forEach((n, i) => { if (g.notes[i]) n.pts = JSON.parse(g.notes[i]); });
+  }
+  function gDragMove(ev) {
+    const g = sk.gdrag;
+    if (!g.moved && Math.hypot(ev.sx - g.sx, ev.sy - g.sy) < 3) return;
+    const cur = ev.xy || ev.at(0); if (!cur) return;
+    let dx = cur[0] - g.start[0], dy = cur[1] - g.start[1];
+    if (ev.shift) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
+    g.moved = true; g.d = [dx, dy]; g.at = [ev.sx, ev.sy];
+    gRestore(g); gMap(([x, y]) => [x + dx, y + dy]);
+    dragged();
+  }
+  function gUp() {
+    const g = sk.gdrag; sk.gdrag = null;
+    if (g.moved) sk.lastMove = { group: true, orig: g.orig, notes: g.notes, d: g.d, at: g.at };
+    if (g.moved || g.copy) { cardEl.dataset.sig = ''; changed(true); } else { unBefore(); card(); }
+  }
+  /** Typed move: "30<90" or "30,90" (length, angle as when drawing: 0° east, counter-clockwise), or a length alone (east). */
+  function gMoveTyped(raw) {
+    const [lenS, angS] = String(raw).split(/[<,]/), L = parseLen(lenS);
+    if (!L) return false;
+    const a = angS != null && angS.trim() !== '' && Number.isFinite(Number(angS)) ? Number(angS) * Math.PI / 180 : 0, dx = Math.cos(a) * L, dy = Math.sin(a) * L;
+    before(); gMap(([x, y]) => [x + dx, y + dy]); changed(true); return true;
+  }
+  /** The move just made, redone at a typed length ("30", or "30<90" to set the direction too). */
+  function typedMove() {
+    const lm = sk.lastMove, raw = (sk.typed || '').trim(); sk.typed = '';
+    if (!lm || !raw) return;
+    const [lenS, angS] = raw.split(/[<,]/), L = parseLen(lenS), n = Math.hypot(lm.d[0], lm.d[1]);
+    if (!L) { flash('Type a length, e.g. 30 or 30<90'); return; }
+    const a = angS != null && angS.trim() !== '' && Number.isFinite(Number(angS)) ? Number(angS) * Math.PI / 180 : null;
+    if (a == null && !n) return;
+    const ux = a == null ? lm.d[0] / n : Math.cos(a), uy = a == null ? lm.d[1] / n : Math.sin(a), dx = ux * L, dy = uy * L, f = ([x, y]) => [x + dx, y + dy];
+    if (lm.group) { gRestore(lm); gMap(f); }
+    else { const o = list(lm.one.kind).find(q => q.id === lm.one.id), O = JSON.parse(lm.orig); if (!o) return; for (const k of G_KEYS) if (k in O) o[k] = O[k]; mapObj(o, f); }
+    lm.d = [dx, dy]; cardEl.dataset.sig = ''; changed(true);
+  }
+  function gRotate(deg) { if (!Number.isFinite(deg) || !deg) return; const a = deg * Math.PI / 180; before(); gMap(gTurn(gCentre(), a), a); changed(true); }
+  function gDelete() {
+    const M = grouped(); if (!M.length) return;
+    before();
+    const roads = new Set(M.filter(s => s.kind === 'drive').map(s => s.id));
+    if (roads.size) sk.model.masses = sk.model.masses.filter(m => !roads.has(m.rd));        // a road's rows go with it
+    for (const s of M) { sk.model[LISTS[s.kind]] = list(s.kind).filter(o => o.id !== s.id); if (s.kind === 'mass') sk.model.notes = sk.model.notes.filter(n => n.mid !== s.id); }
+    sk.multi = []; sk.sel = null; changed();
+  }
+  const KIND_NAMES = { mass: ['building', 'buildings'], tree: ['tree', 'trees'], view: ['view', 'views'], plant: ['area', 'areas'], lot: ['lot', 'lots'], island: ['island', 'islands'], walk: ['path', 'paths'], drive: ['road', 'roads'], util: ['line', 'lines'], upt: ['structure', 'structures'] };
+  function groupHtml() {
+    const M = grouped(), n = {}, homes = M.map(gObj).filter(o => o?.home);
+    for (const s of M) { const o = gObj(s), k = s.kind === 'mass' ? (o.home ? 'home' : o.shared ? 'shared' : 'mass') : s.kind; n[k] = (n[k] || 0) + 1; }
+    const nm = { home: ['home', 'homes'], shared: ['shared bldg', 'shared bldgs'], ...KIND_NAMES };
+    const what = Object.entries(n).map(([k, c]) => `${c} ${nm[k][c === 1 ? 0 : 1]}`).join(' · ');
+    const np = Math.max(...phases(), 1) + 1, ph0 = M.length ? phaseOf(gObj(M[0])) : 1, same = M.every(s => phaseOf(gObj(s)) === ph0);
+    // What the group adds up to: floor area of its buildings and, where he has entered costs, their total (his costs only; contingency at his %).
+    const items = []; let gfa = 0;
+    for (const s of M) { const o = gObj(s), r = measure(s.kind, o); if (r) items.push({ cat: r.cat, o, m: r.m, ph: phaseOf(o) }); if (s.kind === 'mass') { gfa += massGfa(o); if (o.home && homeTypeOf(o.home)?.sys?.length) items.push({ cat: `sys:${o.home}`, o: {}, m: {}, ph: phaseOf(o) }); } }
+    for (const s of M) if (s.kind === 'drive') for (const m of sk.model.masses) if (m.rd === s.id) { const r = measure('mass', m); if (r) items.push({ cat: r.cat, o: m, m: r.m, ph: phaseOf(m) }); gfa += massGfa(m); }
+    setSystems(homeTypes());
+    const B = budget(takeoff(items), sk.model.costs || {}, sk.model.contingency), sum = [gfa ? `${fmtArea(gfa)} floor` : '', B.priced ? `$${Math.round(B.total).toLocaleString()}${B.unpriced ? ` · ${B.unpriced} unpriced` : ''}` : ''].filter(Boolean).join(' · ');
+    return `<div class="skc-row" data-tip="group"><b>${M.length} selected</b><span class="skc-read">${what}</span><span style="flex:1"></span><button type="button" data-g="dup" data-tip="group-copy">Copy</button><button type="button" data-g="del" title="Delete all (Del)">🗑</button></div>
+      ${sum ? `<div class="skc-row"><span class="skc-read" data-o="gsum" data-tip="group-sum">${sum}</span></div>` : ''}
+      <div class="skc-row"><span>Move</span><input type="text" data-g="mv" placeholder="20<90" style="width:64px" data-tip="group-move"><span>Turn</span><button type="button" data-g="rot" data-a="15" title="15° counter-clockwise">↺</button><input type="text" data-g="ra" placeholder="°" style="width:40px" data-tip="group-turn"><button type="button" data-g="rot" data-a="-15" title="15° clockwise">↻</button></div>
+      ${homes.length ? `<div class="skc-row skc-home"><span>Homes</span>${homeTypes().map(t => `<button type="button" class="hm-t${homes.every(h => h.home === t.id) ? ' on' : ''}" data-g="ht" data-ht="${t.id}" title="${escapeHtml(t.name || t.id)} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}</div>` : ''}
+      <div class="skc-row"><span>Phase</span><span class="skc-ph" data-tip="phase">${Array.from({ length: np }, (_, i) => `<button type="button" data-g="ph" data-ph="${i + 1}" class="${same && ph0 === i + 1 ? 'on' : ''}">${i + 1}</button>`).join('')}</span></div>`;
+  }
+  function groupCard() {
+    const M = grouped();
+    if (M.length < 2 || !sk.active || !sk.site || sk.draw || sk.op || sk.gdrag || sk.tool !== 'select' || (sk.v3 && !sk.v3.visible)) return false;
+    const sig = `group:${M.map(s => s.id).join(',')}:${JSON.stringify(M.map(s => { const o = gObj(s); return [o.home, o.ph, o.comp, o.qtyOv]; }))}:${phases().length}:${JSON.stringify(sk.model.costs || {}).length}:${sk.model.contingency}:${sk.ver}`;
+    if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = groupHtml(); }
+    cardEl.hidden = false;
+    const L0 = bar.hidden ? 78 : Math.round(bar.offsetLeft + bar.offsetWidth + 8);
+    cardEl.style.left = `${L0}px`; cardEl.style.right = 'auto'; cardEl.style.top = 'auto'; cardEl.style.bottom = `${(document.getElementById('mstrip')?.offsetHeight || 46) + 24}px`;
+    return true;
+  }
+  cardEl.addEventListener('click', e => {
+    const b = e.target.closest('button[data-g]'); if (!b || grouped().length < 2) return;
+    e.stopImmediatePropagation(); b.blur();
+    const k = b.dataset.g;
+    if (k === 'del') gDelete();
+    else if (k === 'rot') gRotate(Number(b.dataset.a));
+    else if (k === 'dup') { before(); gDup(); const d = 20 * perFt(); gMap(([x, y]) => [x + d, y - d]); cardEl.dataset.sig = ''; changed(true); }
+    else if (k === 'ht') { before(); for (const s of grouped()) { const o = gObj(s); if (o.home) retypeHome(o, b.dataset.ht); } cardEl.dataset.sig = ''; changed(); }
+    else if (k === 'ph') { before(); const p = Number(b.dataset.ph); for (const s of grouped()) gObj(s).ph = p; sk.lastPh = p; cardEl.dataset.sig = ''; changed(); }
+  }, true);
+  cardEl.addEventListener('keydown', e => {
+    const k = e.target.dataset?.g; if (!k || e.key !== 'Enter') return;
+    e.stopPropagation(); e.preventDefault();
+    const v = e.target.value; e.target.value = '';
+    if (k === 'mv') { if (!gMoveTyped(v)) flash('Type a length and angle, e.g. 20<90'); }
+    if (k === 'ra') gRotate(Number(v));
+    e.target.blur();
+  }, true);
+  function drawGroup(g) {
+    const M = grouped(); if (!M.length) { if (sk.box) drawBox(g); return; }
+    g.save(); g.strokeStyle = ORANGE; g.lineWidth = 2.5; g.setLineDash([6, 4]);
+    const all = [];
+    for (const s of M) {
+      const o = gObj(s), P = gPts(s.kind, o); all.push(...P);
+      if (s.kind === 'tree' || s.kind === 'upt') { const q = scr(P[0]); if (!q) continue; const r = Math.max(6, (s.kind === 'tree' ? (o.d || 20) / 2 * perFt() : 0) * (sk.v3 ? 1 : ctx.affine(sk.site).scale)); g.beginPath(); g.arc(q[0], q[1], r + 3, 0, Math.PI * 2); g.stroke(); continue; }
+      if (sPath(g, P, s.kind === 'mass' ? handleZ('mass', o) : undefined, closed(s.kind) || s.kind === 'mass')) g.stroke();
+    }
+    if (!sk.v3 && all.length) {     // the group's extent, faint
+      const B = bbox(all), a = scr([B[0], B[1]]), c = scr([B[2], B[3]]);
+      if (a && c) { g.setLineDash([2, 4]); g.lineWidth = 1; g.strokeStyle = 'rgba(232,145,63,.7)'; g.strokeRect(Math.min(a[0], c[0]) - 8, Math.min(a[1], c[1]) - 8, Math.abs(c[0] - a[0]) + 16, Math.abs(c[1] - a[1]) + 16); }
+    }
+    g.restore();
+    if (sk.gdrag?.d) { const d = sk.gdrag.d, q = scr(sk.gdrag.start); if (q) label(g, [q[0], q[1] - 18], `${fmtLen(Math.hypot(d[0], d[1]))} < ${Math.round(((Math.atan2(d[1], d[0]) * 180 / Math.PI) + 360) % 360)}°`); }
+    if (sk.box) drawBox(g);
+  }
+  function drawBox(g) {
+    const b = sk.box; g.save(); g.fillStyle = 'rgba(232,145,63,.08)'; g.strokeStyle = ORANGE; g.lineWidth = 1; g.setLineDash([4, 3]);
+    g.fillRect(Math.min(b.a[0], b.b[0]), Math.min(b.a[1], b.b[1]), Math.abs(b.b[0] - b.a[0]), Math.abs(b.b[1] - b.a[1]));
+    g.strokeRect(Math.min(b.a[0], b.b[0]), Math.min(b.a[1], b.b[1]), Math.abs(b.b[0] - b.a[0]), Math.abs(b.b[1] - b.a[1])); g.restore();
+  }
+  /** The selection's edge dimension under the cursor — unless a small item (a home or other building, tree, structure, view spot)
+   *  other than the selection is under it too: then the click is for that item. Tab still opens the dimensions. */
+  function dimOver(ev) {
+    const ed = edgeDimAt(ev); if (!ed) return null;
+    const h = hit(ev);
+    return h && !h.h && ['mass', 'tree', 'upt', 'view'].includes(h.kind) && !(h.kind === sk.sel?.kind && h.id === sk.sel?.id) ? null : ed;
+  }
   /** Apply fn to every XY of an object (outline, solid vertices, preset outline). */
   function mapObj(o, fn) {
     const wasRound = o.ctl && rounded(o);
@@ -3683,6 +3869,8 @@ export function createSketch(ctx) {
     if (!sk.active || !sk.site) return;
     if (sk.set === 'diagram') { noteMove(ev); return; }
     if (sk.op) { sk.op.moved = sk.op.moved || Math.hypot(ev.sx - sk.op.sx, ev.sy - sk.op.sy) > 3; if (sk.op.moved) moveOp(ev); return; }
+    if (sk.box) { sk.box.b = [ev.sx, ev.sy]; draw(); return; }
+    if (sk.gdrag) { gDragMove(ev); return; }
     const d = sk.draw;
     if (sk.tool === 'dim' && !sk.drag) { dimMove(ev); return; }
     if (d?.homeDraw) {
@@ -3723,7 +3911,7 @@ export function createSketch(ctx) {
       return;
     }
     if (!sk.drag) {                                   // hover feedback
-      const hd = sk.tool === 'select' ? edgeDimAt(ev)?.i ?? null : null;
+      const hd = sk.tool === 'select' ? dimOver(ev)?.i ?? null : null;
       if (hd !== (sk.hovD ?? null)) { sk.hovD = hd; host().style.cursor = hd == null ? '' : 'text'; draw(); }
       // hover feedback for the face tools / Ctrl-move / the selection's edges
       const so = sk.tool === 'select' && !ev.ctrl ? findSel() : null;
@@ -3832,9 +4020,11 @@ export function createSketch(ctx) {
     sk.snap = null;
     if (sk.set === 'diagram') { noteUp(ev); return; }
     if (sk.op) { endOp(); return; }
+    if (sk.box) { const b = sk.box; sk.box = null; if (ev && 'sx' in ev) b.b = [ev.sx, ev.sy]; if (Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]) > 4) gBox(b); else draw(); return; }
+    if (sk.gdrag) { gUp(); return; }
     if (sk.clickEmpty) {
       const [x, y] = sk.clickEmpty; sk.clickEmpty = null;
-      if (ev && Math.hypot(ev.sx - x, ev.sy - y) < 5) { if (!sk.v3 && sk.set === 'sketch' && ctx.pickOther?.(ev.sx, ev.sy)) return; sk.sel = null; draw(); panel(); card(); }
+      if (ev && Math.hypot(ev.sx - x, ev.sy - y) < 5) { if (!sk.v3 && sk.set === 'sketch' && ctx.pickOther?.(ev.sx, ev.sy)) return; sk.sel = null; sk.multi = []; draw(); panel(); card(); }
     }
     const d = sk.draw;
     if (d?.dimDraw) { dimUp(ev); return; }
@@ -3869,7 +4059,12 @@ export function createSketch(ctx) {
       if (d.rect) { finishDraw(drawPts()); return; }
       sk.draw = { kind: d.kind, shape: d.shape, pts: [d.a], perpN: d.perpN }; draw(); return;   // a click without dragging starts an outline
     }
-    if (sk.drag) { const { moved, accLot } = sk.drag; sk.drag = null; if (moved) changed(true); else { if (accLot) unBefore(); card(); } }
+    if (sk.drag) {
+      const D = sk.drag, { moved, accLot } = D; sk.drag = null;
+      // A whole item moved: a length typed right after (and Enter) makes the move exactly that far, the same way.
+      if (moved && !D.h && !accLot && !D.dimOff && !D.carry?.length && D.orig && GROUP_KINDS.includes(D.kind)) { const o = list(D.kind).find(q => q.id === D.id); if (o) { const a = centroid(gPts(D.kind, JSON.parse(D.orig))), b = centroid(gPts(D.kind, o)); sk.lastMove = { one: { kind: D.kind, id: D.id }, orig: D.orig, d: [b[0] - a[0], b[1] - a[1]], at: ev && 'sx' in ev ? [ev.sx, ev.sy] : null }; } }
+      if (moved) changed(true); else { if (accLot) unBefore(); card(); }
+    }
   }
   function finishOutline() {
     if (sk.set === 'diagram') { finishNoteOutline(); return; }
@@ -4016,10 +4211,15 @@ export function createSketch(ctx) {
       else sk.typed = (sk.typed || '') + k;
       draw(); return true;
     }
+    if (sk.lastMove && !sk.draw && !e.ctrlKey && !e.metaKey && !e.altKey && (sk.typed ? /^[0-9.'"<, -]$/.test(k) || ['Backspace', 'Enter', 'Escape'].includes(k) : /^[1-9.]$/.test(k))) {
+      e.preventDefault();
+      if (k === 'Escape') { sk.typed = ''; sk.lastMove = null; } else if (k === 'Backspace') sk.typed = sk.typed.slice(0, -1); else if (k === 'Enter') typedMove(); else sk.typed = (sk.typed || '') + k;
+      draw(); return true;
+    }
     if (k === 'Escape') {
       if (sk.op) { const m = massById(sk.op.id); if (m) resetOp(m); sk.op = null; sk.baseLock = null; unBefore(); changed(true); }
       else if (sk.draw?.kind === 'drive' && sk.draw.pts?.length >= 2) finishOutline();
-      else if (sk.draw) { sk.draw = null; draw(); } else if (sk.tool !== 'select') setTool('select'); else { sk.sel = null; draw(); panel(); card(); }
+      else if (sk.draw) { sk.draw = null; draw(); } else if (sk.tool !== 'select') setTool('select'); else { sk.sel = null; sk.multi = []; draw(); panel(); card(); }
       return true;
     }
     if (k === 'Enter' && sk.draw?.pts) { e.preventDefault(); finishOutline(); return true; }
@@ -4038,6 +4238,12 @@ export function createSketch(ctx) {
     if (t) { e.preventDefault(); setTool(t.id); return true; }
     const s = sk.set === 'sketch' && SHAPES.find(x => x.key === k);
     if (s) { e.preventDefault(); setShape(s.id); return true; }
+    if (grouped().length > 1 && sk.tool === 'select') {
+      if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); gDelete(); return true; }
+      const A = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[k];
+      if (A) { e.preventDefault(); const d = (e.shiftKey ? 10 : 1) * perFt(); before(); gMap(([x, y]) => [x + A[0] * d, y + A[1] * d]); changed(true); return true; }   // nudge 1 ft (Shift: 10 ft)
+      if (k === '[' || k === ']') { e.preventDefault(); gRotate(k === '[' ? 15 : -15); return true; }
+    }
     const o = findSel();
     if (!o) return false;
     const kind = sk.sel.kind;
@@ -4068,7 +4274,7 @@ export function createSketch(ctx) {
     }).join('');
     $('sk-stats').innerHTML = `
       ${useRows}
-      <p class="hint sk-req-src">${(() => { const c = sk.model.ratioSrc?.id && CODES.find(x => x.id === sk.model.ratioSrc.id); return c ? `Required spaces: ${escapeHtml(c.place)}, ${c.state} code${sk.model.ratioSrc.edited ? ' (edited)' : ''} <span class="qm" data-tip-text="${escapeHtml(`${c.title}. ${c.amended}. Checked ${c.checked}.`)}">?</span> — <button type="button" class="linkish" data-settings="sketch" data-focus="sk-ratios">ratios</button>` : `Required spaces use example ratios — ${jurName() ? `no verified code for ${escapeHtml(jurName())} yet` : 'no verified code for this site'}. <button type="button" class="linkish" data-settings="sketch" data-focus="sk-ratios">Set ratios</button>`; })()}</p>
+      <p class="hint sk-req-src">${(() => { const c = sk.model.ratioSrc?.id && CODES.find(x => x.id === sk.model.ratioSrc.id); return c ? `Required spaces: ${escapeHtml(c.place)}, ${c.state} code${sk.model.ratioSrc.edited ? ' (edited)' : ''} <span class="qm" data-tip-text="${escapeHtml(`${c.title}. ${c.amended}. Checked ${c.checked}.`)}">?</span> — <button type="button" class="linkish" data-settings="sketch" data-focus="sk-ratios">ratios</button>` : `<button type="button" class="linkish" style="color:#f0b45a" data-settings="sketch" data-focus="sk-ratios" data-tip-text="${escapeHtml(`Required spaces use example ratios — ${jurName() ? `no verified code for ${jurName()} yet` : 'no verified code for this site'}. Click to set yours.`)}">Required spaces: example ratios ▸</button>`; })()}</p>
       <p class="hint">${st.acc} accessible provided (${st.accReq} required${st.van ? `, ${st.van} van` : ''})${st.short ? ` — <strong>${st.short} short: a row is too short for the accessible group</strong>` : ''} <span class="qm" data-tip="ada">?</span> <span class="qm" data-tip="floors">fl</span></p>`;
     schemeUi(); ratiosUi(); listUi(); dgColorsUi();
   }
@@ -4773,7 +4979,8 @@ export function createSketch(ctx) {
     /** on: the Sketch or Diagram tab is showing; set: which toolset ('sketch' | 'diagram'). */
     setActive(on, set = 'sketch') {
       if (on && set !== sk.set) { sk.set = set; sk.sel = null; sk.tool = 'select'; buildBar(); }
-      sk.active = on; canvas.hidden = !visible(); bar.hidden = !on || !sk.site;
+      sk.active = on; if (map.boxZoom) map.boxZoom[on ? 'disable' : 'enable']();     // Shift+drag is the group box here
+      canvas.hidden = !visible(); bar.hidden = !on || !sk.site;
       if (!on) { sk.draw = null; sk.op = null; sk.hov = null; cardEl.hidden = true; map.getContainer().classList.remove('sk-drawing'); sk.v3?.el.classList.remove('sk-drawing'); sk.v3?.sketchNav(false); }
       else setTool(sk.tool);
       draw(); card(); panel();
@@ -4802,6 +5009,6 @@ export function createSketch(ctx) {
     get grid() { return !!sk.grid; }, gridPt: p => gridPt(p), toggleGrid() { setGrid(!sk.grid); },
     /** The item at a point of the plan ({ kind, id }) or null — for a click in Site design that lands on the sketch. */
     pickAt(sx, sy, xy) { const s0 = sk.sel; sk.sel = null; try { const h = hit({ sx, sy, xy, at: () => xy }); return h && h.kind !== 'dim' ? { kind: h.kind, id: h.id } : null; } catch { return null; } finally { sk.sel = s0; } },
-    _sk: sk, _perFt: () => perFt(), _measure: measure, _drivewayOf: drivewayOf, _porchesOf: porchesOf,
+    _sk: sk, _perFt: () => perFt(), _scr: p => scr(p), _measure: measure, _drivewayOf: drivewayOf, _porchesOf: porchesOf,
   };
 }
