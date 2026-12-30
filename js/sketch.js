@@ -3772,6 +3772,17 @@ export function createSketch(ctx) {
     else { const o = list(lm.one.kind).find(q => q.id === lm.one.id), O = JSON.parse(lm.orig); if (!o) return; for (const k of G_KEYS) if (k in O) o[k] = O[k]; mapObj(o, f); }
     lm.d = [dx, dy]; cardEl.dataset.sig = ''; changed(true);
   }
+  /** n copies of the group, each one more spacing along (typed "120<0": length, angle); the group then holds the original and every copy. */
+  function gArray(n, raw) {
+    const [lenS, angS] = String(raw || '').split(/[<,]/), L = parseLen(lenS);
+    if (!L || !(n >= 1)) { flash('Type a spacing, e.g. 120<0'); return; }
+    const a = angS != null && angS.trim() !== '' && Number.isFinite(Number(angS)) ? Number(angS) * Math.PI / 180 : 0, src = grouped(), all = src.slice();
+    before();
+    for (let k = 1; k <= Math.min(50, n); k++) {
+      sk.multi = src; gDup(); const dx = Math.cos(a) * L * k, dy = Math.sin(a) * L * k; gMap(([x, y]) => [x + dx, y + dy]); all.push(...sk.multi);
+    }
+    sk.multi = all; cardEl.dataset.sig = ''; changed(true);
+  }
   function gRotate(deg) { if (!Number.isFinite(deg) || !deg) return; const a = deg * Math.PI / 180; before(); gMap(gTurn(gCentre(), a), a); changed(true); }
   function gDelete() {
     const M = grouped(); if (!M.length) return;
@@ -3798,6 +3809,7 @@ export function createSketch(ctx) {
       ${sum ? `<div class="skc-row"><span class="skc-read" data-o="gsum" data-tip="group-sum">${sum}</span></div>` : ''}
       <div class="skc-row"><span>Move</span><input type="text" data-g="mv" placeholder="20<90" style="width:64px" data-tip="group-move"><span>Turn</span><button type="button" data-g="rot" data-a="15" title="15° counter-clockwise">↺</button><input type="text" data-g="ra" placeholder="°" style="width:40px" data-tip="group-turn"><button type="button" data-g="rot" data-a="-15" title="15° clockwise">↻</button></div>
       ${homes.length ? `<div class="skc-row skc-home"><span>Homes</span>${homeTypes().map(t => `<button type="button" class="hm-t${homes.every(h => h.home === t.id) ? ' on' : ''}" data-g="ht" data-ht="${t.id}" title="${escapeHtml(t.name || t.id)} · ${t.w} × ${t.d} ft">${t.id}</button>`).join('')}</div>` : ''}
+      ${more('garr', `<div class="skc-row" data-tip="group-array"><span>Copies</span><input type="number" data-g="cn" min="1" max="50" value="${sk.gArrN || 1}" style="width:44px"><span>@</span><input type="text" data-g="cd" placeholder="120<0" value="${escapeHtml(sk.gArrD || '')}" style="width:64px"><button type="button" data-g="arr">+</button></div>`)}
       <div class="skc-row"><span>Phase</span><span class="skc-ph" data-tip="phase">${Array.from({ length: np }, (_, i) => `<button type="button" data-g="ph" data-ph="${i + 1}" class="${same && ph0 === i + 1 ? 'on' : ''}">${i + 1}</button>`).join('')}</span></div>`;
   }
   function groupCard() {
@@ -3818,11 +3830,13 @@ export function createSketch(ctx) {
     else if (k === 'rot') gRotate(Number(b.dataset.a));
     else if (k === 'dup') { before(); gDup(); const d = 20 * perFt(); gMap(([x, y]) => [x + d, y - d]); cardEl.dataset.sig = ''; changed(true); }
     else if (k === 'ht') { before(); for (const s of grouped()) { const o = gObj(s); if (o.home) retypeHome(o, b.dataset.ht); } cardEl.dataset.sig = ''; changed(); }
+    else if (k === 'arr') { const n = Number(cardEl.querySelector('[data-g="cn"]')?.value) || 1, d = cardEl.querySelector('[data-g="cd"]')?.value || ''; sk.gArrN = n; sk.gArrD = d; gArray(n, d); }
     else if (k === 'ph') { before(); const p = Number(b.dataset.ph); for (const s of grouped()) gObj(s).ph = p; sk.lastPh = p; cardEl.dataset.sig = ''; changed(); }
   }, true);
   cardEl.addEventListener('keydown', e => {
     const k = e.target.dataset?.g; if (!k || e.key !== 'Enter') return;
     e.stopPropagation(); e.preventDefault();
+    if (k === 'cd' || k === 'cn') { cardEl.querySelector('[data-g="arr"]')?.click(); return; }
     const v = e.target.value; e.target.value = '';
     if (k === 'mv') { if (!gMoveTyped(v)) flash('Type a length and angle, e.g. 20<90'); }
     if (k === 'ra') gRotate(Number(v));

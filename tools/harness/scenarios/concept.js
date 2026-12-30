@@ -45,6 +45,14 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   const cmp = await page.$eval('#opt-cmp-pop', e => e.innerText.replace(/\s+/g, ' ')); log('compare: ' + cmp.slice(0, 400)); if (!/TREES/i.test(cmp) || !/VIEWS/i.test(cmp)) fail('Trees and Views in Compare');
   await shot('c3-compare'); await page.click('#opt-cmp');
   await step('back-to-A', async () => { n++; await page.click('.opt-chip'); });
+  // Option C (night 12): the owner asks for the east cluster to slide 30 ft east — Shift+drag a box over its four homes, type the move.
+  const east = () => page.evaluate(() => { const S = window.__c2r.sketch, f = S._perFt(); return S.model.masses.map(m => { const P = m.prm.pts; return [(P[0][0] + P[2][0]) / 2 / f, (P[0][1] + P[2][1]) / 2 / f]; }); });
+  const e0 = await east();
+  await step('C-cluster-30-east', async () => { n++; await page.click('#opt-add'); await key('v'); const a = await at(40, 150), b = await at(370, 70); await page.keyboard.down('Shift'); await drag(box.x + a[0], box.y + a[1], box.x + b[0], box.y + b[1]); await page.keyboard.up('Shift'); n++; await page.fill('.sk-card [data-g="mv"]', '30<0'); await page.press('.sk-card [data-g="mv"]', 'Enter'); });
+  { const e1 = await east(), mv = e1.map((p, i) => +(p[0] - e0[i][0]).toFixed(2)); log('C: homes moved east (ft) ' + mv.join(', ')); if (mv.filter(v => Math.abs(v - 30) < 0.01).length !== 4 || mv.filter(v => Math.abs(v) < 0.01).length !== 4) fail('the east cluster (4 homes) moves 30 ft, the rest stay'); }
+  await shot('c3b-concept-C'); await key('Escape');
+  await page.click('.opt-chip'); await page.waitForTimeout(300);
+  { const eA = await east(); if (eA.some((p, i) => Math.hypot(p[0] - e0[i][0], p[1] - e0[i][1]) > 0.01)) fail('Option A keeps its homes where they were'); }
   // Landscape concept (night 10): street trees along the lane, a woodland edge below it with trees, a gravel trail to the view spot.
   await step('street-trees', async () => { await key('v'); const a = await at(-200, 60); await click(box.x + a[0], box.y + a[1]); await page.fill('.sk-card [data-k="stOc"]', '40'); n++; await key('Enter'); });
   const stN = await page.evaluate(() => window.__c2r.sketch.quantities().find(q => q.key === 'drive.trees')?.qty || 0); log('street trees: ' + stN); if (!(stN >= 30)) fail('street trees along the lane');

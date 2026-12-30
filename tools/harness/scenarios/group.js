@@ -78,6 +78,19 @@ module.exports = async ({ page, shot, log, errors, timings }) => {
   await page.click('.sk-card [data-g="dup"]'); await page.waitForTimeout(150);
   const s6 = await st(); log(`after Copy: ${s6.homes.length} homes, ${s6.trees.length} trees, group ${s6.multi}`);
   if (s6.homes.length !== 6 || s6.trees.length !== 2 || s6.multi !== 4) fail('Copy duplicates the group and selects the copy');
+  // Copies at a spacing: 2 more of the 4-item group at 100 ft east — the group then holds all 12.
+  { const before = await st(), ids = new Set(before.homes.map(h => h.id));
+    await page.evaluate(() => document.querySelector('.sk-card [data-more="garr"] summary')?.click()); await page.waitForTimeout(80);
+    await page.fill('.sk-card [data-g="cn"]', '2'); await page.fill('.sk-card [data-g="cd"]', '100<0'); await page.press('.sk-card [data-g="cd"]', 'Enter'); await page.waitForTimeout(200);
+    const aft = await st(), made = aft.homes.filter(h => !ids.has(h.id)), src = before.homes.slice(-3);
+    const offs = made.map(h => { const o = src.find(q => Math.abs(q.c[1] - h.c[1]) < 0.01 && [100, 200].some(k => Math.abs(h.c[0] - q.c[0] - k) < 0.01)); return o ? Math.round(h.c[0] - o.c[0]) : null; });
+    log(`copies at 100 ft: ${made.length} new homes, offsets ${offs.join(',')} · group ${aft.multi}`);
+    if (made.length !== 6 || offs.some(v => v == null) || offs.filter(v => v === 100).length !== 3 || aft.multi !== 12 || aft.trees.length !== 4) fail('2 copies of the group at 100 ft, all in the group');
+    await page.keyboard.press('Control+z'); await page.waitForTimeout(150); if ((await st()).homes.length !== before.homes.length) fail('one undo takes back the copies');
+    await page.mouse.click(...H[0]); await page.waitForTimeout(80); await page.keyboard.press('Escape');
+    const ids2 = before.homes.slice(-3).map(h => h.id), tr = before.trees.at(-1).id;
+    await page.evaluate(([ids, tr]) => { const S = window.__c2r.sketch._sk; S.multi = [...ids.map(id => ({ kind: 'mass', id })), { kind: 'tree', id: tr }]; }, [ids2, tr]);
+  }
   // Alt+drag a member: another copy.
   const P = await page.evaluate(() => { const S = window.__c2r.sketch, m = S.model.masses.at(-1), P = m.prm.pts, c = [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2]; return S._scr ? S._scr(c) : null; });
   if (P) {
