@@ -1228,6 +1228,11 @@ Group timings (`group`, 1366 × 768): Shift+click four items 221–279 ms · dra
 - Not verified: the live site with real lidar / USGS / imagery, a real GPU, touch (no Shift on a touch screen: the group is keyboard +
   mouse only), Cmd on a Mac, the Revit plugin, the group in the 3D view (Shift+click works there; the box is plan only).
 
+### Ship
+- Pushed to main (checks passed): v0.101.0 at `fe3547f` (3 commits after `9a5f15e`; origin/main had nothing new). The `nightly-2026-12-29`
+  tag push was cut off by the session's git proxy and the API route is refused (HTTP 403), same as nights 1–11. Rollback point: `9a5f15e`
+  (before tonight, v0.100.0).
+
 ### Sources
 - None new. No costs, sizes or rates ship; the group's cost appears only from his cost table.
 
