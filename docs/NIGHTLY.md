@@ -152,6 +152,11 @@ is placed, *To parking* / *To commons* in Compare and the sheet (on the strip by
 **woodland edge keeps views clear** too; the slope legend gives each class's share of the ground. (B) **porch faces road or commons** per home
 type — done.
 
+Status after night 12 (v0.101.0): (A) **group selection** (Shift+click / Shift+drag a box with Select: drag, Alt+drag copy, arrows, [ ],
+typed move `20<90`, typed turn, Copy, copies at a spacing, retype homes, phase, delete; floor area and — from his costs only — cost of
+the group on its card; a road brings its rows), **a length typed right after any move** sets it exactly, **small items take the click over
+a selection's dimension labels** — done. Touch entry to the group still open.
+
 1. **Interface overhaul (first, and revisited every night).**
    - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.
    - Each tool's essentials in a slim context bar; esoteric options in a ▾ drop-down. Collapse the long side panel: Existing-site setup/export become a menu, not the main view.

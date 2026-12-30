@@ -1160,3 +1160,85 @@ click-to-type precision feature; noted for a later look.
 - A drive's card in Sketch leaves out Homes, Park and Trees @ unless that road already has them; all rows show in Planning.
 - Checks: all 45 harness scenarios pass (new: planning; 14 scenarios now start on Planning; toolbar reads the Site design bar). Looked at:
   both bars, both cards, 1366 × 768, the classic style, phone width. Not verified: a real GPU, touch, the Revit plugin panel.
+
+## 2026-12-29 — night 12 (v0.100.0 → v0.101.0)
+Run started 22:41 CST Dec 29. Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated. The repo was
+already cloned in the workspace and level with origin/main (`9a5f15e`, the daytime Planning tab); the add_repo tool was not offered.
+
+### What changed
+- **Group selection** (Planning, Sketch and wherever Select is on): **Shift+click** homes, shared buildings, shapes, trees, view spots,
+  planting / landscape areas, lots, islands, paths, roads, utility lines and structures to put them in a group (again takes one out);
+  **Shift+drag a box** over open ground to add everything whose centre is inside. A click on open ground or Esc ends the group. The group:
+  - drags as one (drag any member; Shift = straight; **Alt+drag = a copy**), a live `length < angle` tag beside it;
+  - **arrows nudge 1 ft** (Shift 10 ft), **[ ]** turn 15°, **Del** deletes, Ctrl+Z / Ctrl+Y as one step each;
+  - its card: what is in it (*4 selected · 3 homes · 1 tree*), **Copy** (20 ft over; the copy becomes the group), 🗑, **Move** by a typed
+    `20<90` (length < angle as when drawing: 0° east, counter-clockwise), **Turn** ↺ / ↻ 15° or typed degrees about the centre of its
+    extent, **Homes A B C** (retype every home in it, each keeps its centre and turn), **Phase**, ▸ More: **copies at a spacing**
+    (n copies, each `120<0` further on; the group then holds the original and every copy);
+  - its **totals**: floor area of its buildings and — only once he has entered unit costs — the cost of everything in it at his costs with
+    his contingency, *n unpriced* for lines with no cost of his.
+  - Homes in a road's rows don't join on their own (they follow their road); a road in the group brings its rows along (they re-lay as it
+    moves) and deleting the group deletes them with it. Two plain blocks Shift+clicked still give join / intersect / cut, as before.
+- **A length typed right after a move** (one item or a group): type `30` (or `30<90`) and Enter straight after the drag, and the move
+  becomes exactly that far — the same way, or the typed angle. Same undo step as the drag. Starts on 1–9 or `.` (0 keeps turning a home
+  along the contours); ends at the next click or Esc.
+- **Dimension labels no longer steal clicks** (finding 4 of night 11): when a selected item's edge dimension sits over a home, another
+  building, a tree, a structure or a view spot, a click there selects that item; Tab still opens the dimensions.
+- **Parking-ratio notice shortened**: the side panel's sentence *Required spaces use example ratios — no verified code for this site.
+  Set ratios* is now one amber link *Required spaces: example ratios ▸* (same action); the full sentence is its hover tip.
+
+### Controls moved / added (all existing functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| Group | — | Select: Shift+click / Shift+drag a box; group card; arrows, [ ], Del, Alt+drag |
+| Typed length after a move | — | type + Enter right after a drag |
+| Edge dimension under a small item | click opened the dimension | click selects the item; Tab opens the dimension |
+| Example-ratios notice + Set ratios | sentence + link in the side panel | one amber link; sentence in its tip |
+| Shift+drag on the map (Leaflet box zoom) | zoomed to a box in every tab | Sketch / Planning: the group box; other tabs unchanged |
+
+### Ease-of-use run
+Owner meeting (`meeting`, 1366 × 768, v0.100.0 at the start; actions / ms): property line 8 / 509 · road 9 / 734 · homes 3 / 408 · parking
+along 1 / 285 · drives 1 / 143 · main 5 / 356 · services + hydrants 7 / 526 · community + lot 6 / 625 · playground 4 / 641 · pond 3 / 1,869 ·
+B swing road 4 / 1,110 · C swap type 2 / 398 · D bigger pond 4 / 975 · compare 1 / 265 · back to A 1 / 477 · fit 2 / 467 · E mix 4 / 692 ·
+F porches 7 / 502 (pond and option steps include fixed waits). Planning tab looked at: both bars, the road card at 1366 px.
+Found: (1) **moving a cluster of hand-placed homes** — the owner's most likely ask once homes are placed by hand (Dec 25 direction) — took
+one select + drag per home, never exact (fixed: group, typed move; site-first meeting Option C *slide the east cluster 30 ft east* is now
+4 actions / 488 ms with all four homes exactly 30.00 ft over and Option A untouched); (2) no way to repeat a cluster (a pocket of homes
+around a green) except home by home (fixed: Copy / copies at a spacing); (3) a dimension label over a small home took the click (fixed);
+(4) the side panel's example-ratios sentence was explanatory text (shortened); (5) at 1366 × 768 the Site design Pad panel (shape,
+elevation, side slopes) covers the left of the site while drawing — it folds with its − button; not changed tonight.
+Group timings (`group`, 1366 × 768): Shift+click four items 221–279 ms · drag the group 339–383 ms · box over a road, 6 homes, 2 trees
+408–534 ms (each including the scenario's fixed waits).
+
+### Checks
+- All 46 harness scenarios pass with no console errors at 1600 × 950 (new: group; added to: concept). In the parallel run `dims`, `phases`
+  and `pond` failed on timing with three running at once and passed alone (as on nights 7–11). At 1366 × 768 everything passed except
+  `precision-design`, which also fails on v0.100.0 at that size: its first click lands on the Pad panel (a harness geometry issue).
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to v0.100.0 / night 11 (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c /
+  9098e3c68bbf).
+- Numbers checked in the scenarios: every member of a dragged group moved by the same vector (to 0.01 ft); typed `50` after the drag → 50.000
+  ft along the drag's direction, one undo back to the start; `20<90` → (0.000, 20.000) ft; arrows → (1.000, −10.000); typed turn 90.00°
+  with member spacing kept; retype to B keeps every centre; group floor area 1,680 sf = footprints × floors computed separately; with costs
+  of 2 per unit and 10 % the card's $3,725 = the app's whole take-off for phase 2 (only the group is in phase 2) × 2 × 1.1; copies at
+  100 ft → 6 new homes at +100 / +200 ft, group of 12, one undo; a road's 124 row homes stay out of a box and move 30.00 ft with their road;
+  the click test for dimension labels fails on the old behaviour and passes on the new.
+- In-page medians (ms), v0.100.0 / v0.101.0 alternated: metrics 5.7 / 5.6, 5.2 / 6.2 · take-off 0.7 / 0.6, 0.6 / 0.8 · option switch
+  29.2 / 29.4, 21.1 / 30.3 · undo + redo 6.6 / 6.5, 6.7 / 7.5 · frame 23.1 / 37.5, 38.9 / 37.9 — same within noise.
+- Screenshots looked at: the group card (homes + tree), a box over a road with its rows, the concept plan's Option C with the cluster selected.
+- Not verified: the live site with real lidar / USGS / imagery, a real GPU, touch (no Shift on a touch screen: the group is keyboard +
+  mouse only), Cmd on a Mac, the Revit plugin, the group in the 3D view (Shift+click works there; the box is plan only).
+
+### Sources
+- None new. No costs, sizes or rates ship; the group's cost appears only from his cost table.
+
+### Next
+- A touch way into the group (a toggle on the Select tool, like Protect on the Trees tool).
+- Plant growth defaults by species only with a cited source (Urban Tree Database still to be checked for region / coefficients).
+- Vertical curves and swale ↔ pond sizing only with cited methods.
+
+### Needs Jacob
+- Whether deleting a road on its own should also delete its rows of homes (as before tonight: they stay as homes on their own; deleting a
+  road in a group takes its rows with it).
+- Carried over: walks along paths vs. open ground and which buildings count as commons, slope breaks, his species list, gravel / boardwalk
+  as impervious, street-tree setback default, protected zone as drip line vs. a trunk-size radius, eye height for views (5.5 ft assumed),
+  porch as impervious, his professional-control rule in his own words.
