@@ -1247,3 +1247,85 @@ Group timings (`group`, 1366 × 768): Shift+click four items 221–279 ms · dra
 - Carried over: walks along paths vs. open ground and which buildings count as commons, slope breaks, his species list, gravel / boardwalk
   as impervious, street-tree setback default, protected zone as drip line vs. a trunk-size radius, eye height for views (5.5 ft assumed),
   porch as impervious, his professional-control rule in his own words.
+
+## 2026-12-30 — night 13 (v0.101.0 → v0.102.1)
+Run started 22:41 CST Dec 30. Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated. The repo was
+already cloned in the workspace and level with origin/main (`af0a770`); the add_repo tool was not offered.
+
+### What changed
+- **Vertical curves on a graded road** (road card ▸ More, shown once *Grade ≤* is set): **K ≥ crest / sag** — K = horizontal length per
+  1 % change of grade. The placeholder is the least K the profile has now (faint); a typed K lengthens the eased curves until both are met.
+  Where a typed K can't be met (a typed elevation, a cul-de-sac or the grade limit in the way) the K reached shows in amber beside it.
+  Blank = eased over ± 20 ft as before. No K values ship (hover tip says so). Saved with the plan, undoable.
+  - The profile's easing now runs past each end at the end grade, so the first and last 20 ft are eased like the middle (before, the ends
+    kept a sharp break). A graded road's end elevations move by a few hundredths of a foot (grading scenario: E 590.05 → 590.00).
+  - Limitation: the curves lengthen evenly along the whole road (the tightest spot sets the length), so a high K adds earthwork everywhere,
+    not only at the tight crest or sag.
+- **Road profile shows grades**: the grade from one dot to the next (S, bends, E, as graded) written over each stretch where there's room.
+- **Group on touch screens**: the Select tool gets a **Group** toggle beside the toolbar after the first touch (hidden for mouse + keyboard,
+  which have Shift). On: a tap adds or takes out, dragging any member moves all of it (one undo), a tap on open ground keeps the group,
+  turning it off ends the group.
+- **Site design tool options compact** (finding 5 of night 12): label beside its control, short labels (*Side slopes* `3:1 · 33%`,
+  *Shape*, *Elevation*, *Removed by grading*, *Show removed*, *High side*); the long wording moved to hover titles. The Pad panel is ~80 px
+  tall instead of ~235 at 1366 × 768. The Pond tool no longer shows the elevation box (a pond ignored it; its bottom is typed in its card).
+- Earthwork card: *Preliminary — grid-based, no shrink/swell* moved from the card text into the Earthwork hover tip. Trees status no longer
+  repeats itself (*8 trees protected · 8 protected in all* → *8 trees protected*).
+
+### Controls moved / added (all existing functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| K ≥ crest / sag | — | road card ▸ More (graded roads) |
+| Group (touch) | Shift only | Select tool's Group toggle (after a touch) |
+| Side-slope option wording (steep / mowable / gentle) | in the option text | ratio and % only |
+| Tree auto-removal / show-removed wording | long labels | short labels, full text in hover titles |
+| Pond tool elevation box | shown, no effect | hidden for ponds (pads keep it) |
+| Earthwork caveat | card text | Earthwork hover tip |
+
+### Ease-of-use run
+Owner meeting (`meeting`, 1366 × 768, v0.101.0 at the start; actions / ms): property line 8 / 362 · road 9 / 508 · homes 3 / 354 · parking
+along 1 / 212 · drives 1 / 139 · main 5 / 318 · services + hydrants 7 / 474 · community + lot 6 / 460 · playground 4 / 509 · pond 3 / 1,538 ·
+B swing road 4 / 1,032 · C swap type 2 / 295 · D bigger pond 4 / 948 · compare 1 / 233 · back to A 1 / 407 · fit 2 / 409 · E mix 4 / 706 ·
+F porches 7 / 527 (pond and option steps include fixed waits). Site-first meeting (`concept`, 1366 × 768): protect 2 / 617 · view 2 / 449 ·
+lane 5 / 192 · homes by hand 12 / 486 · B into a drip line 4 / 210 · compare 1 / 170 · back 1 / 206 · C cluster 30 ft 4 / 409 · street trees
+4 / 183 · woodland 10 / 427 · trail 8 / 222 · views clear 4 / 249 · gap 3 / 169 · slope 2 / 275 · gathering 5 / 389 · walk 3 / 154.
+Found: (1) the Site design Pad / Wall / Swale option panels covered the top-left of the site at 1366 × 768 (fixed: compact rows);
+(2) the Pond tool showed an elevation box that did nothing (hidden); (3) a graded road's profile was eased with no way to say how gently
+it may break over a crest — a professional control missing (added: K); (4) the group had no touch path (added); (5) explanatory text in the
+earthwork card and the side-slope options (moved to tips); (6) the trees status repeated its number.
+
+### Checks
+- All 48 harness scenarios pass with no console errors at 1600 × 950 (new: vcurve, grouptouch). At 1366 × 768 `precision-design` now passes
+  (it failed last night because its first click landed on the tall Pad panel); `pond`, `toolbar`, `trees` pass there too.
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to night 12 (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c /
+  9098e3c68bbf).
+- Numbers checked: K measured independently from the graded surface (20 ft centred chords every 2 ft over the middle 80 %) equals the app's
+  least K (6 / 7 as eased; 36 / 36 after typing 30); grade limit kept (6.56 % ≤ 8 %); typed 2000 → amber 115; undo restores K 30; blank
+  gives back the eased profile (K 6 / 7); the profile's grade label −1.6 % = (z1 − z0) / L −1.57 %; touch group: three taps → 3, a drag moved
+  all three by the same vector (to 0.01 ft), one undo back, a tap takes one out, off ends it.
+- In-page medians (ms), v0.101.0 / v0.102.0 alternated: metrics 5.0 / 5.2, 5.7 / 5.5 · take-off 0.7 / 0.7, 0.7 / 0.6 · option switch
+  18.2 / 25.2, 27.1 / 26.2 · undo + redo 7.7 / 7.7, 8.1 / 8.3 · frame 30.1 / 30.5, 33.8 / 32.0 — same within noise. Regrade with 45 pads,
+  2 roads, 1 lot: 28.9 / 42.6, 22.0 / 21.2 ms — same within noise.
+- Screenshots looked at: every Site design tool's options at 1366 × 768 (both themes for Pad / Wall), the road card with K and the profile,
+  the touch Group toggle and group card.
+- Not verified: the live site with real lidar / USGS / imagery, a real GPU, a real touch screen (touch simulated by a synthetic pointer
+  event and mouse clicks), Cmd on a Mac, the Revit plugin.
+
+### Ship
+- Pushed to main (checks passed): v0.102.0 at `ba84ff0` (vertical curves, touch Group, compact options), then v0.102.1 (grades on the
+  profile, this log). Rollback point: `af0a770` (before tonight, v0.101.0). Tag `nightly-2026-12-30`: see below.
+
+### Sources
+- None new; no figures ship. Looked at again for cited growth defaults by species: USDA Forest Service Urban Tree Database (McPherson, van
+  Doorn, Peper 2016, PSW-GTR-253) — https://research.fs.usda.gov/treesearch/52933 · its region for Hot Springs and the coefficients were
+  not checked, so nothing ships from it.
+
+### Next
+- Vertical curves set per crest / sag (lengthened only where needed) rather than one easing length for the whole road.
+- Plant growth defaults by species only with a cited source.
+- Swale ↔ pond sizing only with a cited method.
+
+### Needs Jacob
+- His K values per design speed if he wants a default (none ship).
+- Carried over: deleting a road alone vs. its rows, walks along paths vs. open ground and which buildings count as commons, slope breaks, his
+  species list, gravel / boardwalk as impervious, street-tree setback default, protected zone as drip line vs. a trunk-size radius, eye
+  height for views (5.5 ft assumed), porch as impervious, his professional-control rule in his own words.

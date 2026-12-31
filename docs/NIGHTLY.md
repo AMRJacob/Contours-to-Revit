@@ -102,7 +102,7 @@ home and shared building** (lengths in the take-off, plan, 3D, DXF), **structure
 light poles beside a road) that follow the line; landscape area types; **precision**: typed lengths / rectangle sizes, live edge
 dimensions, placed dimensions, copy at a spacing, offset by a distance, snap grid — **now also for the Site design tools**; one
 grouped toolbar (four columns on short screens), one key map, **one Select for Sketch and Site design**, one undo history.
-Open — swale ↔ pond sizing beyond the drainage area (needs a cited method), vertical curves (needs a cited K), plugin round-trip of curbs /
+Open — swale ↔ pond sizing beyond the drainage area (needs a cited method), vertical curves (done night 13 with his own K; no default K), plugin round-trip of curbs /
 pads, a typed drive angle for a home on its own, Site design edits (pad / pond elevation) ~90 ms each (its tie-in rebuild).
 
 **From night 8 (Dec 25 direction) the order is:** (A) put hand placement and the site first: trees with a protected crown / root zone and a
@@ -155,7 +155,11 @@ type — done.
 Status after night 12 (v0.101.0): (A) **group selection** (Shift+click / Shift+drag a box with Select: drag, Alt+drag copy, arrows, [ ],
 typed move `20<90`, typed turn, Copy, copies at a spacing, retype homes, phase, delete; floor area and — from his costs only — cost of
 the group on its card; a road brings its rows), **a length typed right after any move** sets it exactly, **small items take the click over
-a selection's dimension labels** — done. Touch entry to the group still open.
+a selection's dimension labels** — done. Touch entry to the group: done night 13.
+
+Status after night 13 (v0.102.1): **vertical curves** on graded roads (K ≥ crest / sag typed by him, K reached in amber, no K values
+ship; curves lengthen evenly along the road — per-curve lengths still open), **grades written on the road profile**, **Group toggle for
+touch** on the Select tool, **compact Site design tool options** (Pad panel ~80 px tall at 1366 × 768) — done.
 
 1. **Interface overhaul (first, and revisited every night).**
    - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.

@@ -36,6 +36,8 @@ module.exports = async ({ page, shot, time, log, errors }) => {
   if (!(m1.kc >= want * 0.75 && m1.ks >= want * 0.75)) fail(`surface K should be near or above ${want}: ${m1.kc} / ${m1.ks}`);
   if (m1.slope > 8.01) fail('grade limit kept');
   if (await page.$('.sk-card [data-tip="road-k"] .skc-read')) fail('no amber when met');
+  { const g = await page.$$eval('.sk-card .prof-g', E => E.map(e => e.textContent)), exp = await page.evaluate(() => { const { dz, sketch: S } = window.__c2r, d = S._sk.model.drives[0], f = S._perFt(), o = dz.design.autoOut.get(d.id), L = Math.hypot(d.pts[1][0] - d.pts[0][0], d.pts[1][1] - d.pts[0][1]) / f; return (o.z1 - o.z0) / L * 100; });
+    log(`profile grade label ${g.join(' ')} · (z1 − z0) / L ${exp.toFixed(2)}%`); if (g.length !== 1 || Math.abs(Number(g[0].replace('−', '-').replace('%', '')) - exp) > 0.06) fail('profile grade label'); }
   await shot('vc1-k-met');
   // An unreachable K: amber shows what was reached.
   await page.fill('.sk-card [data-k="grKc"]', '2000'); await page.keyboard.press('Enter'); await page.waitForTimeout(500);

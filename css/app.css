@@ -1343,3 +1343,4 @@ body.theme-legend .mode.mode-slim.active::after { left: 0; right: 0; }
 .dz-opts .field-row { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .dz-opts .field-row > .field { margin-bottom: 6px; }
 .dz-opts .align-row { gap: 4px; }
+.skc-prof .prof-g { fill: #f5c27a; opacity: .85; pointer-events: none; }

@@ -356,7 +356,7 @@ export class Design {
     let steep = 0; for (let i = 1; i <= n; i++) steep = Math.max(steep, Math.abs(p[i] - p[i - 1]) / (st * K));
     const c = o.pts.at(-1), B = o.bulb || 0, zc = p[n], R = Math.max(o.half, B, 1.5 * s), bb = Design.bbox(o.pts, R);
     let mn = Infinity, mx = -Infinity; for (const v of p) { if (v < mn) mn = v; if (v > mx) mx = v; }
-    return { bb, zmin: mn, zmax: mx, out: { slope: steep, z0: p[0], z1: p[n], cut: 0, kc: Number.isFinite(kk[0]) ? kk[0] : null, ks: Number.isFinite(kk[1]) ? kk[1] : null, vc: 2 * (2 * h + 1) * D },
+    return { bb, zmin: mn, zmax: mx, out: { slope: steep, z0: p[0], z1: p[n], cut: 0, kc: Number.isFinite(kk[0]) ? kk[0] : null, ks: Number.isFinite(kk[1]) ? kk[1] : null },
       at: (x, y) => {
         const q = P.at(x, y), dr = Math.hypot(Math.max(0, (q.over || 0) - 1.5 * s), Math.max(0, q.d - o.half)), dc = B ? Math.max(0, Math.hypot(x - c[0], y - c[1]) - B) : Infinity;
         return dc < dr || (dc === 0 && dr === 0 && Math.hypot(x - c[0], y - c[1]) < B) ? { d: dc, z: zc } : { d: dr, z: zAt(q.s) };

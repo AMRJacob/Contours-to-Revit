@@ -8,15 +8,15 @@
 // rows · R roof form (shape presets) · [ ] turn parking rows · Enter / double-click finish · Alt+drag duplicate ·
 // Alt+click a corner removes it · Ctrl+drag (Select tool) moves a point, edge or face; add Shift to move it up/down ·
 // Shift: square corners, snap rotation, free (unsnapped) push/pull.
-import { layoutLot, PARK_DEFAULTS, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.102.0';
-import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.102.0';
-import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.102.0';
-import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.102.0';
-import * as SO from './solid.js?v=0.102.0';
-import { noteGeom, WIDTHS } from './notes.js?v=0.102.0';
-import { booleanSolids } from './bool.js?v=0.102.0';
+import { layoutLot, PARK_DEFAULTS, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.102.1';
+import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.102.1';
+import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.102.1';
+import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.102.1';
+import * as SO from './solid.js?v=0.102.1';
+import { noteGeom, WIDTHS } from './notes.js?v=0.102.1';
+import { booleanSolids } from './bool.js?v=0.102.1';
 import { CODES, codeFor, spacesFor } from './parking-codes.js?v=0.51.1';
-import { componentsOf, takeoff, setSystems, budget } from './components.js?v=0.102.0';
+import { componentsOf, takeoff, setSystems, budget } from './components.js?v=0.102.1';
 
 const TOOLS = [
   { id: 'select', key: 'V', label: 'Select', icon: '<path d="M5 3l14 8-6 1.5L10 19z"/>' },
@@ -2095,8 +2095,10 @@ export function createSketch(ctx) {
       hs.push(['b' + i, bt]);
     }
     const typed = k => k === '0' ? Number.isFinite(d.gr?.el0) : k === '1' ? Number.isFinite(d.gr?.el1) : Number.isFinite(d.gr?.elB?.[k.slice(1)]);
+    // Grade of each stretch between S, the bends and E (as graded), written over it where there's room.
+    const gs = !d.gr ? '' : [...hs].sort((p, q) => p[1] - q[1]).map((h, i, A) => { if (!i) return ''; const t0 = A[i - 1][1], t1 = h[1], z0 = zAtT(t0), z1 = zAtT(t1), w = (t1 - t0) / L * W; if (!(w > 40) || !Number.isFinite(z0) || !Number.isFinite(z1)) return ''; const g = (z1 - z0) / ((t1 - t0) / perFt() * outPerFt()) * 100; return `<text class="prof-g" x="${((t0 + t1) / 2 / L * W).toFixed(1)}" y="${(Math.min(+py(z0), +py(z1)) - 3).toFixed(1)}" text-anchor="middle">${g >= 0 ? '+' : '−'}${Math.abs(g).toFixed(1)}%</text>`; }).join('');
     const dots = !d.gr ? '' : hs.map(([k, t]) => { const z = zAtT(t); return Number.isFinite(z) ? `<circle data-ph="${k}" cx="${(t / L * W).toFixed(1)}" cy="${py(z)}" r="4.5" class="${typed(k) ? 'on' : ''}"/>` : ''; }).join('');
-    return `<div class="skc-row skc-prof" data-tip="road-profile"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-lo="${lo}" data-hi="${hi}" data-h="${H}"><path d="${line(G)}L${W},${H}L0,${H}Z" fill="rgba(160,150,135,.22)" stroke="none"/><path d="${line(G)}" fill="none" stroke="#a8a29e" stroke-width="1.2"/><path d="${line(R)}" fill="none" stroke="#f59e0b" stroke-width="2"/><text x="2" y="9">${hi.toFixed(0)}</text><text x="2" y="${H - 1}">${lo.toFixed(0)}</text>${dots}<text class="prof-z" x="${W - 2}" y="9" text-anchor="end"></text></svg></div>`;
+    return `<div class="skc-row skc-prof" data-tip="road-profile"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-lo="${lo}" data-hi="${hi}" data-h="${H}"><path d="${line(G)}L${W},${H}L0,${H}Z" fill="rgba(160,150,135,.22)" stroke="none"/><path d="${line(G)}" fill="none" stroke="#a8a29e" stroke-width="1.2"/><path d="${line(R)}" fill="none" stroke="#f59e0b" stroke-width="2"/><text x="2" y="9">${hi.toFixed(0)}</text><text x="2" y="${H - 1}">${lo.toFixed(0)}</text>${gs}${dots}<text class="prof-z" x="${W - 2}" y="9" text-anchor="end"></text></svg></div>`;
   }
   /** Slope limit of a road or lot: a number grades it, blank leaves it on the ground. */
   const gradeRow = o => `<div class="skc-row"><span title="Grade it no steeper than this: a road takes a profile that balances cut and fill, a lot a plane fitted to the ground. Blank = lies on the ground as it is">Grade ≤</span>${num('grMax', o.gr?.max ?? '', 0, 30, 0.5, 46)}<span>%</span>${o.gr ? sideRow(o.gr.ratio) : ''}</div>`;
