@@ -327,9 +327,14 @@ export class Design {
     const U = Float64Array.from(z), W = Float64Array.from(z);
     for (let i = 1; i <= n; i++) { U[i] = Math.max(U[i], U[i - 1] - m); W[i] = Math.min(W[i], W[i - 1] + m); }
     for (let i = n - 1; i >= 0; i--) { U[i] = Math.max(U[i], U[i + 1] - m); W[i] = Math.min(W[i], W[i + 1] + m); }
-    let p = U.map((u, i) => (u + W[i]) / 2);
-    const h = Math.max(1, Math.round((o.ease || 20 / K) / st));   // eased over ± 20 ft, so grade breaks aren't sharp
-    for (let r = 0; r < 2; r++) { const q = new Float64Array(n + 1); for (let i = 0; i <= n; i++) { const w = Math.min(h, i, n - i); let a = 0; for (let j = i - w; j <= i + w; j++) a += p[j]; q[i] = a / (2 * w + 1); } p = q; }
+    const p0 = U.map((u, i) => (u + W[i]) / 2);
+    const h0 = Math.max(1, Math.round((o.ease || 20 / K) / st));   // eased over ± 20 ft, so grade breaks aren't sharp
+    // Two passes of a running mean (prefix sums): each grade break becomes a parabola-like vertical curve about 2·(2h+1) steps long.
+    // Past each end the line runs on at its end grade (odd reflection), so the ends are eased like the middle and keep their level.
+    const ease = h => { const H = 2 * h + 2, N = n + 1 + 2 * H; let a = new Float64Array(N); for (let i = 0; i < N; i++) { const j = i - H; a[i] = j < 0 ? 2 * p0[0] - p0[Math.min(n, -j)] : j > n ? 2 * p0[n] - p0[Math.max(0, 2 * n - j)] : p0[j]; }
+      for (let r = 0; r < 2; r++) { const S = new Float64Array(N + 1); for (let i = 0; i < N; i++) S[i + 1] = S[i] + a[i]; const q = Float64Array.from(a); for (let i = h; i < N - h; i++) q[i] = (S[i + h + 1] - S[i - h]) / (2 * h + 1); a = q; }
+      return a.slice(H, H + n + 1); };
+    let p = ease(h0);
     if (Number.isFinite(o.el0)) pin.push([0, o.el0]);       // typed end elevations hold (as near as the slope limit allows)
     if (Number.isFinite(o.el1)) pin.push([n, o.el1]);
     for (const [x, y, v] of o.elMid || []) if (Number.isFinite(v)) pin.push([Math.max(0, Math.min(n, Math.round(P.at(x, y).s / st))), v]);   // typed at a bend
@@ -338,12 +343,20 @@ export class Design {
       if (was.length) v = was[0][1]; else { for (let i = i0; i <= n; i++) v += p[i]; v /= n - i0 + 1; }
       for (let i = i0; i <= n; i++) pin.push([i, v]);
     }
-    if (pin.length) { const lo = new Float64Array(n + 1).fill(-Infinity), hi = new Float64Array(n + 1).fill(Infinity); for (const [i, v] of pin) { lo[i] = hi[i] = v; } for (let i = 1; i <= n; i++) { lo[i] = Math.max(lo[i], lo[i - 1] - m); hi[i] = Math.min(hi[i], hi[i - 1] + m); } for (let i = n - 1; i >= 0; i--) { lo[i] = Math.max(lo[i], lo[i + 1] - m); hi[i] = Math.min(hi[i], hi[i + 1] + m); } for (let i = 0; i <= n; i++) p[i] = lo[i] <= hi[i] ? Math.max(lo[i], Math.min(hi[i], p[i])) : (lo[i] + hi[i]) / 2; }
+    let lo = null, hi = null;
+    if (pin.length) { lo = new Float64Array(n + 1).fill(-Infinity); hi = new Float64Array(n + 1).fill(Infinity); for (const [i, v] of pin) { lo[i] = hi[i] = v; } for (let i = 1; i <= n; i++) { lo[i] = Math.max(lo[i], lo[i - 1] - m); hi[i] = Math.min(hi[i], hi[i - 1] + m); } for (let i = n - 1; i >= 0; i--) { lo[i] = Math.max(lo[i], lo[i + 1] - m); hi[i] = Math.min(hi[i], hi[i + 1] + m); } }
+    const clamp = a => { if (lo) for (let i = 0; i <= n; i++) a[i] = lo[i] <= hi[i] ? Math.max(lo[i], Math.min(hi[i], a[i])) : (lo[i] + hi[i]) / 2; return a; };
+    // Vertical curves: the least K (horizontal length per 1 % change of grade) over crests and sags, measured over the interior stations.
+    const D = st * K, kOf = a => { let kc = Infinity, ks = Infinity; for (let i = 1; i < n; i++) { const dg = (a[i + 1] - 2 * a[i] + a[i - 1]) / D * 100; if (Math.abs(dg) < 1e-9) continue; const k = D / Math.abs(dg); if (dg < 0) { if (k < kc) kc = k; } else if (k < ks) ks = k; } return [kc, ks]; };
+    const want = [o.kc > 0 ? o.kc : 0, o.ks > 0 ? o.ks : 0];
+    let h = h0, kk; p = clamp(p); kk = kOf(p);
+    // A typed least K: lengthen the curves until both are met (or the curves would span a third of the road); what was reached is reported.
+    for (let it = 0; it < 14 && (kk[0] < want[0] || kk[1] < want[1]) && h < n / 3; it++) { h = Math.min(Math.ceil(n / 3), Math.ceil(h * 1.4) + 1); p = clamp(ease(h)); kk = kOf(p); }
     const zAt = v => { const f = Math.max(0, Math.min(n, v / st)), i = Math.min(n - 1, Math.floor(f)); return p[i] + (p[i + 1] - p[i]) * (f - i); };
     let steep = 0; for (let i = 1; i <= n; i++) steep = Math.max(steep, Math.abs(p[i] - p[i - 1]) / (st * K));
     const c = o.pts.at(-1), B = o.bulb || 0, zc = p[n], R = Math.max(o.half, B, 1.5 * s), bb = Design.bbox(o.pts, R);
     let mn = Infinity, mx = -Infinity; for (const v of p) { if (v < mn) mn = v; if (v > mx) mx = v; }
-    return { bb, zmin: mn, zmax: mx, out: { slope: steep, z0: p[0], z1: p[n], cut: 0 },
+    return { bb, zmin: mn, zmax: mx, out: { slope: steep, z0: p[0], z1: p[n], cut: 0, kc: Number.isFinite(kk[0]) ? kk[0] : null, ks: Number.isFinite(kk[1]) ? kk[1] : null, vc: 2 * (2 * h + 1) * D },
       at: (x, y) => {
         const q = P.at(x, y), dr = Math.hypot(Math.max(0, (q.over || 0) - 1.5 * s), Math.max(0, q.d - o.half)), dc = B ? Math.max(0, Math.hypot(x - c[0], y - c[1]) - B) : Infinity;
         return dc < dr || (dc === 0 && dr === 0 && Math.hypot(x - c[0], y - c[1]) < B) ? { d: dc, z: zc } : { d: dr, z: zAt(q.s) };

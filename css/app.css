@@ -1329,3 +1329,17 @@ body.theme-legend .mode.mode-slim { flex-direction: row; justify-content: center
 body.theme-legend .mode.mode-slim .mode-ic { width: 15px; height: 15px; }
 body.theme-legend .mode.mode-slim::after { left: 44%; right: 44%; }
 body.theme-legend .mode.mode-slim.active::after { left: 0; right: 0; }
+
+/* Site design tool options: compact rows (label beside its control), so the panel covers as little of the site as it can. */
+.dz-opts { width: auto; min-width: 200px; max-width: 360px; padding: 6px 10px 2px; }
+.dz-opts .dz-opts-h { margin-bottom: 4px; }
+.dz-opts .field { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 6px; }
+.dz-opts .field[hidden] { display: none; }
+.dz-opts .field > label:not(.check) { margin: 0; font-size: 12px; white-space: nowrap; }
+.dz-opts .field > label.check { margin: 0; }
+.dz-opts .field input[type="number"] { width: 84px; }
+.dz-opts .field input[type="range"] { flex: 1 1 120px; min-width: 100px; }
+.dz-opts .field select { width: auto; max-width: 100%; }
+.dz-opts .field-row { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.dz-opts .field-row > .field { margin-bottom: 6px; }
+.dz-opts .align-row { gap: 4px; }

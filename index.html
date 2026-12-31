@@ -17,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="lib/leaflet/leaflet.css">
   <link rel="stylesheet" href="lib/leaflet-draw/leaflet.draw.css">
-  <link rel="stylesheet" href="css/app.css?v=0.101.0">
+  <link rel="stylesheet" href="css/app.css?v=0.102.0">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231c2226'/%3E%3Cpath d='M5 22c5-6 9 2 14-4s8-2 8-2M5 15c5-5 9 2 14-3s8-3 8-3' stroke='%23e08a2e' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -395,26 +395,26 @@
                   <div class="field"><label for="dz-shelf">Level behind</label><input type="number" id="dz-shelf" step="1" min="0" value="10" inputmode="decimal"></div>
                   <div class="field" id="f-front" hidden><label for="dz-front">Level in front</label><input type="number" id="dz-front" step="1" min="0" value="5" inputmode="decimal"></div>
                 </div>
-                <div class="field"><label>High side <span class="sub">looking along the line as drawn</span></label>
+                <div class="field"><label title="High side, looking along the line as drawn">High side</label>
                   <div class="seg seg-sm" role="radiogroup"><label><input type="radio" name="wside" value="left" checked><span>Left</span></label><label><input type="radio" name="wside" value="right"><span>Right</span></label></div>
                 </div>
               </div>
               <div id="f-pad" hidden>
                 <div class="field">
-                  <label>Pad shape</label>
+                  <label id="dz-pshape-l">Shape</label>
                   <div class="seg seg-sm" role="radiogroup"><label><input type="radio" name="pshape" value="rect" checked><span>Rectangle</span></label><label><input type="radio" name="pshape" value="poly"><span>Polygon</span></label><label><input type="radio" name="pshape" value="circle"><span>Circle</span></label></div>
                   <label class="check" id="f-psmooth" hidden><input type="checkbox" id="dz-psmooth"><span title="Smooth curve through the points"><strong>Curved</strong></span></label>
                   <p class="hint" id="pshape-hint"></p>
                 </div>
                 <div class="field">
-                  <label for="dz-pelev" title="Blank = ground at the pad's centre">Pad elevation</label>
+                  <label for="dz-pelev" id="dz-pelev-l" title="Blank = ground at the pad's centre">Elevation</label>
                   <div class="align-row"><input type="number" id="dz-pelev" step="0.1" placeholder="ground" inputmode="decimal"><span class="unit" id="dz-pelev-u">ft</span></div>
                   <p class="hint" id="pad-hint"></p>
                 </div>
               </div>
               <div class="field" id="f-ratio" hidden>
-                <label for="dz-ratio">Side slopes to existing grade</label>
-                <select id="dz-ratio"><option value="2">2:1 (steep, 50%)</option><option value="3" selected>3:1 (33%, mowable)</option><option value="4">4:1 (25%, gentle)</option></select>
+                <label for="dz-ratio" title="Side slopes from the edge to the existing ground, horizontal : vertical">Side slopes</label>
+                <select id="dz-ratio"><option value="2">2:1 · 50%</option><option value="3" selected>3:1 · 33%</option><option value="4">4:1 · 25%</option></select>
               </div>
               <div class="field" id="f-size">
                 <label for="dz-size">Brush size <span class="sub">radius</span> <output id="dz-size-v">25 ft</output></label>
@@ -422,18 +422,18 @@
               </div>
               <div class="field" id="f-trees" hidden>
                 <label class="check" data-tip="tree-prot"><input type="checkbox" id="dz-tree-prot"><span>Protect</span></label>
-                <label for="dz-tree-auto">Grading and parking paving remove the trees they reach</label>
+                <label for="dz-tree-auto" title="Grading and parking paving remove the trees they reach">Removed by grading</label>
                 <select id="dz-tree-auto">
-                  <option value="crown">Anywhere under the crown (drip line)</option>
+                  <option value="crown">Under the crown</option>
                   <option value="half" selected>Within half the crown</option>
                   <option value="trunk">Only at the trunk</option>
-                  <option value="off">Never — only trees I remove</option>
+                  <option value="off">Never</option>
                 </select>
-                <label class="check"><input type="checkbox" id="dz-tree-show" checked><span>Show removed trees as demolished (red dashed ×)</span></label>
+                <label class="check"><input type="checkbox" id="dz-tree-show" checked><span title="Removed trees drawn as demolished (red dashed ×)">Show removed</span></label>
                 <p class="hint" id="dz-tree-n"></p>
               </div>
               <div class="field" id="f-bldgs" hidden>
-                <label class="check"><input type="checkbox" id="dz-bldg-show" checked><span>Show removed buildings as demolished (red dashed)</span></label>
+                <label class="check"><input type="checkbox" id="dz-bldg-show" checked><span title="Removed buildings drawn as demolished (red dashed)">Show removed</span></label>
                 <p class="hint" id="dz-bldg-n"></p>
               </div>
               <div class="field" id="f-soft">
@@ -779,6 +779,6 @@
   <script src="lib/proj4.js"></script>
   <script src="lib/geotiff.js"></script>
   <script src="lib/jszip.min.js"></script>
-  <script type="module" src="js/app.js?v=0.101.0"></script>
+  <script type="module" src="js/app.js?v=0.102.0"></script>
 </body>
 </html>

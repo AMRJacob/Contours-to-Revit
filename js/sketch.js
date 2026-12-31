@@ -8,15 +8,15 @@
 // rows · R roof form (shape presets) · [ ] turn parking rows · Enter / double-click finish · Alt+drag duplicate ·
 // Alt+click a corner removes it · Ctrl+drag (Select tool) moves a point, edge or face; add Shift to move it up/down ·
 // Shift: square corners, snap rotation, free (unsnapped) push/pull.
-import { layoutLot, PARK_DEFAULTS, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.101.0';
-import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.101.0';
-import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.101.0';
-import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.101.0';
-import * as SO from './solid.js?v=0.101.0';
-import { noteGeom, WIDTHS } from './notes.js?v=0.101.0';
-import { booleanSolids } from './bool.js?v=0.101.0';
+import { layoutLot, PARK_DEFAULTS, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.102.0';
+import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.102.0';
+import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.102.0';
+import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.102.0';
+import * as SO from './solid.js?v=0.102.0';
+import { noteGeom, WIDTHS } from './notes.js?v=0.102.0';
+import { booleanSolids } from './bool.js?v=0.102.0';
 import { CODES, codeFor, spacesFor } from './parking-codes.js?v=0.51.1';
-import { componentsOf, takeoff, setSystems, budget } from './components.js?v=0.101.0';
+import { componentsOf, takeoff, setSystems, budget } from './components.js?v=0.102.0';
 
 const TOOLS = [
   { id: 'select', key: 'V', label: 'Select', icon: '<path d="M5 3l14 8-6 1.5L10 19z"/>' },
@@ -166,6 +166,7 @@ const ORANGE = '#e8913f';
 
 export function createSketch(ctx) {
   const { map, $, escapeHtml } = ctx;
+  const COARSE = (() => { try { return matchMedia('(pointer: coarse)').matches; } catch { return false; } })();     // a touch screen first: the Select tool shows its Group toggle
   const sk = {
     model: blank(), tool: 'select', shape: 'box', sel: null, drag: null, draw: null, op: null, hov: null, undo: [], redo: [], ver: 0,
     site: null, key: null, layouts: new Map(), infos: new Map(), ngeo: new Map(), active: false, v3: null, pitch: 6,
@@ -390,7 +391,7 @@ export function createSketch(ctx) {
   function autoGrades() {
     const out = [], f = perFt(), r4 = P => P.map(p => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4]);
     for (const l of sk.model.lots) if (l.gr?.max > 0) out.push({ id: l.id, type: 'lot', poly: r4(shapeOf(l)), max: l.gr.max / 100, ratio: sideR(l.gr.ratio) });
-    for (const d of sk.model.drives) if (d.gr?.max > 0) { const w = Math.max(...['L', 'R'].map(q => (d['walk' + q] || 0) + (pkOf(d, q)?.dep || 0))); out.push({ id: d.id, type: 'road', pts: r4(d.pts), half: ((d.w || 24) / 2 + 0.5 + w) * f, bulb: d.culR > 0 ? (d.culR + 0.5 + w) * f : 0, max: d.gr.max / 100, ease: 20 * f, ratio: sideR(d.gr.ratio), el0: Number.isFinite(d.gr.el0) ? d.gr.el0 : null, el1: Number.isFinite(d.gr.el1) ? d.gr.el1 : null, elMid: Object.entries(d.gr.elB || {}).map(([i, v]) => { const C = rounded(d) ? d.ctl : d.pts, q = C[Number(i)]; return q && Number.isFinite(v) ? [...r4([q])[0], v] : null; }).filter(Boolean) }); }
+    for (const d of sk.model.drives) if (d.gr?.max > 0) { const w = Math.max(...['L', 'R'].map(q => (d['walk' + q] || 0) + (pkOf(d, q)?.dep || 0))); out.push({ id: d.id, type: 'road', pts: r4(d.pts), half: ((d.w || 24) / 2 + 0.5 + w) * f, bulb: d.culR > 0 ? (d.culR + 0.5 + w) * f : 0, max: d.gr.max / 100, ease: 20 * f, ratio: sideR(d.gr.ratio), el0: Number.isFinite(d.gr.el0) ? d.gr.el0 : null, el1: Number.isFinite(d.gr.el1) ? d.gr.el1 : null, kc: d.gr.kc > 0 ? d.gr.kc : null, ks: d.gr.ks > 0 ? d.gr.ks : null, elMid: Object.entries(d.gr.elB || {}).map(([i, v]) => { const C = rounded(d) ? d.ctl : d.pts, q = C[Number(i)]; return q && Number.isFinite(v) ? [...r4([q])[0], v] : null; }).filter(Boolean) }); }
     for (const m of sk.model.masses) if (m.pad && (m.prm || info(m).foot.length >= 3)) out.push({ id: m.id, type: 'pad', poly: r4(padPoly(m)), el: Number.isFinite(m.pad.el) ? m.pad.el : null, ratio: m.pad.ratio === 0 ? 0.02 : sideR(m.pad.ratio) });     // 0 : 1 = a retaining wall at the pad's edge
     return out;
   }
@@ -1898,6 +1899,7 @@ export function createSketch(ctx) {
           + `<div class="sk-fly sk-num" data-for="dim" hidden><label class="skc-chk" title="Show the placed dimensions on the plan, in 3D, in images and in the proposed DXF"><input type="checkbox" data-fly="dimShow"${sk.model.dimHide ? '' : ' checked'}> Shown</label><label class="skc-chk" title="Snap to a grid (Z)"><input type="checkbox" data-fly="gridOn"${sk.grid ? ' checked' : ''}> Grid</label><input type="number" step="1" min="0.5" max="500" value="${sk.gridS}" data-fly="gridS" title="Grid spacing"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num sk-home" data-for="bound" hidden><button type="button" class="hm-t${sk.parcelPick ? ' on' : ''}" data-act="parcelPick" data-tip="parcel-pick">Parcel</button><span>Setback</span><input type="number" step="1" min="0" max="500" value="${sk.lastSb || ''}" placeholder="0" data-fly="sbDef" title="Setback for the next property line"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num sk-home" data-for="tree" hidden>${treeFly()}</div>`
+          + `<div class="sk-fly sk-num sk-home" data-for="select" hidden><button type="button" class="hm-t${sk.gTouch ? ' on' : ''}" data-act="gTouch" data-tip="group-touch">Group</button></div>`
           + `<div class="sk-fly sk-num" data-for="radius" hidden><span>Radius</span><input type="number" step="1" min="0" max="500" value="${sk.radius}" data-fly="radius" title="Radius for the next corner you click"><span class="sk-u"></span></div>`
           + `<div class="sk-fly sk-num" data-for="slope" hidden><span>Pitch</span><input type="number" step="0.5" min="0" max="48" value="${sk.pitch}" data-fly="pitch" title="Rise per 12 of run"><span>: 12</span></div>`);
   }
@@ -1924,6 +1926,7 @@ export function createSketch(ctx) {
     }
     if (b.dataset.act === 'homeMore') { sk.homeMore = !sk.homeMore; homeFlyRefresh(); }
     if (b.dataset.act === 'homeAlong') { sk.homeAlong = !sk.homeAlong; if (sk.homeAlong && sk.homeAt) { const r = contourRot(sk.homeAt); if (r != null) sk.homeRot = Math.round(r); } homeFlyRefresh(); draw(); }
+    if (b.dataset.act === 'gTouch') { sk.gTouch = !sk.gTouch; b.classList.toggle('on', sk.gTouch); if (!sk.gTouch && grouped().length) { gSet([]); } }
     if (b.dataset.act === 'parcelPick') { sk.parcelPick = !sk.parcelPick; b.classList.toggle('on', sk.parcelPick); sk.draw = null; draw(); }
     if (b.dataset.act === 'undo') doUndo();
     if (b.dataset.act === 'redo') doRedo();
@@ -2019,6 +2022,8 @@ export function createSketch(ctx) {
   document.addEventListener('keydown', e => { if (e.key !== '|' || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); foldBars(); });
   /** The tool is on the tab's toolbar (Sketch and Planning each have their own; Diagram has one list). */
   const inBar = t => sk.set !== 'sketch' || !sk.layout || sk.layout.some(G => G.items.some(x => x.id === t));
+  // The first touch anywhere brings the Select tool's Group toggle out (mouse and keyboard have Shift).
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !sk.touchSeen) { sk.touchSeen = true; if (sk.tool === 'select') { const f = bar.querySelector('.sk-fly[data-for="select"]'); if (f) f.hidden = false; } } }, true);
   function setTool(t) {
     if (!tools().some(x => x.id === t)) t = 'select';
     if (!inBar(t)) { if (sk.active && ctx.openTool) { ctx.openTool(t); return; } t = 'select'; }      // a tool of the other tab (Sketch / Planning): go there
@@ -2028,7 +2033,7 @@ export function createSketch(ctx) {
     bar.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
     fitBar();
     bar.querySelectorAll('.sk-fly').forEach(f => {
-      f.hidden = f.dataset.for === 'style' ? t === 'select' : f.dataset.for !== t;
+      f.hidden = f.dataset.for === 'style' ? t === 'select' : f.dataset.for === 'select' ? t !== 'select' || !(sk.touchSeen || sk.gTouch || COARSE) : f.dataset.for !== t;
       f.querySelector('.dg-row')?.toggleAttribute('hidden', t === 'paint');
       if (!f.hidden) { f.style.top = "0px"; const hb = host().getBoundingClientRect(), fr = f.getBoundingClientRect(), lp = document.querySelector('.layers-panel:not([hidden])')?.getBoundingClientRect(), R = lp?.width && lp.left > fr.left + 300 ? lp.left : hb.right; f.style.maxWidth = `${Math.max(240, Math.round(R - fr.left - 10))}px`; }      // wraps inside the map instead of running off its edge
     });
@@ -2220,6 +2225,8 @@ export function createSketch(ctx) {
         ${o.gr ? (() => { const C = rounded(o) ? o.ctl : o.pts, n = C.length - 2; if (n < 1 || n > 12) return '';
           const near = q => { let b = null, bd = Infinity; for (let i = 1; i < o.pts.length; i++) { const a = o.pts[i - 1], c = o.pts[i], dx = c[0] - a[0], dy = c[1] - a[1], L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L2)), p = [a[0] + dx * t, a[1] + dy * t], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < bd) { bd = d; b = p; } } return b; };
           return `<div class="skc-row skc-bends" data-tip="road-els"><span>Bend EL</span>${Array.from({ length: n }, (_, k) => { const i = k + 1, own = o.gr.elB?.[i], z = ctx.zAt(...near(C[i])); return `<label><span>${i}</span><input type="number" data-k="grElB" data-i="${i}" min="-2000" max="30000" step="0.1" value="${own ?? ''}" placeholder="${Number.isFinite(z) ? z.toFixed(1) : ''}" style="width:58px"></label>`; }).join('')}</div>`; })() : ''}
+        ${o.gr ? (() => { const A = ctx.autoOut?.(o.id), k = (key, f) => { const got = A?.[f], ask = o.gr[f], short = ask > 0 && got != null && got < ask - 0.05; return `${num(key, ask ?? '', 0, 2000, 1, 44).replace('>', ` placeholder="${got != null ? Math.floor(got) : '—'}">`)}${short ? `<span class="skc-read" style="color:#ffb15c">${Math.floor(got)}</span>` : ''}`; };
+          return `<div class="skc-row" data-tip="road-k"><span>K ≥</span><span>crest</span>${k('grKc', 'kc')}<span>sag</span>${k('grKs', 'ks')}</div>`; })() : ''}
         <div class="skc-row"><label class="skc-chk" title="Traffic one way — arrows on the aisle"><input type="checkbox" data-k="oneWay"${o.oneWay ? ' checked' : ''}> One way</label>
           ${o.oneWay ? '<button type="button" data-k="flipDir" title="Turn the arrows around">⇄ reverse</button>' : ''}</div>`)}`;
     }
@@ -2597,6 +2604,7 @@ export function createSketch(ctx) {
     if (k === 'minSlope' || k === 'minCover') { if (t.value === '' || !(v > 0)) delete sk.model[k]; else sk.model[k] = v; }
     if (k === 'grMax') { if (t.value === '' || !(v > 0)) delete o.gr; else o.gr = { ...(o.gr || {}), max: Math.min(30, v) }; }
     if (k === 'grElB' && o.gr) { const q = { ...(o.gr.elB || {}) }, i = Number(t.dataset.i); if (t.value === '' || !Number.isFinite(v)) delete q[i]; else q[i] = v; o.gr = { ...o.gr }; if (Object.keys(q).length) o.gr.elB = q; else delete o.gr.elB; }
+    if ((k === 'grKc' || k === 'grKs') && o.gr) { const f = k === 'grKc' ? 'kc' : 'ks'; o.gr = { ...o.gr }; if (t.value === '' || !(v > 0)) delete o.gr[f]; else o.gr[f] = Math.min(2000, v); }
     if ((k === 'grEl0' || k === 'grEl1') && o.gr) { const f = k === 'grEl0' ? 'el0' : 'el1'; if (t.value === '' || !Number.isFinite(v)) delete o.gr[f]; else o.gr = { ...o.gr, [f]: v }; }
     if (k === 'sideR' && (sk.sel.kind === 'drive' || sk.sel.kind === 'lot') && o.gr) { if (t.value === '' || !(v > 0)) delete o.gr.ratio; else o.gr = { ...o.gr, ratio: Math.max(0.5, v) }; }
     if (k === 'use') o.use = t.value;
@@ -3646,6 +3654,11 @@ export function createSketch(ctx) {
       sk.clickEmpty = [ev.sx, ev.sy]; return false;
     }
     const plain = m => m && !m.home && !m.shared;
+    const gt = sk.gTouch && !sk.v3 && t === 'select' && !ev.shift;     // Group toggle on (touch): a tap adds / takes out, a drag of a member moves the group
+    if (gt && !h.h && groupable(h.kind, list(h.kind).find(o => o.id === h.id)) && !(!grouped().length && sk.sel?.kind === h.kind && sk.sel.id === h.id)) {
+      if (inGroup(h.kind, h.id) && grouped().length > 1) { gStart(ev, ev.alt); sk.gdrag.tap = { kind: h.kind, id: h.id }; return true; }
+      gToggle(h.kind, h.id); return true;
+    }
     if (grouped().length > 1 && !ev.shift && inGroup(h.kind, h.id)) { gStart(ev, ev.alt); return true; }   // drag one of a group: all of it moves (Alt: a copy)
     // Shift+click a second block: the two can be joined, intersected or cut (see the card).
     if (ev.shift && !h.h && h.kind === 'mass' && sk.sel?.kind === 'mass' && h.id !== sk.sel.id && !grouped().length && plain(massById(h.id)) && plain(findSel())) {
@@ -3750,7 +3763,7 @@ export function createSketch(ctx) {
   function gUp() {
     const g = sk.gdrag; sk.gdrag = null;
     if (g.moved) sk.lastMove = { group: true, orig: g.orig, notes: g.notes, d: g.d, at: g.at };
-    if (g.moved || g.copy) { cardEl.dataset.sig = ''; changed(true); } else { unBefore(); card(); }
+    if (g.moved || g.copy) { cardEl.dataset.sig = ''; changed(true); } else { unBefore(); if (g.tap) gToggle(g.tap.kind, g.tap.id); else card(); }
   }
   /** Typed move: "30<90" or "30,90" (length, angle as when drawing: 0° east, counter-clockwise), or a length alone (east). */
   function gMoveTyped(raw) {
@@ -4038,7 +4051,7 @@ export function createSketch(ctx) {
     if (sk.gdrag) { gUp(); return; }
     if (sk.clickEmpty) {
       const [x, y] = sk.clickEmpty; sk.clickEmpty = null;
-      if (ev && Math.hypot(ev.sx - x, ev.sy - y) < 5) { if (!sk.v3 && sk.set === 'sketch' && ctx.pickOther?.(ev.sx, ev.sy)) return; sk.sel = null; sk.multi = []; draw(); panel(); card(); }
+      if (ev && Math.hypot(ev.sx - x, ev.sy - y) < 5 && !(sk.gTouch && sk.tool === 'select' && grouped().length)) { if (!sk.v3 && sk.set === 'sketch' && ctx.pickOther?.(ev.sx, ev.sy)) return; sk.sel = null; sk.multi = []; draw(); panel(); card(); }
     }
     const d = sk.draw;
     if (d?.dimDraw) { dimUp(ev); return; }

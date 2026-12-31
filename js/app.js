@@ -1,29 +1,29 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.101.0';
-import { fetchElevation, sample } from './dem.js?v=0.101.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.101.0';
-import { Dxf } from './dxf.js?v=0.101.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.101.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.101.0';
-import { Flow } from './flow.js?v=0.101.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.102.0';
+import { fetchElevation, sample } from './dem.js?v=0.102.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.102.0';
+import { Dxf } from './dxf.js?v=0.102.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.102.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.102.0';
+import { Flow } from './flow.js?v=0.102.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch, PH_COL } from './sketch.js?v=0.101.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.101.0';
-import { initGps } from './gps.js?v=0.101.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.101.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.101.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.101.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.101.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.101.0';
-import { findTrees } from './trees.js?v=0.101.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.101.0';
-import { createOptions, fileStore } from './options.js?v=0.101.0';
-import { drawSheet } from './sheet.js?v=0.101.0';
-import { budget, budgetCsv, parseCostCsv, KIND_LABEL, componentsOf } from './components.js?v=0.101.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.101.0';
+import { createSketch, PH_COL } from './sketch.js?v=0.102.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.102.0';
+import { initGps } from './gps.js?v=0.102.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.102.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.102.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.102.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.102.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.102.0';
+import { findTrees } from './trees.js?v=0.102.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.102.0';
+import { createOptions, fileStore } from './options.js?v=0.102.0';
+import { drawSheet } from './sheet.js?v=0.102.0';
+import { budget, budgetCsv, parseCostCsv, KIND_LABEL, componentsOf } from './components.js?v=0.102.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.102.0';
 
-const VERSION = '0.101.0';
+const VERSION = '0.102.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -3998,7 +3998,7 @@ function dzTreeUp() {
   if (st?.prot) {
     const n = sketch.toggleProt([...st.keys], st.on); if (!n) return;
     treeRm = null; dgMapStyle(); dzTilesTrees(); dzDraw(); dzTreeSummary();
-    const P = treeProtInfo(); setStatus(`${n} tree${n === 1 ? '' : 's'} ${st.on ? 'protected' : 'released'} · ${P?.n || 0} protected in all${P?.reached ? `, ${P.reached} reached` : ''}.`);
+    const P = treeProtInfo(); setStatus(`${n} tree${n === 1 ? '' : 's'} ${st.on ? 'protected' : 'released'}${st.on && (P?.n || 0) === n ? '' : ` · ${P?.n || 0} protected in all`}${P?.reached ? `, ${P.reached} reached` : ''}.`);
     return;
   }
   if (!st.n) { dz.design.undo.pop(); return; }
@@ -4056,7 +4056,7 @@ function dzEarthwork() {
   const net = ew.fill - ew.cut;
   $('ew-net').textContent = (net > 0 ? '+' : net < 0 ? '−' : '') + vol(Math.abs(net));
   $('ew-more').textContent = des.changed
-    ? `${net > 0 ? `Import ${vol(net)} needed` : net < 0 ? `Export ${vol(-net)} needed` : 'Balanced'}. Deepest cut ${fmt(ew.maxCut, 1)} ${u}, highest fill ${fmt(ew.maxFill, 1)} ${u}, over ${u === 'm' ? `${fmt(ew.area, 0)} m²` : `${fmt(ew.area / SQFT_PER_ACRE, 2)} ac`}. Preliminary — grid-based, no shrink/swell.`
+    ? `${net > 0 ? `Import ${vol(net)} needed` : net < 0 ? `Export ${vol(-net)} needed` : 'Balanced'}. Deepest cut ${fmt(ew.maxCut, 1)} ${u}, highest fill ${fmt(ew.maxFill, 1)} ${u}, over ${u === 'm' ? `${fmt(ew.area, 0)} m²` : `${fmt(ew.area / SQFT_PER_ACRE, 2)} ac`}.`
     : 'No changes yet';
   optLater();
   $('sum-earth').textContent = des.changed ? `C ${vol(ew.cut)} · F ${vol(ew.fill)}` : 'no changes';
@@ -4260,6 +4260,7 @@ function dzApplyTool() {
   $('f-size').hidden = !brush;
   $('f-soft').hidden = !(brush || t === 'slope');
   $('f-slope').hidden = t !== 'slope';
+  { const pe = $('dz-pelev')?.closest('.field'); if (pe) pe.hidden = t === 'pad' && dz.pondTool; }     // a pond's bottom is typed in its card (from the ground at its centre)
   $('f-swale').hidden = t !== 'swale';
   $('f-path').hidden = !PATHS.includes(t);
   $('f-wall').hidden = t !== 'wall';
