@@ -1312,7 +1312,8 @@ earthwork card and the side-slope options (moved to tips); (6) the trees status 
 
 ### Ship
 - Pushed to main (checks passed): v0.102.0 at `ba84ff0` (vertical curves, touch Group, compact options), then v0.102.1 (grades on the
-  profile, this log). Rollback point: `af0a770` (before tonight, v0.101.0). Tag `nightly-2026-12-30`: see below.
+  profile, this log). Rollback point: `af0a770` (before tonight, v0.101.0). The `nightly-2026-12-30` tag push was cut off by the session's git proxy and the API route
+  is refused (HTTP 403), same as nights 1–12; rollback by commit instead.
 
 ### Sources
 - None new; no figures ship. Looked at again for cited growth defaults by species: USDA Forest Service Urban Tree Database (McPherson, van
