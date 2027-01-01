@@ -1397,7 +1397,9 @@ the pond card's storage line at 1366 × 768 (fixed: moves left); (5) harness-onl
   feet sites only, like Peak Q).
 
 ### Ship
-- See the end of this section for the commit; rollback point `12daea3` (before tonight, v0.102.1).
+- Pushed to main (checks passed): v0.103.0 at `129eb67` (origin/main had nothing new). Rollback point: `12daea3` (before tonight,
+  v0.102.1). The `nightly-2026-12-31` tag push was cut off by the session's git proxy and the API route is refused (HTTP 403), same as
+  nights 1–13; rollback by commit instead.
 
 ### Sources
 - FHWA, *HEC-22 Urban Drainage Design*, 4th ed., FHWA-HIF-24-006 (Feb 2024): §10.3.1.3 *Rational Method Triangular Hydrograph Method*,
