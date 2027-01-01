@@ -349,14 +349,31 @@ export class Design {
     // Vertical curves: the least K (horizontal length per 1 % change of grade) over crests and sags, measured over the interior stations.
     const D = st * K, kOf = a => { let kc = Infinity, ks = Infinity; for (let i = 1; i < n; i++) { const dg = (a[i + 1] - 2 * a[i] + a[i - 1]) / D * 100; if (Math.abs(dg) < 1e-9) continue; const k = D / Math.abs(dg); if (dg < 0) { if (k < kc) kc = k; } else if (k < ks) ks = k; } return [kc, ks]; };
     const want = [o.kc > 0 ? o.kc : 0, o.ks > 0 ? o.ks : 0];
-    let h = h0, kk; p = clamp(p); kk = kOf(p);
-    // A typed least K: lengthen the curves until both are met (or the curves would span a third of the road); what was reached is reported.
-    for (let it = 0; it < 14 && (kk[0] < want[0] || kk[1] < want[1]) && h < n / 3; it++) { h = Math.min(Math.ceil(n / 3), Math.ceil(h * 1.4) + 1); p = clamp(ease(h)); kk = kOf(p); }
+    let kk; p = clamp(p); kk = kOf(p);
+    // A typed least K: lengthen the curves that fall short — only there. The profile eased at ± 20 ft (A) holds wherever it meets K; around
+    // each short station it gives way, over a smooth blend, to the same profile eased longer (B), lengthened step by step until both are met
+    // (or a curve would span a third of the road). Stations short after a step join the stretches taken from B.
+    const A = p, short = new Uint8Array(n + 1), cap = Math.ceil(n / 3);
+    const mark = a => { let any = false; for (let i = 1; i < n; i++) { const dg = (a[i + 1] - 2 * a[i] + a[i - 1]) / D * 100; if (Math.abs(dg) < 1e-9) continue; const k = D / Math.abs(dg); if ((dg < 0 ? k < want[0] : k < want[1]) && !short[i]) { short[i] = 1; any = true; } } return any; };
+    let h = h0, vl = 0, vr = [];
+    if (kk[0] < want[0] || kk[1] < want[1]) { mark(A);
+      for (let it = 0; it < 16 && h < cap; it++) {
+        h = Math.min(cap, Math.ceil(h * 1.4) + 1); const B = clamp(ease(h)), R = 2 * h + 2;
+        // weight: 1 within 2h+2 of a short station, then down to 0 over another 2h+2 along a smooth (cosine) ramp
+        const dist = new Float64Array(n + 1).fill(Infinity); for (let i = 0; i <= n; i++) if (short[i]) dist[i] = 0;
+        for (let i = 1; i <= n; i++) dist[i] = Math.min(dist[i], dist[i - 1] + 1); for (let i = n - 1; i >= 0; i--) dist[i] = Math.min(dist[i], dist[i + 1] + 1);
+        const q = new Float64Array(n + 1); vl = 0; vr = [];
+        for (let i = 0; i <= n; i++) { const d = dist[i] - R, w = d <= 0 ? 1 : d >= R ? 0 : 0.5 + 0.5 * Math.cos(Math.PI * d / R); if (w > 0) vl++; if (w >= 0.5) { const l = vr.at(-1); if (l && l[1] >= (i - 1) / n - 1e-9) l[1] = i / n; else vr.push([i / n, i / n]); } q[i] = A[i] + w * (B[i] - A[i]); }
+        p = clamp(q); kk = kOf(p);
+        if (kk[0] >= want[0] && kk[1] >= want[1]) break;
+        mark(p);
+      }
+    }
     const zAt = v => { const f = Math.max(0, Math.min(n, v / st)), i = Math.min(n - 1, Math.floor(f)); return p[i] + (p[i + 1] - p[i]) * (f - i); };
     let steep = 0; for (let i = 1; i <= n; i++) steep = Math.max(steep, Math.abs(p[i] - p[i - 1]) / (st * K));
     const c = o.pts.at(-1), B = o.bulb || 0, zc = p[n], R = Math.max(o.half, B, 1.5 * s), bb = Design.bbox(o.pts, R);
     let mn = Infinity, mx = -Infinity; for (const v of p) { if (v < mn) mn = v; if (v > mx) mx = v; }
-    return { bb, zmin: mn, zmax: mx, out: { slope: steep, z0: p[0], z1: p[n], cut: 0, kc: Number.isFinite(kk[0]) ? kk[0] : null, ks: Number.isFinite(kk[1]) ? kk[1] : null },
+    return { bb, zmin: mn, zmax: mx, out: { slope: steep, z0: p[0], z1: p[n], cut: 0, kc: Number.isFinite(kk[0]) ? kk[0] : null, ks: Number.isFinite(kk[1]) ? kk[1] : null, vl: vl ? Math.min(P.len, vl * st) * K : 0, vr },
       at: (x, y) => {
         const q = P.at(x, y), dr = Math.hypot(Math.max(0, (q.over || 0) - 1.5 * s), Math.max(0, q.d - o.half)), dc = B ? Math.max(0, Math.hypot(x - c[0], y - c[1]) - B) : Infinity;
         return dc < dr || (dc === 0 && dr === 0 && Math.hypot(x - c[0], y - c[1]) < B) ? { d: dc, z: zc } : { d: dr, z: zAt(q.s) };

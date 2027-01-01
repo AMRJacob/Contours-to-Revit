@@ -1330,3 +1330,92 @@ earthwork card and the side-slope options (moved to tips); (6) the trees status 
 - Carried over: deleting a road alone vs. its rows, walks along paths vs. open ground and which buildings count as commons, slope breaks, his
   species list, gravel / boardwalk as impervious, street-tree setback default, protected zone as drip line vs. a trunk-size radius, eye
   height for views (5.5 ft assumed), porch as impervious, his professional-control rule in his own words.
+
+## 2026-12-31 — night 14 (v0.102.1 → v0.103.0)
+Run started 22:41 CST Dec 31. Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated. The repo was
+already cloned in the workspace and level with origin/main (`12daea3`); the add_repo tool was not offered.
+
+### What changed
+- **Vertical curves lengthen only where they fall short** (the open item from night 13). With a typed K ≥ crest / sag, the profile eased at
+  ± 20 ft stays wherever it already meets K; around each short station it blends (cosine ramp) into the same profile eased longer, lengthened
+  step by step until both Ks are met. Stations still short after a step join the blended stretches. **The road profile shows those stretches
+  as faint amber bands.** Where the ground curves all along the road (as on the synthetic test terrain at a high K) the result equals the
+  old whole-road easing; the gain is at a K just above what the road has: at K ≥ 7 on the vcurve road, 7 of 61 samples moved instead of 23;
+  at K ≥ 8, 30 instead of 34 (the sag, already meeting K, no longer moves).
+- **Storage needed** (Detention number on the strip, runoff popover, pond card). Preliminary, by the triangular hydrograph method of HEC-22,
+  *Urban Drainage Design*, 4th ed. (FHWA-HIF-24-006, Feb 2024), §10.3.1.3 Eq. 10.4: Vs = 0.5 · ti · (qi − qo), ti = 2 × tc. qi = the
+  existing Peak Q (his C hard / C other / i); qo = his typed **Release (cfs)**, or blank = his **C before** × i × site area; his **tc (min)**.
+  With those in, Detention reads *provided / needed cf* — green when the ponds hold it, amber within 10 %, red short — and its hover gives
+  qi, qo and the source. Clicking Detention opens the same popover as Impervious / Peak Q (three new rows and a *Storage needed* readout).
+  The pond card adds *site needs n cf in all*. No figures ship; blank tc = as before.
+- **Swale capacity running full** (swale card: **n**, his). Manning's equation, HEC-22 4th ed. §6.1.4 Eq. 6.5, Q = (1.486 / n) A R^(2/3)
+  S^(1/2), over the swale's own parabolic section (A = ⅔ T y; wetted perimeter = the parabola's arc length, computed) at its slope; velocity
+  too; with the site's Peak Q beside it, green / red. Saved with the design, undoable.
+- **Storm / sewer pipe capacity flowing full** (utility card, gravity lines: **n**, his; size and slope from the card): same equation, full
+  circle.
+- The runoff popover moves to the left end of the strip while a pond / swale card is open, so the card's storage line stays readable
+  (it covered it at 1366 × 768).
+
+### Controls moved / added (all existing functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| C before, tc, Release, Storage needed | — | runoff popover (click Impervious, Peak Q or Detention) |
+| Detention (strip) | storage only, no state | provided / needed with a state once tc etc. are in |
+| n (swale) | — | swale card, beside Side slope |
+| n (gravity pipe) | — | utility card (sewer / storm), under Min. |
+| Lengthened-curve bands | — | road profile |
+
+### Ease-of-use run
+Owner meeting (`meeting`, 1366 × 768, v0.102.1 at the start; actions / ms): property line 8 / 376 · road 9 / 630 · homes 3 / 357 · parking
+along 1 / 229 · drives 1 / 142 · main 5 / 323 · services + hydrants 7 / 468 · community + lot 6 / 531 · playground 4 / 563 · pond 3 / 1,540 ·
+B swing road 4 / 907 · C swap type 2 / 324 · D bigger pond 4 / 957 · compare 1 / 240 · back to A 1 / 459 · fit 2 / 470 · E mix 4 / 644 ·
+F porches 7 / 453. Site-first (`concept`, 1366 × 768): protect 2 / 705 · view 2 / 589 · lane 5 / 198 · homes by hand 12 / 536 · B drip line
+4 / 233 · compare 1 / 166 · back 1 / 211 · C cluster 4 / 461 · street trees 4 / 188 · woodland 10 / 454 · trail 8 / 218 · views clear 4 / 262 ·
+gap 3 / 187 · slope 2 / 270 · gathering 5 / 461 · walk 3 / 163. After the changes (v0.103.0, 1366 × 768) the meeting ran within noise
+(pond 3 / 1,693, D bigger pond 4 / 956, compare 1 / 265).
+Found: (1) *"Is the pond big enough?"* — the owner's obvious question at step D (bigger pond) — had no answer: Detention showed storage with
+no target (fixed: provided / needed, cited method, his inputs); (2) a swale and a storm pipe said nothing about what they carry (fixed:
+capacity with his n); (3) a typed K lengthened every curve on the road, not just the tight one (fixed: local); (4) the runoff popover covered
+the pond card's storage line at 1366 × 768 (fixed: moves left); (5) harness-only: a road card open while its plan is replaced through
+`setPlan` kept the profile drawn before the regrade (typing in the card refreshes it; not changed).
+
+### Checks
+- All 49 harness scenarios pass with no console errors at 1600 × 950 (new: detention; added to: vcurve). In the parallel run `dims` failed
+  on timing and passed alone (as on nights 7–13). At 1366 × 768: meeting, precision-design, pond, toolbar, detention, vcurve pass.
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to nights 12–13 (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c /
+  9098e3c68bbf).
+- Numbers checked against hand calculations: needed 12,228 cf = 0.5 × 1,800 s × (37.59 − 24.00) cfs (qi from an independently summed
+  impervious share over the typed 20 ac); typed release 25 cfs → 11,328 cf; tc 200 → 151,041 cf > 118,178 cf provided → red; swale
+  10 × 1 ft at 1 %, n 0.03: 24.8 cfs vs 24.76 by the usual perimeter approximation P ≈ T + 8y²/(3T); 18 in pipe at 1 %, n 0.013: 10.50 cfs,
+  5.94 ft/s = hand; vertical curves: typed K met (9.0 / 9.6 ≥ 8; 36 / 36 ≥ 30), the surface check from night 13 still passes, amber when
+  unreachable, blank gives the eased profile back.
+- In-page medians (ms), v0.102.1 / v0.103.0: metrics 4.9 / 4.9, 5.1 / 5.0 · take-off 0.9 / 0.8, 0.7 / 0.9 · option switch 25.3 / 26.5,
+  26.6 / 27.0 · undo + redo 7.4 / 10.0, 9.2 / 10.0 · frame 32.0 / 15.8, 35.0 / 17.6 — same within noise.
+- Screenshots looked at: the strip red / green with the popover at 1600 and 1366 px, the pond card with *site needs*, the swale card with n
+  and capacity, the storm pipe card, the road card with bands at a local K.
+- Not verified: the live site with real lidar / USGS / imagery, a real GPU, touch, the Revit plugin; metric sites (needed storage is shown for
+  feet sites only, like Peak Q).
+
+### Ship
+- See the end of this section for the commit; rollback point `12daea3` (before tonight, v0.102.1).
+
+### Sources
+- FHWA, *HEC-22 Urban Drainage Design*, 4th ed., FHWA-HIF-24-006 (Feb 2024): §10.3.1.3 *Rational Method Triangular Hydrograph Method*,
+  Eq. 10.4 (Vs = 0.5 ti (qi − qo); "the duration of basin inflow equals two times the time of concentration"); §6.1.4 *Manning's
+  Equation*, Eq. 6.5 (Ku = 1.486 CU). Read from the Kentucky Transportation Cabinet's copy:
+  https://transportation.ky.gov/Highway-Design/Drainage%20Manual/HEC-22(2024-02).pdf
+- Cross-check of Eq. 10.4 (citing HEC-22 §8.4, 3rd ed.): Montana DOT Hydraulics Manual ch. 15, Eq. 15.4-3 —
+  https://www.mdt.mt.gov/other/webdata/external/hydraulics/manuals/Chapter-15-Storage-Facilities.pdf
+- No C, i, tc or n values ship; all are his.
+
+### Next
+- Each swale's and pipe's own drainage area (flow routing to it) so its capacity can be set against the flow it actually takes, not the
+  site's whole Peak Q.
+- Plant growth defaults by species only with a cited source.
+
+### Needs Jacob
+- Whether the triangular hydrograph estimate (HEC-22 Eq. 10.4) is the preliminary method he wants, or a local ordinance's method (none
+  checked for Hot Springs).
+- Carried over: his K values per design speed, deleting a road alone vs. its rows, walks along paths vs. open ground and which buildings
+  count as commons, slope breaks, his species list, gravel / boardwalk as impervious, street-tree setback default, protected zone as drip
+  line vs. a trunk-size radius, eye height for views (5.5 ft assumed), porch as impervious, his professional-control rule in his own words.

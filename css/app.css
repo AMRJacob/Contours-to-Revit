@@ -422,6 +422,8 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 .leaflet-container.sculpting.over-rotate { cursor: grab !important; }
 
 .dz-pop .pop-note { margin: 6px 0 0; font-size: 11px; color: #b9b4aa; font-family: var(--mono); }
+.dz-pop .pop-note.ok { color: #6ee7a0; }
+.dz-pop .pop-note.bad { color: #f87171; }
 
 .proj-save-btn { margin-bottom: 8px; border-color: var(--accent); }
 .proj-bar.dirty .proj-state { color: var(--accent-ink); }
@@ -1344,3 +1346,4 @@ body.theme-legend .mode.mode-slim.active::after { left: 0; right: 0; }
 .dz-opts .field-row > .field { margin-bottom: 6px; }
 .dz-opts .align-row { gap: 4px; }
 .skc-prof .prof-g { fill: #f5c27a; opacity: .85; pointer-events: none; }
+.skc-prof .prof-vc { fill: rgba(245, 158, 11, .13); pointer-events: none; }

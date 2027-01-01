@@ -102,7 +102,7 @@ home and shared building** (lengths in the take-off, plan, 3D, DXF), **structure
 light poles beside a road) that follow the line; landscape area types; **precision**: typed lengths / rectangle sizes, live edge
 dimensions, placed dimensions, copy at a spacing, offset by a distance, snap grid — **now also for the Site design tools**; one
 grouped toolbar (four columns on short screens), one key map, **one Select for Sketch and Site design**, one undo history.
-Open — swale ↔ pond sizing beyond the drainage area (needs a cited method), vertical curves (done night 13 with his own K; no default K), plugin round-trip of curbs /
+Open — swale ↔ pond sizing beyond the drainage area (night 14: storage needed and swale / pipe capacity by cited methods; routing each swale's own drainage area still open), vertical curves (done night 13 with his own K; no default K; per-curve lengthening night 14), plugin round-trip of curbs /
 pads, a typed drive angle for a home on its own, Site design edits (pad / pond elevation) ~90 ms each (its tie-in rebuild).
 
 **From night 8 (Dec 25 direction) the order is:** (A) put hand placement and the site first: trees with a protected crown / root zone and a
@@ -160,6 +160,11 @@ a selection's dimension labels** — done. Touch entry to the group: done night 
 Status after night 13 (v0.102.1): **vertical curves** on graded roads (K ≥ crest / sag typed by him, K reached in amber, no K values
 ship; curves lengthen evenly along the road — per-curve lengths still open), **grades written on the road profile**, **Group toggle for
 touch** on the Select tool, **compact Site design tool options** (Pad panel ~80 px tall at 1366 × 768) — done.
+
+Status after night 14 (v0.103.0): **vertical curves lengthen only where a curve falls short** of the typed K (a smooth blend into a
+longer easing around each short spot; bands on the road profile mark those stretches), **storage needed** (HEC-22 4th ed., FHWA-HIF-24-006,
+§10.3.1.3 Eq. 10.4, from his C before, tc or release: Detention reads provided / needed, green / amber / red; the pond card names it),
+**swale and storm / sewer pipe capacity running full** (Manning, HEC-22 §6.1.4 Eq. 6.5, with his n) — done. No figures ship.
 
 1. **Interface overhaul (first, and revisited every night).**
    - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.

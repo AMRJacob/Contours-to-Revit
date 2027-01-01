@@ -8,15 +8,15 @@
 // rows · R roof form (shape presets) · [ ] turn parking rows · Enter / double-click finish · Alt+drag duplicate ·
 // Alt+click a corner removes it · Ctrl+drag (Select tool) moves a point, edge or face; add Shift to move it up/down ·
 // Shift: square corners, snap rotation, free (unsnapped) push/pull.
-import { layoutLot, PARK_DEFAULTS, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.102.1';
-import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.102.1';
-import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.102.1';
-import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.102.1';
-import * as SO from './solid.js?v=0.102.1';
-import { noteGeom, WIDTHS } from './notes.js?v=0.102.1';
-import { booleanSolids } from './bool.js?v=0.102.1';
+import { layoutLot, PARK_DEFAULTS, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.103.0';
+import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.103.0';
+import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.103.0';
+import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.103.0';
+import * as SO from './solid.js?v=0.103.0';
+import { noteGeom, WIDTHS } from './notes.js?v=0.103.0';
+import { booleanSolids } from './bool.js?v=0.103.0';
 import { CODES, codeFor, spacesFor } from './parking-codes.js?v=0.51.1';
-import { componentsOf, takeoff, setSystems, budget } from './components.js?v=0.102.1';
+import { componentsOf, takeoff, setSystems, budget } from './components.js?v=0.103.0';
 
 const TOOLS = [
   { id: 'select', key: 'V', label: 'Select', icon: '<path d="M5 3l14 8-6 1.5L10 19z"/>' },
@@ -415,6 +415,14 @@ export function createSketch(ctx) {
     }
     const M = sk.model;
     return { i0: u.inv0, i1, slope, cov: [lo, hi], low: M.minSlope > 0 ? slope < M.minSlope - 1e-9 : slope <= 0, shallow: M.minCover > 0 ? lo < M.minCover - 1e-9 : lo < 0 };
+  }
+  /** A gravity pipe flowing full, by Manning's equation — HEC-22, Urban Drainage Design, 4th ed. (FHWA-HIF-24-006, 2024) §6.1.4
+   *  Eq. 6.5, Q = (Ku / n) · A · R^(2/3) · S^(1/2), Ku = 1.486 (ft) or 1.0 (m); circle full: A = π D² / 4, R = D / 4. n is his. */
+  function pipeFull(u, G) {
+    const n = u.pn, D = (u.size || 0) / 12 * outPerFt(), S = (G?.slope || 0) / 100;
+    if (!(n > 0 && D > 0 && S > 0)) return null;
+    const A = Math.PI * D * D / 4, Q = (metric() ? 1 : 1.486) / n * A * (D / 4) ** (2 / 3) * Math.sqrt(S);
+    return { Q, v: Q / A };
   }
   /** Average ground elevation under an outline (a grid of samples inside it; corners + centre for slivers). */
   function avgGrade(F) {
@@ -2097,8 +2105,10 @@ export function createSketch(ctx) {
     const typed = k => k === '0' ? Number.isFinite(d.gr?.el0) : k === '1' ? Number.isFinite(d.gr?.el1) : Number.isFinite(d.gr?.elB?.[k.slice(1)]);
     // Grade of each stretch between S, the bends and E (as graded), written over it where there's room.
     const gs = !d.gr ? '' : [...hs].sort((p, q) => p[1] - q[1]).map((h, i, A) => { if (!i) return ''; const t0 = A[i - 1][1], t1 = h[1], z0 = zAtT(t0), z1 = zAtT(t1), w = (t1 - t0) / L * W; if (!(w > 40) || !Number.isFinite(z0) || !Number.isFinite(z1)) return ''; const g = (z1 - z0) / ((t1 - t0) / perFt() * outPerFt()) * 100; return `<text class="prof-g" x="${((t0 + t1) / 2 / L * W).toFixed(1)}" y="${(Math.min(+py(z0), +py(z1)) - 3).toFixed(1)}" text-anchor="middle">${g >= 0 ? '+' : '−'}${Math.abs(g).toFixed(1)}%</text>`; }).join('');
+    // Stretches where the curves were lengthened to meet a typed K: a faint band behind the profile.
+    const vcs = (d.gr && ctx.autoOut?.(d.id)?.vr || []).map(([a, b]) => `<rect class="prof-vc" x="${(a * W).toFixed(1)}" y="0" width="${Math.max(1, (b - a) * W).toFixed(1)}" height="${H}"/>`).join('');
     const dots = !d.gr ? '' : hs.map(([k, t]) => { const z = zAtT(t); return Number.isFinite(z) ? `<circle data-ph="${k}" cx="${(t / L * W).toFixed(1)}" cy="${py(z)}" r="4.5" class="${typed(k) ? 'on' : ''}"/>` : ''; }).join('');
-    return `<div class="skc-row skc-prof" data-tip="road-profile"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-lo="${lo}" data-hi="${hi}" data-h="${H}"><path d="${line(G)}L${W},${H}L0,${H}Z" fill="rgba(160,150,135,.22)" stroke="none"/><path d="${line(G)}" fill="none" stroke="#a8a29e" stroke-width="1.2"/><path d="${line(R)}" fill="none" stroke="#f59e0b" stroke-width="2"/><text x="2" y="9">${hi.toFixed(0)}</text><text x="2" y="${H - 1}">${lo.toFixed(0)}</text>${gs}${dots}<text class="prof-z" x="${W - 2}" y="9" text-anchor="end"></text></svg></div>`;
+    return `<div class="skc-row skc-prof" data-tip="road-profile"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-lo="${lo}" data-hi="${hi}" data-h="${H}">${vcs}<path d="${line(G)}L${W},${H}L0,${H}Z" fill="rgba(160,150,135,.22)" stroke="none"/><path d="${line(G)}" fill="none" stroke="#a8a29e" stroke-width="1.2"/><path d="${line(R)}" fill="none" stroke="#f59e0b" stroke-width="2"/><text x="2" y="9">${hi.toFixed(0)}</text><text x="2" y="${H - 1}">${lo.toFixed(0)}</text>${gs}${dots}<text class="prof-z" x="${W - 2}" y="9" text-anchor="end"></text></svg></div>`;
   }
   /** Slope limit of a road or lot: a number grades it, blank leaves it on the ground. */
   const gradeRow = o => `<div class="skc-row"><span title="Grade it no steeper than this: a road takes a profile that balances cut and fill, a lot a plane fitted to the ground. Blank = lies on the ground as it is">Grade ≤</span>${num('grMax', o.gr?.max ?? '', 0, 30, 0.5, 46)}<span>%</span>${o.gr ? sideRow(o.gr.ratio) : ''}</div>`;
@@ -2238,7 +2248,8 @@ export function createSketch(ctx) {
         <div class="skc-row skc-note">${o.gfa ? `${o.floors || '?'} floor levels with ${Math.round(o.gfa).toLocaleString()} sf of floors in Revit.` : 'No floors in what was sent — type the floor area for parking.'} Placed where Revit puts it, relative to the site's placement in that model.</div>${rvWhere(o)}`;
     if (kind === 'util') return `<div class="skc-row"><select data-k="ut">${UTILS.map(u => `<option value="${u.id}"${utilOf(o.ut).id === u.id ? ' selected' : ''}>${u.label}</option>`).join('')}</select>${num('size', o.size ?? '', 0, 96, 1, 42)}<span>in</span>${SVC.includes(utilOf(o.ut).id) ? `<label class="skc-chk" data-tip="services"><input type="checkbox" data-k="svc"${o.svc ? ' checked' : ''}> Services</label>` : ''}<button type="button" data-k="del" title="Delete (Del)">🗑</button></div>${['sewer', 'storm'].includes(utilOf(o.ut).id) ? (() => { const G = gravity(o), i = (k, v, ph, w, t) => num(k, v ?? '', -2000, 30000, 0.01, w).replace('>', ` placeholder="${ph}" title="${t}">`);
         return `<div class="skc-row skc-nw"><span title="Invert elevations at the start (S) and end (E)">Inv.</span>${i('inv0', o.inv0, 'S', 60, 'Invert at the start')}${i('sl', o.sl, G ? G.slope.toFixed(2) : '%', 48, 'Slope, falling from the start')}<span>%</span>${i('inv1', Number.isFinite(o.sl) ? null : o.inv1, G ? G.i1.toFixed(2) : 'E', 60, 'Invert at the end')}</div>
-        <div class="skc-row skc-nw"><span title="Your minimum slope and cover, for every gravity line; a line below either shows red">Min.</span>${i('minSlope', sk.model.minSlope, '—', 48, 'Minimum slope, your figure')}<span>%</span>${i('minCover', sk.model.minCover, '—', 48, 'Minimum cover over the pipe, your figure')}<span>${uLen()} cover</span></div>`; })() : ''}<div class="skc-row skc-read" data-o="read"></div>${o.svc && SVC.includes(utilOf(o.ut).id) ? `${DEM_U[utilOf(o.ut).id] ? `<div class="skc-row skc-nw" data-tip="util-demand"><span>Per home</span>${num('udem', sk.model.udem?.[utilOf(o.ut).id] ?? '', 0, 1e6, 0.1, 60).replace('>', ' placeholder="—">')}<span>${DEM_U[utilOf(o.ut).id]}</span></div>` : ''}<div class="skc-row skc-read" data-o="dem" data-tip="util-demand"></div>` : ''}`;
+        <div class="skc-row skc-nw"><span title="Your minimum slope and cover, for every gravity line; a line below either shows red">Min.</span>${i('minSlope', sk.model.minSlope, '—', 48, 'Minimum slope, your figure')}<span>%</span>${i('minCover', sk.model.minCover, '—', 48, 'Minimum cover over the pipe, your figure')}<span>${uLen()} cover</span></div>
+        <div class="skc-row skc-nw" data-tip="pipe-n"><span>n</span>${num('pn', o.pn ?? '', 0.005, 0.1, 0.001, 48).replace('>', ' placeholder="yours">')}${(() => { const F = pipeFull(o, G); return F ? `<span class="skc-read" data-o="full">full ${fmt2(F.Q)} ${metric() ? 'm³/s' : 'cfs'} · ${fmt2(F.v)} ${metric() ? 'm/s' : 'ft/s'}</span>` : ''; })()}</div>`; })() : ''}<div class="skc-row skc-read" data-o="read"></div>${o.svc && SVC.includes(utilOf(o.ut).id) ? `${DEM_U[utilOf(o.ut).id] ? `<div class="skc-row skc-nw" data-tip="util-demand"><span>Per home</span>${num('udem', sk.model.udem?.[utilOf(o.ut).id] ?? '', 0, 1e6, 0.1, 60).replace('>', ' placeholder="—">')}<span>${DEM_U[utilOf(o.ut).id]}</span></div>` : ''}<div class="skc-row skc-read" data-o="dem" data-tip="util-demand"></div>` : ''}`;
     if (kind === 'walk') {
       const gr = o.grade;
       return `<div class="skc-row"><select data-k="surf" data-tip="walk-surf">${SURFS.map(x => `<option value="${x.id}"${surfOf(o).id === x.id ? ' selected' : ''}>${x.label}</option>`).join('')}</select>${num('w', o.w || 5, 2, 40, 0.5, 42)}<span>ft wide</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
@@ -2455,7 +2466,7 @@ export function createSketch(ctx) {
     for (const q of pts) { if (!q) continue; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; }
     if (!Number.isFinite(x1)) { cardEl.hidden = true; return; }
     const W = cardEl.parentElement.clientWidth, H = cardEl.parentElement.clientHeight;
-    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb, o.rows.L?.mix, o.rows.R?.mix], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, o.rowsOut, kind === 'bound' && overSetback().size, kind === 'view' && [o.fov, o.eye, o.pts], o.apart, o.d0, o.g, o.stree, o.vw])}`;
+    const sig = `${kind}:${o.id}:${sk.sel2?.id || ''}:${sk.cardVer || 0}:${!!o.prm}:${kind === 'mass' && info(o).sheet}:${JSON.stringify([o.prm, o.stall, o.endIslands, o.ftf, o.setback, o.islandEvery, o.w, o.use, o.color, o.stand, o.curve, o.size, o.r, o.cut, o.oneWay, o.grade, o.islandR, !!o.accAt, o.d, o.h, o.form, o.gfa, o.comp, sk.compOpen, o.ut, o.size, o.svc, phaseOf(o), sk.model.masses.length && phases().length, o.mixIn, o.plants, o.home, sk.homeAll, sk.model.masses.length, o.curbL, o.curbR, o.walkL, o.walkR, o.culR, bendOf(o), o.ls, o.st, o.ff, o.off, o.pad, o.gr, o.dim, o.pk, o.inv0, o.inv1, o.sl, o.pn, sk.model.minSlope, sk.model.minCover, o.rows && [o.rows.L?.t, o.rows.L?.oc, o.rows.L?.sb, o.rows.R?.t, o.rows.R?.oc, o.rows.R?.sb, o.rows.L?.mix, o.rows.R?.mix], sk.homeType, (o.pad || o.gr) && ctx.autoOut?.(o.id), sk.copy, o.qtyOv, o.bendRs, !!sk.compAll, o.sb, o.sbE, o.rowsOut, kind === 'bound' && overSetback().size, kind === 'view' && [o.fov, o.eye, o.pts], o.apart, o.d0, o.g, o.stree, o.vw])}`;
     if (cardEl.dataset.sig !== sig && !cardEl.contains(document.activeElement)) { cardEl.dataset.sig = sig; cardEl.innerHTML = cardHtml(kind, o) + copyHtml(kind, o) + compHtml(kind, o); cardEl.querySelectorAll('.skc-how').forEach(n => { if (cardEl.firstElementChild) cardEl.firstElementChild.dataset.tipText = n.textContent; }); }
     const read = cardEl.querySelector('[data-o="read"]') || {};
     if (kind === 'note') { /* nothing to read out */ } else if (kind === 'mass') {
@@ -2603,6 +2614,7 @@ export function createSketch(ctx) {
       if (q.L == null && q.R == null) delete o.pk; else o.pk = q;
     }
     if (['inv0', 'inv1', 'sl'].includes(k) && sk.sel.kind === 'util') { if (t.value === '' || !Number.isFinite(v)) delete o[k]; else { o[k] = v; if (k === 'inv1') delete o.sl; if (k === 'sl') delete o.inv1; } }
+    if (k === 'pn' && sk.sel.kind === 'util') { if (t.value === '' || !(v > 0)) delete o.pn; else o.pn = v; }
     if (k === 'minSlope' || k === 'minCover') { if (t.value === '' || !(v > 0)) delete sk.model[k]; else sk.model[k] = v; }
     if (k === 'grMax') { if (t.value === '' || !(v > 0)) delete o.gr; else o.gr = { ...(o.gr || {}), max: Math.min(30, v) }; }
     if (k === 'grElB' && o.gr) { const q = { ...(o.gr.elB || {}) }, i = Number(t.dataset.i); if (t.value === '' || !Number.isFinite(v)) delete q[i]; else q[i] = v; o.gr = { ...o.gr }; if (Object.keys(q).length) o.gr.elB = q; else delete o.gr.elB; }

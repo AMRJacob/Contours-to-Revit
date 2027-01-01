@@ -1,29 +1,29 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.102.1';
-import { fetchElevation, sample } from './dem.js?v=0.102.1';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.102.1';
-import { Dxf } from './dxf.js?v=0.102.1';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.102.1';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.102.1';
-import { Flow } from './flow.js?v=0.102.1';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.103.0';
+import { fetchElevation, sample } from './dem.js?v=0.103.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.103.0';
+import { Dxf } from './dxf.js?v=0.103.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.103.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.103.0';
+import { Flow } from './flow.js?v=0.103.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch, PH_COL } from './sketch.js?v=0.102.1';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.102.1';
-import { initGps } from './gps.js?v=0.102.1';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.102.1';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.102.1';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.102.1';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.102.1';
-import { loadLidar, applyLidar } from './lidar.js?v=0.102.1';
-import { findTrees } from './trees.js?v=0.102.1';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.102.1';
-import { createOptions, fileStore } from './options.js?v=0.102.1';
-import { drawSheet } from './sheet.js?v=0.102.1';
-import { budget, budgetCsv, parseCostCsv, KIND_LABEL, componentsOf } from './components.js?v=0.102.1';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.102.1';
+import { createSketch, PH_COL } from './sketch.js?v=0.103.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.103.0';
+import { initGps } from './gps.js?v=0.103.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.103.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.103.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.103.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.103.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.103.0';
+import { findTrees } from './trees.js?v=0.103.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.103.0';
+import { createOptions, fileStore } from './options.js?v=0.103.0';
+import { drawSheet } from './sheet.js?v=0.103.0';
+import { budget, budgetCsv, parseCostCsv, KIND_LABEL, componentsOf } from './components.js?v=0.103.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.103.0';
 
-const VERSION = '0.102.1';
+const VERSION = '0.103.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -3505,7 +3505,26 @@ function pondNote() {
   const el = $('pond-vol'), f = dz.sel && dz.design?.feature(dz.sel), q = pondOf(f);
   if (!el) return;
   const u = dz.site.units, only = dz.design.features.filter(x => x.type === 'pad' && x.p.pond).length === 1, A = only && drainC.key === `${v3SiteId(dz.site)}|${dz.design.version}` ? drainC.area : 0;     // (one pond: the ground draining to it is all its own)
-  el.textContent = q ? `Storage ${u === 'm' ? `${fmt(q.V, 0)} m³` : `${fmt(q.V, 0)} cf · ${fmt(q.V / 27, 0)} cy`} · ${fmt(q.h, 2)} ${u} deep${q.typed ? '' : ' (to existing ground)'}${A > 0 ? u === 'm' ? ` · holds ${fmt(q.V / A * 1000, 0)} mm over the ${fmt(A / 10000, 2)} ha draining to it` : ` · holds ${fmt(q.V / A * 12, 1)} in over the ${fmt(A / SQFT_PER_ACRE, 1)} ac draining to it` : ''}` : '';
+  el.textContent = q ? `Storage ${u === 'm' ? `${fmt(q.V, 0)} m³` : `${fmt(q.V, 0)} cf · ${fmt(q.V / 27, 0)} cy`} · ${fmt(q.h, 2)} ${u} deep${q.typed ? '' : ' (to existing ground)'}${A > 0 ? u === 'm' ? ` · holds ${fmt(q.V / A * 1000, 0)} mm over the ${fmt(A / 10000, 2)} ha draining to it` : ` · holds ${fmt(q.V / A * 12, 1)} in over the ${fmt(A / SQFT_PER_ACRE, 1)} ac draining to it` : ''}${(() => { if (u === 'm') return ''; const m = planMetrics(); return m.vNeed != null ? ` · site needs ${fmt(m.vNeed, 0)} cf in all` : ''; })()}` : '';
+}
+/**
+ * A swale running full, by Manning's equation — HEC-22, Urban Drainage Design, 4th ed. (FHWA-HIF-24-006, 2024) §6.1.4 Eq. 6.5:
+ * Q = (Ku / n) · A · R^(2/3) · S^(1/2), Ku = 1.486 (ft) or 1.0 (m). The section is the swale's own parabola (top width T, depth y):
+ * A = 2/3 · T · y, wetted perimeter = its arc length (computed), R = A / P. n is his; nothing shows without it.
+ */
+function swaleCapacity(p, si) {
+  const T = p.width, y = p.depth, S = p.slope, n = p.n;
+  if (!(T > 0 && y > 0 && S > 0 && n > 0)) return null;
+  const a = 4 * y / (T * T), m = 200; let P = 0;               // z = a·x², x from −T/2 to T/2
+  for (let i = 0; i < m; i++) { const x = (i + 0.5) / m * T / 2; P += Math.sqrt(1 + (2 * a * x) ** 2) * (T / 2 / m); }
+  P *= 2; const A = 2 / 3 * T * y, R = A / P, Q = (si ? 1 : 1.486) / n * A * R ** (2 / 3) * Math.sqrt(S);
+  return { Q, v: Q / A, A, P, R };
+}
+function swaleNote() {
+  const el = $('swale-cap'), f = dz.sel && dz.design?.feature(dz.sel); if (!el || f?.type !== 'swale') return;
+  const si = dz.site.units === 'm', c = swaleCapacity(f.p, si), q = si ? null : planMetrics().qPeak;
+  el.textContent = c ? `Full ${fmt(c.Q, 1)} ${si ? 'm³/s' : 'cfs'} · ${fmt(c.v, 1)} ${si ? 'm/s' : 'ft/s'}${q != null ? ` · site peak Q ${fmt(q, 1)} cfs` : ''}` : '';
+  el.classList.toggle('bad', !!(c && q != null && c.Q < q)); el.classList.toggle('ok', !!(c && q != null && c.Q >= q));
 }
 function dzPopClose() { dz.sel = null; dzApplyTool(); dzFeatureList(); dzPopBuild(); dzDraw(); }
 
@@ -3533,8 +3552,9 @@ function dzPopBuild() {
   } else if (f.type === 'swale') {
     body = `<div class="pop-row">${num('za', `Flowline A (${u})`)}${num('zb', `Flowline B (${u})`)}</div>
       <div class="pop-row">${num('pct', 'Slope %')}${num('width', `Top width`)}${num('depth', `Depth`)}</div>
-      <div class="pop-row">${ratioSel}</div>
-      ${f.geom.pts?.length > 2 ? '<label class="pop-check"><input type="checkbox" data-k="smooth"> Curved through the points</label>' : ''}`;
+      <div class="pop-row">${ratioSel}<label data-tip="swale-n">n<input type="number" step="0.001" data-k="sn" inputmode="decimal" placeholder="yours"></label></div>
+      ${f.geom.pts?.length > 2 ? '<label class="pop-check"><input type="checkbox" data-k="smooth"> Curved through the points</label>' : ''}
+      <p class="pop-note" id="swale-cap" data-tip="swale-n"></p>`;
   } else {
     body = `<div class="pop-row"><label>Slope is<select data-k="mode"><option value="exact">Exactly</option><option value="max">At most ≤</option><option value="min">At least ≥</option></select></label>${num('pct', 'Slope %')}</div>
       <div class="pop-row">${num('za', `Start A (${u})`)}${num('zb', `End B (${u})`)}${num('width', `Width`)}</div>
@@ -3592,15 +3612,16 @@ function dzPopRefresh() {
   const v = {};
   if (f.type === 'wall' && o.ends) Object.assign(v, { tw0: o.ends[0].tw, tw1: o.ends[2].tw, bw0: o.ends[0].bw, bw1: o.ends[2].bw, thick: f.p.thick, shelf: f.p.shelf, front: f.p.front ?? 5, ratio: f.p.ratio });
   if (f.type === 'pad') Object.assign(v, { elev: o.elev, ratio: f.p.ratio, smooth: !!f.geom.smooth, pond: !!f.p.pond, wse: pondOf(f)?.wse, pw: o.w, pd: o.h, pdia: f.geom.r != null ? f.geom.r * 2 * dz.site.toOut : null });
-  pondNote();
+  pondNote(); swaleNote();
   if (f.type === 'slope' && o.zA != null) Object.assign(v, { za: o.zA, zb: o.zB, pct: f.p.slope * 100, width: f.p.width, smooth: !!f.geom.smooth, mode: f.p.mode || 'exact' });
-  if (f.type === 'swale' && o.fA != null) Object.assign(v, { za: o.fA, zb: o.fB, pct: f.p.slope * 100, width: f.p.width, depth: f.p.depth, ratio: f.p.ratio, smooth: !!f.geom.smooth });
+  if (f.type === 'swale' && o.fA != null) Object.assign(v, { za: o.fA, zb: o.fB, pct: f.p.slope * 100, width: f.p.width, depth: f.p.depth, ratio: f.p.ratio, smooth: !!f.geom.smooth, sn: f.p.n });
   dzPop.querySelectorAll('[data-k]').forEach(el => {
     const val = v[el.dataset.k];
     if (el.type === 'checkbox') { el.checked = !!val; return; }
     if (el.dataset.k === 'mode') { el.value = val || 'exact'; return; }
+    if (el.dataset.k === 'sn' && val == null && document.activeElement !== el) { el.value = ''; return; }
     if (document.activeElement === el || val == null || !Number.isFinite(+val)) return;
-    el.value = el.tagName === 'SELECT' ? String(val) : (+val).toFixed(2);
+    el.value = el.tagName === 'SELECT' ? String(val) : (+val).toFixed(el.dataset.k === 'sn' ? 3 : 2);
   });
 }
 
@@ -3641,6 +3662,14 @@ function dzPopInput(k, raw) {
     if (!dz.popCheckpoint) { dz.design.checkpoint(); dz.popCheckpoint = true; }
     dz.design.updateFeature(f.id, { p: { wse: v } });
     pondNote(); optLater();
+    return;
+  }
+  if (k === 'sn') {                                          // his Manning's n for a swale: only the capacity readout uses it
+    const v = raw === '' ? null : Number(raw);
+    if (v !== null && !(v > 0)) return;
+    if (!dz.popCheckpoint) { dz.design.checkpoint(); dz.popCheckpoint = true; }
+    if (v == null) delete f.p.n; else f.p.n = v;
+    swaleNote(); optLater();
     return;
   }
   if (k === 'smooth') {
@@ -5495,6 +5524,9 @@ function planMetrics() {
       m.impPct = Math.min(100, imp / (m.acres * SQFT_PER_ACRE) * 100);
       const r = sketch.runoff;
       if (site.units !== 'm' && [r.ci, r.cp, r.i].every(Number.isFinite)) { const f = m.impPct / 100; m.qPeak = (r.ci * f + r.cp * (1 - f)) * r.i * m.acres; }
+      // Storage needed, preliminary: HEC-22 (FHWA-HIF-24-006, 4th ed., 2024) §10.3.1.3 Eq. 10.4, Vs = 0.5·ti·(qi − qo), ti = 2·tc.
+      // qi = the peak Q above; qo = his allowed release, else C before × i × A. Every input is his.
+      if (m.qPeak != null && r.tc > 0) { const qo = Number.isFinite(r.qo) ? r.qo : Number.isFinite(r.c0) ? r.c0 * r.i * m.acres : null; if (qo != null) { m.qOut = qo; m.vNeed = Math.max(0, 0.5 * (2 * r.tc * 60) * (m.qPeak - qo)); } }
     }
     const os = sketch.openSf?.() || 0; if (os > 0 && m.acres) m.openPct = Math.min(100, os / (m.acres * SQFT_PER_ACRE) * 100);
     const P = sketch.phases(); if (P.length > 1) m.phHomes = P.map(p => sketch.model.masses.filter(o => o.home && sketch.phaseOf(o) === p).length);
@@ -5617,7 +5649,8 @@ function metricCells(m) {
   if (m.graded) { const n = m.fill - m.cut; cells.push(['net', 'Net', `${n > 0 ? '+' : n < 0 ? '−' : ''}${optVol(Math.abs(n), u)}`, '']); }
   if (m.impPct != null) cells.push(['imp', 'Impervious', `${fmt(m.impPct, 0)}%`, '']);
   if (m.qPeak != null) cells.push(['q', 'Peak Q', `${fmt(m.qPeak, 1)} cfs`, '']);
-  if (m.storage != null) cells.push(['store', 'Detention', u === 'm' ? `${fmt(m.storage, 0)} m³` : `${fmt(m.storage, 0)} cf`, '']);
+  if (m.vNeed != null) { const v = m.storage || 0, ok = v >= m.vNeed; cells.push(['store', 'Detention', `${fmt(v, 0)} / ${fmt(m.vNeed, 0)} cf`, ok ? 'ok' : v >= m.vNeed * 0.9 ? 'warn' : 'bad', `Provided ${fmt(v, 0)} cf in ponds / needed ${fmt(m.vNeed, 0)} cf — preliminary: HEC-22 (FHWA-HIF-24-006, 2024) Eq. 10.4, Vs = 0.5·ti·(qi − qo), ti = 2·tc; qi ${fmt(m.qPeak, 1)} cfs, qo ${fmt(m.qOut, 1)} cfs, from your C, i, tc`]); }
+  else if (m.storage != null) cells.push(['store', 'Detention', u === 'm' ? `${fmt(m.storage, 0)} m³` : `${fmt(m.storage, 0)} cf`, '']);
   if (m.storage != null && m.drain != null) cells.push(['drain', 'To pond', u === 'm' ? `${fmt(m.drain / 10000, 2)} ha` : `${fmt(m.drain / SQFT_PER_ACRE, 1)} ac`, '']);
   if (m.cost != null) cells.push(['cost', 'Cost', `$${fmt(m.cost, 0)}`, m.unpriced ? 'warn' : '']);
   if (!cells.length) cells.push(['none', 'Plan', '—', '']);
@@ -5743,19 +5776,19 @@ $('ms-nums').addEventListener('click', e => {
       return; } }
   if (e.target.closest('[data-k="ph"]')) { sketch.phaseView = !sketch.phaseView; optRenderNums(); return; }
   if (e.target.closest('[data-k="year"]')) {          // the year shown: slider, and the year each phase is built
-    const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true; if (p.hidden) return;
+    const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true; if (p.hidden) return; p.style.right = ''; p.style.left = '';
     const T = sketch.timeline(), y = T.y ?? 0, P = sketch.phases();
     p.innerHTML = `<table class="yr-pop"><tbody><tr><td style="text-align:left" data-tip="year-shown">Year</td><td><input type="range" min="0" max="60" step="1" value="${y}" data-yr="r" style="width:150px"></td><td><input type="text" inputmode="decimal" value="${T.y ?? ''}" placeholder="now" data-yr="n" style="width:44px"></td><td><button type="button" class="btn-small" data-yr="now">now</button></td></tr>`
       + P.map(ph => `<tr><td style="text-align:left" data-tip="phase-year">Phase ${ph}</td><td colspan="2"><input type="text" inputmode="decimal" data-phy="${ph}" value="${Number.isFinite(T.ph?.[ph]) ? T.ph[ph] : ''}" placeholder="${ph === 1 ? '0' : '—'}" style="width:44px"> yr</td><td></td></tr>`).join('') + '</tbody><tbody class="yr-repl"></tbody></table>';
     yearPopRepl(); return;
   }
   if (e.target.closest('[data-k="dens"], [data-k="far"], [data-k2="far"]')) {          // the site area behind density, FAR, impervious and Q: measured, or his own
-    const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true; if (p.hidden) return;
+    const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true; if (p.hidden) return; p.style.right = ''; p.style.left = '';
     const r = sketch.runoff;
     p.innerHTML = `<table><tbody><tr><td style="text-align:left" data-tip="site-area">Site area (ac)</td><td><input type="text" inputmode="decimal" data-q="siteAc" value="${Number.isFinite(r.siteAc) ? r.siteAc : ''}" placeholder="${(sketch.boundSf?.() || 0) > 0 ? fmt(sketch.boundSf() / SQFT_PER_ACRE, 2) : state.siteAcres ? fmt(state.siteAcres, 2) : 'ac'}"></td></tr></tbody></table>`;
     p.querySelector('input')?.focus(); return;
   }
-  const c = e.target.closest('[data-k="imp"], [data-k="q"]'); if (!c) return;
+  const c = e.target.closest('[data-k="imp"], [data-k="q"], [data-k="store"]'); if (!c) return;
   const p = $('q-pop'); p.hidden = !p.hidden; $('cost-pop').hidden = true; $('opt-cmp-pop').hidden = true;
   if (p.hidden) return;
   const r = sketch.runoff, v = x => (Number.isFinite(x) ? x : '');
@@ -5763,7 +5796,13 @@ $('ms-nums').addEventListener('click', e => {
     <tr><td style="text-align:left" data-tip-text="Runoff coefficient C for roofs and paving — your figure">C hard surface</td><td><input type="text" inputmode="decimal" data-q="ci" value="${v(r.ci)}" placeholder="C"></td></tr>
     <tr><td style="text-align:left" data-tip-text="Runoff coefficient C for everything else on the site — your figure">C other</td><td><input type="text" inputmode="decimal" data-q="cp" value="${v(r.cp)}" placeholder="C"></td></tr>
     <tr><td style="text-align:left" data-tip-text="Rainfall intensity for the storm and time of concentration you design for, in/hr — your figure (e.g. from NOAA Atlas 14)">i (in/hr)</td><td><input type="text" inputmode="decimal" data-q="i" value="${v(r.i)}" placeholder="i"></td></tr>
+    <tr><td style="text-align:left" data-tip="det-need">C before</td><td><input type="text" inputmode="decimal" data-q="c0" value="${v(r.c0)}" placeholder="C"></td></tr>
+    <tr><td style="text-align:left" data-tip="det-need">tc (min)</td><td><input type="text" inputmode="decimal" data-q="tc" value="${v(r.tc)}" placeholder="min"></td></tr>
+    <tr><td style="text-align:left" data-tip="det-need">Release (cfs)</td><td><input type="text" inputmode="decimal" data-q="qo" value="${v(r.qo)}" placeholder="${Number.isFinite(r.c0) && Number.isFinite(r.i) && planMetrics().acres ? fmt(r.c0 * r.i * planMetrics().acres, 1) : 'cfs'}"></td></tr>
+    <tr><td style="text-align:left" data-tip="det-need">Storage needed</td><td class="q-need">${(() => { const m = planMetrics(); return m.vNeed != null ? `${fmt(m.vNeed, 0)} cf` : '—'; })()}</td></tr>
   </tbody></table>`;
+  // keep clear of an open pond / swale card, so its storage line stays readable beside these figures
+  p.style.right = ''; p.style.left = ''; if (!dzPop.hidden) { const a = p.getBoundingClientRect(), b = dzPop.getBoundingClientRect(); if (a.right > b.left - 8 && a.left < b.right) { p.style.left = '0'; p.style.right = 'auto'; } }
   p.querySelector('input')?.focus();
 });
 $('q-pop').addEventListener('input', e => {
@@ -5780,7 +5819,9 @@ $('q-pop').addEventListener('change', e => {
   const t = e.target; if (!t.dataset.q) return;
   const r = { ...sketch.runoff }, n = costNum(t.value);
   if (n == null) delete r[t.dataset.q]; else r[t.dataset.q] = n;
-  sketch.setRunoff(r); optRenderNums();
+  sketch.setRunoff(r); optRenderNums(); if ($('pond-vol') && dz.site) pondNote();
+  { const c = $('q-pop').querySelector('.q-need'); if (c) { const m = planMetrics(); c.textContent = m.vNeed != null ? `${fmt(m.vNeed, 0)} cf` : '—'; }
+    const q = $('q-pop').querySelector('[data-q="qo"]'); if (q) { const a = planMetrics().acres; q.placeholder = Number.isFinite(r.c0) && Number.isFinite(r.i) && a ? fmt(r.c0 * r.i * a, 1) : 'cfs'; } }
 });
 $('q-pop').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur?.(); });
 

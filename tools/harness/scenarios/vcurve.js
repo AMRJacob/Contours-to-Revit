@@ -23,6 +23,21 @@ module.exports = async ({ page, shot, time, log, errors }) => {
     const o = dz.design.autoOut.get(d.id); return { kc: Math.round(kc), ks: Math.round(ks), appKc: o.kc && Math.round(o.kc), appKs: o.ks && Math.round(o.ks), slope: +(o.slope * 100).toFixed(2) };
   });
   const m0 = await measure(); log('as eased (±20 ft): ' + JSON.stringify(m0));
+  // Only the short curves lengthen: K just above the eased least K changes the profile near the tightest spots and leaves the rest alone.
+  const samp = () => page.evaluate(() => { const { dz, sketch: S } = window.__c2r, d = S._sk.model.drives[0], a = d.pts[0], b = d.pts.at(-1), z = []; for (let i = 0; i <= 60; i++) { const t = i / 60; z.push(dz.design.proposedAt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)); } return z; });
+  { const z0 = await samp(), k1 = Math.ceil(Math.max(m0.appKc, m0.appKs)) + 1;
+    await page.evaluate(k => { const S = window.__c2r.sketch, m = JSON.parse(S.getPlan()); m.drives[0].gr = { max: 8, kc: k, ks: k }; S.setPlan(JSON.stringify(m)); }, k1); await page.waitForTimeout(700);
+    const z1 = await samp(), ch = z1.filter((v, i) => Math.abs(v - z0[i]) >= 0.05).length, o = await page.evaluate(() => window.__c2r.dz.design.autoOut.get('r1'));
+    log(`K ≥ ${k1} locally: ${ch} / 61 samples moved ≥ 0.05 ft, K ${o.kc.toFixed(1)} / ${o.ks.toFixed(1)}, lengthened over ${Math.round(o.vl)} ft`);
+    if (!(o.kc >= k1 - 0.5 && o.ks >= k1 - 0.5)) fail('K just above the eased one should be met');
+    if (!(ch < 30)) fail('only the short curves should lengthen: ' + ch + ' of 61 moved');
+    await page.evaluate(() => window.__c2r.sketch.select(null)); await page.waitForTimeout(250); await page.evaluate(() => window.__c2r.sketch.select({ kind: 'drive', id: 'r1' })); await page.waitForTimeout(400);
+    const bands = await page.$$eval('.sk-card .prof-vc', E => E.map(e => +e.getAttribute('width')));
+    log('lengthened bands on the profile (px of 236): ' + bands.map(Math.round).join(', ')); if (!bands.length || bands.reduce((a, b) => a + b, 0) > 230) fail('profile bands for the lengthened stretches');
+    await shot('vc0-local');
+    await page.evaluate(() => { const S = window.__c2r.sketch, m = JSON.parse(S.getPlan()); m.drives[0].gr = { max: 8 }; S.setPlan(JSON.stringify(m)); S.select({ kind: 'drive', id: 'r1' }); }); await page.waitForTimeout(700);
+    if (!(await page.$('.sk-card .skc-more[data-more="drive"][open]'))) await page.click('.sk-card .skc-more[data-more="drive"] summary');
+    await page.waitForSelector('.sk-card [data-k="grKc"]'); }
   const ph = await page.getAttribute('.sk-card [data-k="grKc"]', 'placeholder'); log('crest placeholder: ' + ph);
   if (String(m0.appKc ?? '—') !== ph && !(Math.abs(Number(ph) - m0.appKc) <= 1)) fail('placeholder should show the least crest K');
   // Type K well above what it has: both get met (the surface check, at grid resolution, within 25 %).
@@ -32,6 +47,7 @@ module.exports = async ({ page, shot, time, log, errors }) => {
     await page.fill('.sk-card [data-k="grKs"]', String(want)); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
   });
   const m1 = await measure(); log(`K ≥ ${want}: ` + JSON.stringify(m1));
+  log('bands after typing: ' + (await page.$$eval('.sk-card .prof-vc', E => E.map(e => Math.round(+e.getAttribute('width'))))).join(', '));
   if (!(m1.appKc >= want - 0.5 && m1.appKs >= want - 0.5)) fail('typed K should be met by the solver');
   if (!(m1.kc >= want * 0.75 && m1.ks >= want * 0.75)) fail(`surface K should be near or above ${want}: ${m1.kc} / ${m1.ks}`);
   if (m1.slope > 8.01) fail('grade limit kept');
