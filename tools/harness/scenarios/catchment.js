@@ -36,9 +36,19 @@ module.exports = async ({ page, shot, log, errors }) => {
   if (!(a1only > 0)) fail('one pond: no drainage area');
   if (Math.abs(a1only - total1) > 1) fail('one pond: its own area = the ground draining to ponds');
   const note1 = await page.$eval('#pond-vol', e => e.textContent); log('pond card: ' + note1);
-  if (!/drains [\d.]+ ac/.test(note1)) fail('pond card names the ground draining to it');
+  if (!/drains [\d.]+ ac/i.test(note1)) fail('pond card names the ground draining to it');
   { const imp = await page.evaluate(() => window.__c2r.sketch.imperviousSf()), ac = await page.evaluate(() => window.__c2r.planMetrics().acres), h = imp / (ac * 43560), Qh = (0.9 * h + 0.3 * (1 - h)) * 6 * a1only / 43560, Qc = Number(note1.match(/Q in ([\d.]+) cfs/)?.[1]);
     log(`pond Q in: card ${Qc} · hand ${Qh.toFixed(2)} cfs`); if (!(Math.abs(Qc - Qh) <= 0.06)) fail('pond Q in vs hand'); }
+  // His C before and tc: the pond's own ground needs 0.5 · 2tc · (qi − qo) (HEC-22 Eq. 10.4), qo = C before × i × that area.
+  await page.click('#ms-nums [data-k="q"]'); await page.waitForSelector('#q-pop [data-q="tc"]');
+  for (const [k, v] of [['c0', '0.2'], ['tc', '15']]) { await page.fill(`#q-pop [data-q="${k}"]`, v); await page.keyboard.press('Enter'); }
+  await page.waitForTimeout(250);
+  { const nt = await page.$eval('#pond-vol', e => ({ t: e.textContent, c: e.className })), imp = await page.evaluate(() => window.__c2r.sketch.imperviousSf()), ac = await page.evaluate(() => window.__c2r.planMetrics().acres), h = imp / (ac * 43560);
+    const qi = (0.9 * h + 0.3 * (1 - h)) * 6 * a1only / 43560, qo = 0.2 * 6 * a1only / 43560, need = 0.5 * 1800 * (qi - qo), got = Number(nt.t.match(/its ground needs ([\d,]+) cf/i)?.[1]?.replace(/,/g, '')), V = Number(nt.t.match(/Storage ([\d,]+) cf/)[1].replace(/,/g, ''));
+    log(`pond card: ${nt.t} (${nt.c}) · hand needs ${Math.round(need)} cf`);
+    if (!(Math.abs(got - need) <= Math.max(60, need * 0.03))) fail('pond own need vs hand');
+    if ((V >= got) !== /\bok\b/.test(nt.c)) fail('pond card green exactly when it holds its own need'); }
+  await page.keyboard.press('Escape'); await page.evaluate(id => { const { dz, dzDraw } = window.__c2r; dz.sel = id; dzDraw(); }, p1); await page.waitForTimeout(200);
   await shot('catch0-pond');
   // The tint is on the plan: a pixel just inside the catchment but outside the pond is bluer with the pond selected than without.
   const px = await page.evaluate(id => {
@@ -67,7 +77,7 @@ module.exports = async ({ page, shot, log, errors }) => {
   if (!(a2 > 0)) fail('second pond: no drainage area');
   if (Math.max(a1, a2) > total + 1 || a1 + a2 < total - 1) fail('each pond ≤ all ponds ≤ both together');
   const note2 = await page.$eval('#pond-vol', e => e.textContent); log('pond 2 card: ' + note2);
-  if (!/drains [\d.]+ ac/.test(note2)) fail('with two ponds, each card still names its own drainage area');
+  if (!/drains [\d.]+ ac/i.test(note2)) fail('with two ponds, each card still names its own drainage area');
   // Nothing selected: no tint.
   await page.keyboard.press('Escape'); await page.waitForTimeout(250);
   const without = await canvasBlue(), bluer = withSel.filter((v, k) => v > without[k] + 8).length / Math.max(1, withSel.length);

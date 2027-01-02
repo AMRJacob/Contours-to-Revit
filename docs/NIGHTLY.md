@@ -102,7 +102,7 @@ home and shared building** (lengths in the take-off, plan, 3D, DXF), **structure
 light poles beside a road) that follow the line; landscape area types; **precision**: typed lengths / rectangle sizes, live edge
 dimensions, placed dimensions, copy at a spacing, offset by a distance, snap grid — **now also for the Site design tools**; one
 grouped toolbar (four columns on short screens), one key map, **one Select for Sketch and Site design**, one undo history.
-Open — swale ↔ pond sizing beyond the drainage area (night 14: storage needed and swale / pipe capacity by cited methods; routing each swale's own drainage area still open), vertical curves (done night 13 with his own K; no default K; per-curve lengthening night 14), plugin round-trip of curbs /
+Open — swale ↔ pond sizing beyond the drainage area (night 14: storage needed and swale / pipe capacity by cited methods; night 15: each swale's, pond's, rain garden's and inlet's own drainage area and Q — flow carried from one storm line into the next still open), vertical curves (done night 13 with his own K; no default K; per-curve lengthening night 14), plugin round-trip of curbs /
 pads, a typed drive angle for a home on its own, Site design edits (pad / pond elevation) ~90 ms each (its tie-in rebuild).
 
 **From night 8 (Dec 25 direction) the order is:** (A) put hand placement and the site first: trees with a protected crown / root zone and a
@@ -165,6 +165,12 @@ Status after night 14 (v0.103.0): **vertical curves lengthen only where a curve 
 longer easing around each short spot; bands on the road profile mark those stretches), **storage needed** (HEC-22 4th ed., FHWA-HIF-24-006,
 §10.3.1.3 Eq. 10.4, from his C before, tc or release: Detention reads provided / needed, green / amber / red; the pond card names it),
 **swale and storm / sewer pipe capacity running full** (Manning, HEC-22 §6.1.4 Eq. 6.5, with his n) — done. No figures ship.
+
+Status after night 15 (v0.104.1): **drainage area to each pond, swale, rain garden and storm line's inlets** (fill-and-spill routing over
+the proposed surface; tinted on the plan while one is selected; **Layers ▸ Ground & aerial ▸ Drainage areas** shows all at once, one colour
+each), **its Rational Q** (his C / i, C weighted by the site's hard share), swale and storm-line capacity set against that Q instead of the
+site's whole peak, **Carried n / n** on the strip (green / red), **each pond's own storage need** by the same Eq. 10.4 from his C before and
+tc — done. Pipe flow accumulated from one storm line into the next (a network) still open.
 
 1. **Interface overhaul (first, and revisited every night).**
    - One main toolbar along the map grouped by purpose (Select · Grade · Roads & Paving · Parking · Buildings · Landscape · Water · Utilities · Annotate), large icons, keyboard letters, hover tips only.

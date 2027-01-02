@@ -1,29 +1,29 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.104.0';
-import { fetchElevation, sample } from './dem.js?v=0.104.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.104.0';
-import { Dxf } from './dxf.js?v=0.104.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.104.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.104.0';
-import { Flow } from './flow.js?v=0.104.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.104.1';
+import { fetchElevation, sample } from './dem.js?v=0.104.1';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.104.1';
+import { Dxf } from './dxf.js?v=0.104.1';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.104.1';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.104.1';
+import { Flow } from './flow.js?v=0.104.1';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch, PH_COL } from './sketch.js?v=0.104.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.104.0';
-import { initGps } from './gps.js?v=0.104.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.104.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.104.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.104.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.104.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.104.0';
-import { findTrees } from './trees.js?v=0.104.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.104.0';
-import { createOptions, fileStore } from './options.js?v=0.104.0';
-import { drawSheet } from './sheet.js?v=0.104.0';
-import { budget, budgetCsv, parseCostCsv, KIND_LABEL, componentsOf } from './components.js?v=0.104.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.104.0';
+import { createSketch, PH_COL } from './sketch.js?v=0.104.1';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.104.1';
+import { initGps } from './gps.js?v=0.104.1';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.104.1';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.104.1';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.104.1';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.104.1';
+import { loadLidar, applyLidar } from './lidar.js?v=0.104.1';
+import { findTrees } from './trees.js?v=0.104.1';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.104.1';
+import { createOptions, fileStore } from './options.js?v=0.104.1';
+import { drawSheet } from './sheet.js?v=0.104.1';
+import { budget, budgetCsv, parseCostCsv, KIND_LABEL, componentsOf } from './components.js?v=0.104.1';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.104.1';
 
-const VERSION = '0.104.0';
+const VERSION = '0.104.1';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -3577,6 +3577,14 @@ function catchQ(areaSf) {
   const f = (m.impPct || 0) / 100;
   return (r.ci * f + r.cp * (1 - f)) * r.i * areaSf / SQFT_PER_ACRE;
 }
+/** Storage one pond needs for the ground draining to it: the same HEC-22 Eq. 10.4 as the site's (Vs = 0.5·ti·(qi − qo), ti = 2·tc),
+ *  qi = C·i·A of that ground (C weighted by the site's hard share), qo = his C before × i × A of the same ground. Only with his
+ *  C before and tc, and no typed release (a release is for the whole site). */
+function pondNeed(areaSf) {
+  const r = sketch.runoff; if (!(areaSf > 0) || !(r.tc > 0) || !Number.isFinite(r.c0) || Number.isFinite(r.qo)) return null;
+  const qi = catchQ(areaSf); if (qi == null) return null;
+  return Math.max(0, 0.5 * (2 * r.tc * 60) * (qi - r.c0 * r.i * areaSf / SQFT_PER_ACRE));
+}
 /** A new pond takes the depth below ground of the last pond whose bottom was typed (the user's own figure). */
 function dzPondDepth(f) {
   if (!f?.p.pond || !(dz.pondDepth > 0) || Number.isFinite(f.p.elev)) return;
@@ -3587,7 +3595,13 @@ function pondNote() {
   const el = $('pond-vol'), f = dz.sel && dz.design?.feature(dz.sel), q = pondOf(f);
   if (!el) return;
   const u = dz.site.units, only = dz.design.features.filter(x => x.type === 'pad' && x.p.pond).length === 1, A = only && drainC.key === `${v3SiteId(dz.site)}|${dz.design.version}` ? drainC.area : q ? catchOf(f)?.area || 0 : 0;     // (one pond: the ground draining to it is all its own; more: each its own catchment)
-  el.textContent = q ? `Storage ${u === 'm' ? `${fmt(q.V, 0)} m³` : `${fmt(q.V, 0)} cf · ${fmt(q.V / 27, 0)} cy`} · ${fmt(q.h, 2)} ${u} deep${q.typed ? '' : ' (to existing ground)'}${A > 0 ? u === 'm' ? ` · drains ${fmt(A / 10000, 2)} ha · holds ${fmt(q.V / A * 1000, 0)} mm` : ` · drains ${fmt(A / SQFT_PER_ACRE, 1)} ac${(qa => (qa != null ? ` · Q in ${fmt(qa, 1)} cfs` : ''))(catchQ(A))} · holds ${fmt(q.V / A * 12, 1)} in` : ''}${(() => { if (u === 'm') return ''; const m = planMetrics(); return m.vNeed != null ? ` · site needs ${fmt(m.vNeed, 0)} cf in all` : ''; })()}` : '';
+  const need = q && u !== 'm' ? pondNeed(A) : null, site = q && u !== 'm' ? planMetrics().vNeed : null, qa = q && A > 0 ? catchQ(A) : null;
+  el.textContent = !q ? '' : [
+    `Storage ${u === 'm' ? `${fmt(q.V, 0)} m³` : `${fmt(q.V, 0)} cf · ${fmt(q.V / 27, 0)} cy`} · ${fmt(q.h, 2)} ${u} deep${q.typed ? '' : ' (to existing ground)'}`,
+    A > 0 ? (u === 'm' ? `Drains ${fmt(A / 10000, 2)} ha · holds ${fmt(q.V / A * 1000, 0)} mm` : `Drains ${fmt(A / SQFT_PER_ACRE, 1)} ac${qa != null ? ` · Q in ${fmt(qa, 1)} cfs` : ''} · holds ${fmt(q.V / A * 12, 1)} in`) : '',
+    [need != null ? `Its ground needs ${fmt(need, 0)} cf` : '', site != null ? `site needs ${fmt(site, 0)} cf in all` : ''].filter(Boolean).join(' · '),
+  ].filter(Boolean).join('\n');
+  el.classList.toggle('ok', need != null && q.V >= need); el.classList.toggle('bad', need != null && q.V < need);
 }
 /**
  * A swale running full, by Manning's equation — HEC-22, Urban Drainage Design, 4th ed. (FHWA-HIF-24-006, 2024) §6.1.4 Eq. 6.5:
@@ -6124,7 +6138,7 @@ async function summarySheet() {
   img.toBlob(b => { saveBlob(`${name.replace(/[^\w-]+/g, '_')}_${(OPTS.current()?.name || 'plan').replace(/[^\w-]+/g, '_')}_summary.png`, b, 'image/png'); setStatus('Summary sheet saved.'); }, 'image/png');
 }
 // Test harness hook (tools/harness): only with ?harness in the address.
-if (new URLSearchParams(location.search).has('harness')) window.__c2r = { replCsv, sketch, OPTS, dz, state, map, planMetrics, catchOf, drainToPonds, v3: () => v3, toScreen: p => toScreen(dzAffine(state.result), p[0], p[1]), fitPlan };
+if (new URLSearchParams(location.search).has('harness')) window.__c2r = { replCsv, sketch, OPTS, dz, state, map, planMetrics, catchOf, drainToPonds, dzDraw, v3: () => v3, toScreen: p => toScreen(dzAffine(state.result), p[0], p[1]), fitPlan };
 $('proj-file-save').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileSave(); });
 $('proj-file-open').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileOpen(); });
 // ----- Project file (download / open). Storage goes through one interface (fileStore) so a shared drive can be added. -----

@@ -1421,3 +1421,98 @@ the pond card's storage line at 1366 × 768 (fixed: moves left); (5) harness-onl
 - Carried over: his K values per design speed, deleting a road alone vs. its rows, walks along paths vs. open ground and which buildings
   count as commons, slope breaks, his species list, gravel / boardwalk as impervious, street-tree setback default, protected zone as drip
   line vs. a trunk-size radius, eye height for views (5.5 ft assumed), porch as impervious, his professional-control rule in his own words.
+
+## 2027-01-01 — night 15 (v0.103.0 → v0.104.1)
+Run started 22:41 CST Jan 1. Projects tool not available — `claude/build-notes.md` and the zoning notes not read or updated. The repo was
+already cloned in the workspace and level with origin/main (`cbe9d82`); the add_repo tool was not offered.
+
+### What changed
+- **Drainage area to each pond, swale, rain garden and storm line's inlets** (the open item from night 14). The same fill-and-spill routing
+  over the proposed surface as *To pond*, worked out once per design change when the page is idle (~350 ms after the last edit); each item's
+  share is then one downstream-first pass.
+  - **Tinted on the plan while it is selected** (light blue, a firmer edge): a pond or swale in Site design, a storm line (the ground
+    draining to its inlets) or a rain garden in Sketch / Planning.
+  - **Layers ▸ Ground & aerial ▸ Drainage areas**: every one at once, one colour each (off by default).
+  - **Pond card** now on three lines: storage / depth; *Drains n ac · Q in n cfs · holds n in*; *Its ground needs n cf · site needs n cf
+    in all*. With two or more ponds each card gives its own drainage area (before, only a single pond showed one).
+  - **Each pond's own storage need**: HEC-22 Eq. 10.4 as for the site, over the ground draining to that pond — qi = C·i·A of it, qo = his
+    C before × i × A of it, his tc. Only with his C before and tc and no typed release (a release is for the whole site). The card turns
+    green when the pond holds it, red when not.
+  - **Swale card**: *Drains n ac · Q n cfs · Full n cfs*; the green / red now compares the swale with the flow from its own ground, not the
+    site's whole peak Q (the site peak still shows until the drainage area is worked out, or without C / i).
+  - **Storm line card** (gravity, storm): storm inlets within 5 ft of the line are its inlets — *2 inlets · drains n ac · Q n cfs*; the
+    full-capacity figure turns green / red against that Q.
+  - **Rain garden card**: *n sf · drains n ac · Q n cfs*.
+  - **Carried n / n** on the strip (only once he has typed an n on a swale or a storm line with inlets, and C / i): how many carry the flow
+    from their own ground running full; red names the short ones in its hover.
+  - Q everywhere here is the Rational Method with his C hard / C other weighted by the **site's** hard share (not the hard share inside each
+    drainage area), as the hover tips say. No figures ship.
+- **Revit building card**: the sentence *Placed where Revit puts it…* and *No floors in what was sent — type the floor area for parking*
+  moved to the card's hover tip; the floor count / area stays as a readout.
+
+### Controls moved / added (all existing functions still reachable)
+| Control | Was | Now |
+|---|---|---|
+| Drainage area tint | — | shown while a pond, swale, storm line with inlets or rain garden is selected |
+| Drainage areas layer | — | Layers ▸ Ground & aerial |
+| Pond card readout | one run-on line | three lines; *drains* replaces *holds n in over the n ac draining to it*; own need added |
+| Swale capacity colour | against the site peak Q | against its own drainage area's Q |
+| Storm line inlets / drainage / Q | — | storm line card, under n |
+| Carried | — | strip (right-click to hide, like the others) |
+| Revit card explanation | card text | card hover tip |
+
+### Ease-of-use run
+Owner meeting (`meeting`, 1366 × 768, v0.103.0 at the start, run two at once with `concept` so slower than alone; actions / ms): property
+line 8 / 842 · road 9 / 1,137 · homes 3 / 537 · parking along 1 / 295 · drives 1 / 155 · main 5 / 415 · services + hydrants 7 / 606 · community +
+lot 6 / 674 · playground 4 / 904 · pond 3 / 2,409 · B swing road 4 / 1,642 · C swap type 2 / 630 · D bigger pond 4 / 1,388 · compare 1 / 383 ·
+back to A 1 / 672 · fit 2 / 637 · E mix 4 / 1,010 · F porches 7 / 592. After the changes, alone (v0.104.1): property line 8 / 405 · road
+9 / 667 · homes 3 / 335 · parking along 1 / 247 · drives 1 / 146 · main 5 / 299 · services 7 / 557 · community 6 / 554 · playground 4 / 600 ·
+pond 3 / 1,728 · B 4 / 1,111 · C 2 / 342 · D 4 / 1,049 · compare 1 / 254 · back 1 / 496 · fit 2 / 470 · E 4 / 728 · F 7 / 592 — in line with
+nights 12–14. Site-first (`concept`, after, alone): protect 2 / 744 · view 2 / 504 · lane 5 / 253 · homes by hand 12 / 524 · B 4 / 220 ·
+compare 1 / 235 · back 1 / 213 · C cluster 4 / 477 · street trees 4 / 192 · woodland 10 / 489 · trail 8 / 249 · views clear 4 / 258 · gap 3 / 182 ·
+slope 2 / 257 · gathering 5 / 506 · walk 3 / 166.
+Found: (1) *"Where does the water go — what drains to this pond?"* had no picture, and with two ponds no number at all (fixed: tint, layer,
+own area per pond); (2) the swale check compared one swale with the whole site's peak Q, so a small swale always read red (fixed: its own Q);
+(3) a storm line said nothing about what it takes in (fixed: inlets, drainage, Q); (4) the pond card ran on as one five-line sentence at
+1366 × 768 (three short lines now); (5) the Revit building card carried two explanatory sentences (moved to its tip).
+
+### Checks
+- All 50 harness scenarios pass with no console errors at 1600 × 950 (new: catchment; changed: detention — the swale now reads its own Q;
+  pond — *drains n ac*). In the parallel run `dims` failed on timing and `precision-design` on a port clash (ERR_CONNECTION_REFUSED) and both
+  passed alone (as on nights 7–14). At 1366 × 768: meeting, concept, catchment pass.
+- Existing-site DXF / CSV and proposed DXF / CSV byte-identical to nights 12–14 (sha1 a7bc2cbca356 / 9098e3c68bbf / 6494dfbb699c /
+  9098e3c68bbf).
+- Numbers checked: one pond — its own drainage area = the ground draining to ponds (49,248 sf both); two ponds — 49,248 + 40,680 = 89,928 sf
+  = all ponds (each ≤ all ≤ both); pond Q in 2.1 cfs = hand 2.07; its own need 641 cf = hand 0.5 × 1,800 s × (qi − qo) 641; swale 4.27 ac,
+  Q 7.8 cfs = hand 7.81 (hard share 0.8 %); storm line 2 inlets (a third 40 ft off left out), 0.10 ac, Q 0.19 cfs = hand, the same area as
+  asking the routing for those two points directly; rain garden 0.49 ac ≥ its own 2,400 sf, Q 0.89 = hand; Carried 1 / 1 green, 0 / 1 red
+  with a 3 in line (full 0.09 < 0.19 cfs); the tint changes ≥ 60 % of sampled catchment pixels while selected and none after; the layer
+  93 %, back to the same pixels when off.
+- In-page medians (ms), v0.103.0 / v0.104.0 alternated: metrics 5.0 / 6.8, 3.4 / 5.4, 6.0 / 6.8 · take-off 0.8 / 1.0, 1.0 / 0.8 · option
+  switch 20.0 / 33.5, 22.4 / 30.4, 32.0 / 32.2 · undo + redo 7.0 / 14.1, 7.8 / 7.3, 12.1 / 7.9 · frame 30.7 / 16.4, 35.6 / 34.0, 15.2 / 14.5 —
+  within the run-to-run spread.
+- Screenshots looked at: a swale with its tint and card (1600 and 1366 px), the storm line card with inlets, the rain garden card, the
+  Drainage areas layer with ponds / inlets / rain garden, the pond card on three lines with the runoff popover open.
+- Not verified: the live site with real lidar / USGS / imagery, a real GPU, touch, the Revit plugin; metric sites (areas show in ha, no Q,
+  as for Peak Q); how closely the 5 ft inlet radius matches real inlet capture (it is a concept-stage stand-in, not an inlet design).
+
+### Ship
+- v0.104.0 pushed to main at `5d4866f` (checks passed; origin/main had nothing new), then v0.104.1 (each pond's own need, the pond card on
+  three lines, this log). Rollback point: `cbe9d82` (before tonight, v0.103.0). Tag: see below.
+
+### Sources
+- Same as night 14: FHWA, *HEC-22 Urban Drainage Design*, 4th ed., FHWA-HIF-24-006 (Feb 2024), §10.3.1.3 Eq. 10.4 and §6.1.4 Eq. 6.5 —
+  https://transportation.ky.gov/Highway-Design/Drainage%20Manual/HEC-22(2024-02).pdf . The Rational Method Q = C·i·A was already in the
+  app. No C, i, tc, n or inlet figures ship; the 5 ft inlet radius is a drawing tolerance, not a design value.
+
+### Next
+- Flow carried from one storm line into the next (a network: each line carrying its own inlets plus every line upstream).
+- Hard share inside each drainage area (rather than the site's) for its C.
+- Plant growth defaults by species only with a cited source.
+
+### Needs Jacob
+- Whether C per drainage area should follow the hard surface inside it (more exact, slower) or stay the site's weighted C.
+- Carried over: whether HEC-22 Eq. 10.4 is the preliminary method he wants, his K values per design speed, deleting a road alone vs. its
+  rows, walks along paths vs. open ground and which buildings count as commons, slope breaks, his species list, gravel / boardwalk as
+  impervious, street-tree setback default, protected zone as drip line vs. a trunk-size radius, eye height for views (5.5 ft assumed), porch
+  as impervious, his professional-control rule in his own words.
