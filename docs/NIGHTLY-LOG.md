@@ -1498,7 +1498,8 @@ own area per pond); (2) the swale check compared one swale with the whole site's
 
 ### Ship
 - v0.104.0 pushed to main at `5d4866f` (checks passed; origin/main had nothing new), then v0.104.1 (each pond's own need, the pond card on
-  three lines, this log). Rollback point: `cbe9d82` (before tonight, v0.103.0). Tag: see below.
+  three lines, this log) at `583cac4`. Rollback point: `cbe9d82` (before tonight, v0.103.0). The `nightly-2027-01-01` tag push was cut
+  off by the session's git proxy and the API route is refused (HTTP 403), same as nights 1–14; rollback by commit instead.
 
 ### Sources
 - Same as night 14: FHWA, *HEC-22 Urban Drainage Design*, 4th ed., FHWA-HIF-24-006 (Feb 2024), §10.3.1.3 Eq. 10.4 and §6.1.4 Eq. 6.5 —
