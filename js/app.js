@@ -1,29 +1,29 @@
 // Contours to Revit — UI and pipeline.
 /* global L, JSZip */
-import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.103.0';
-import { fetchElevation, sample } from './dem.js?v=0.103.0';
-import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.103.0';
-import { Dxf } from './dxf.js?v=0.103.0';
-import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.103.0';
-import { drawMap, hillshade, formatElev } from './render.js?v=0.103.0';
-import { Flow } from './flow.js?v=0.103.0';
+import { ZONES, zoneByCode, zoneUnitsPerMeter, zoneUnitLabel, projector, detectZone, reverseGeocode, geocode, convergence } from './geo.js?v=0.104.0';
+import { fetchElevation, sample } from './dem.js?v=0.104.0';
+import { buildGrid, gridStats, smooth, contourLines, contourLevels, isMajor, labelPositions } from './contours.js?v=0.104.0';
+import { Dxf } from './dxf.js?v=0.104.0';
+import { Design, FEATURE_NAMES, contourSegments, designKey, parseDesignKey, f32ToB64, b64ToF32, smoothClosed, smoothOpen } from './design.js?v=0.104.0';
+import { drawMap, hillshade, formatElev } from './render.js?v=0.104.0';
+import { Flow } from './flow.js?v=0.104.0';
 import { placeAt } from './parking-codes.js?v=0.51.1';
-import { createSketch, PH_COL } from './sketch.js?v=0.103.0';
-import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.103.0';
-import { initGps } from './gps.js?v=0.103.0';
-import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.103.0';
-import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.103.0';
-import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.103.0';
-import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.103.0';
-import { loadLidar, applyLidar } from './lidar.js?v=0.103.0';
-import { findTrees } from './trees.js?v=0.103.0';
-import { initRevit, revitSiteChanged } from './revit.js?v=0.103.0';
-import { createOptions, fileStore } from './options.js?v=0.103.0';
-import { drawSheet } from './sheet.js?v=0.103.0';
-import { budget, budgetCsv, parseCostCsv, KIND_LABEL, componentsOf } from './components.js?v=0.103.0';
-import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.103.0';
+import { createSketch, PH_COL } from './sketch.js?v=0.104.0';
+import { initTips, coachFrom, setTipDelay } from './tips.js?v=0.104.0';
+import { initGps } from './gps.js?v=0.104.0';
+import { sunPosition, sunTimes, heightRaster, sunVector, shadeRaster, strideFor, surfaceSamples, sunHours, hoursColor, compass } from './sun.js?v=0.104.0';
+import { windRose, roseSummary, sectorName, WindField, WIND_CREDIT, WindFlow, SHELTER, SHELTER_SRC, SHELTER_URL, wallCp, kzRel } from './wind.js?v=0.104.0';
+import { IMAGERY_SOURCES, STATE_LIST, sourceById, registerSource, customSource, candidates as imgCandidates, probe as imgProbe, rank as imgRank, fetchBox, emptyFraction, fmtIn } from './imagery.js?v=0.104.0';
+import { combineBuildings, orthogonalize, prismMass } from './massing.js?v=0.104.0';
+import { loadLidar, applyLidar } from './lidar.js?v=0.104.0';
+import { findTrees } from './trees.js?v=0.104.0';
+import { initRevit, revitSiteChanged } from './revit.js?v=0.104.0';
+import { createOptions, fileStore } from './options.js?v=0.104.0';
+import { drawSheet } from './sheet.js?v=0.104.0';
+import { budget, budgetCsv, parseCostCsv, KIND_LABEL, componentsOf } from './components.js?v=0.104.0';
+import { fetchBuildings, fetchBuildingsMs, fetchBuildingsOsm, BUILDING_SOURCES, fetchArdotWidths, prepareWidths, fetchOsmAreas, prepareOsmAreas, hostedContextIndex, ctxIndexReset, fetchRoadsAny, prepareContext, triangulate, fetchParcels, fetchFlood, fetchZoning, fetchUtilities, prepareOverlays, hatchPolygon, densify } from './context.js?v=0.104.0';
 
-const VERSION = '0.103.0';
+const VERSION = '0.104.0';
 document.getElementById('app-ver').textContent = `v${VERSION}`;
 document.getElementById('foot-ver').textContent = `Web app v${VERSION}`;
 const MAX_POINTS_WARN = 50000;
@@ -1173,6 +1173,7 @@ const LAYERS = [
   { key: 'floodLabels', label: 'Flood zone labels', swatch: '#cfe0ff', sub: 'flood' },
   { key: 'labels', label: 'Labels', swatch: '#ffffff', note: 'preview · PNG · DXF' },
   { key: 'slope', label: 'Slope', swatch: 'linear-gradient(90deg,#3d9b57,#9cc55a,#e6d34c,#e8893a,#d6402f)', note: 'map · 3D', tip: 'slope-layer' },
+  { key: 'drainAreas', label: 'Drainage areas', swatch: 'linear-gradient(90deg,#3896eb,#2bb3a3,#8b7cf0)', note: 'map', tip: 'drain-layer' },
   { key: 'imageFrame', label: 'Aerial image frame', swatch: '#93c5fd', note: 'DXF only' },
   { key: 'points', label: 'Grid points', swatch: '#7bd88f', note: 'DXF only' },
 ];
@@ -1191,7 +1192,7 @@ const UTIL = {                              // utility kinds: layer key, colour 
 /** Short pipe note: 8" DI. */
 const utilSize = u => (u.size ? `${u.size % 1 ? u.size.toFixed(1) : u.size}"` : '');
 const LAYER_GROUPS = [
-  { key: 'ground', label: 'Ground & aerial', icon: '<path d="M2 17l5-7 4 5 3-4 6 6z"/>', keys: ['siteImage', 'contours', 'slope', 'points', 'imageFrame'] },
+  { key: 'ground', label: 'Ground & aerial', icon: '<path d="M2 17l5-7 4 5 3-4 6 6z"/>', keys: ['siteImage', 'contours', 'slope', 'drainAreas', 'points', 'imageFrame'] },
   { key: 'bldg', label: 'Buildings', icon: '<path d="M4 20V9l6-4 6 4v11M16 20V12h4v8M8 20v-5h4v5"/>', keys: BUILDING_SOURCES.map(b => b.key), pick: true },
   { key: 'roads', label: 'Roads & paving', icon: '<path d="M7 21L10 3M17 21L14 3M12 6v2M12 11v2M12 16v2"/>', keys: ['roads', 'roadWidths', 'roadEdges', 'streetAreas', 'parking', 'sidewalks'] },
   { key: 'trees', label: 'Trees', icon: '<path d="M12 21v-6"/><circle cx="12" cy="10" r="6"/>', keys: ['trees'] },
@@ -1242,6 +1243,7 @@ const LayersControl = L.Control.extend({
       siteImgDraw();
       v3Dirty();
       lpSync();
+      if (dz.mode === 'design' || dz.mode === 'sketch') dzDraw();
     }));
     el.querySelectorAll('.lp-group').forEach(gEl => {
       const g = LAYER_GROUPS.find(x => x.key === gEl.dataset.group);
@@ -1259,7 +1261,7 @@ const LayersControl = L.Control.extend({
         }
         el.querySelectorAll('.lp-row').forEach(r => { r.querySelector('input').checked = !!visibility[r.dataset.key]; });
         try { localStorage.setItem('c2r-layers', JSON.stringify(visibility)); } catch { /* ignore */ }
-        projTouch(); applyVisibility(); siteImgDraw(); v3Dirty(); lpSync();
+        projTouch(); applyVisibility(); siteImgDraw(); v3Dirty(); lpSync(); if (dz.mode === 'design' || dz.mode === 'sketch') dzDraw();
       });
     });
     return el;
@@ -2827,6 +2829,10 @@ const sketch = createSketch({
   jurisdiction: async site => { const b = state.rect?.getBounds(); if (!b || site !== state.result) return null; const c = b.getCenter(); return placeAt(c.lat, c.lng); },
   map, $, escapeHtml, toScreen, triangulate, idb,
   affine: site => dzAffine(site),
+  // Ground draining to points (storm inlets, native XY within r): { area (output units²) } or null until worked out; and its Q.
+  drainTo: (id, pts, r, type = 'pts') => (dz.design && dz.site === state.result ? catchOf({ type, id, pts, r }) : null),
+  drainQ: a => catchQ(a),
+  retint: () => requestAnimationFrame(() => dzDraw()),
   toNative: ll => projector(state.result.zone).fwd([ll.lng, ll.lat]),
   // The proposed ground (Site design) where it's been graded, else the existing ground.
   zAt: (x, y) => {
@@ -3219,6 +3225,32 @@ function dzDraw() {
     ring(); ctx.lineJoin = 'round'; ctx.lineWidth = off * 2; ctx.strokeStyle = 'rgba(56,140,230,0.45)'; ctx.stroke();
     ctx.restore();
   }
+  // Drainage areas layer: the ground draining to every pond, swale, rain garden and storm line's inlets, one colour each.
+  if (visibility.drainAreas) {
+    const T = [...des.features.filter(f => f.type === 'swale' || pondOf(f)), ...(sketch.drainTargets?.() || []).map(t => ({ type: 'pts', ...t }))];
+    const C = T.map(t => catchOf(t)), ok = C.filter(Boolean), sig = `${catchC.key}|${T.map(t => t.id).join(',')}|${ok.length}`;
+    if (ok.length && catchC.all?.sig !== sig) {
+      const { nx, ny } = ok[0], c = document.createElement('canvas'); c.width = nx; c.height = ny;
+      const cx = c.getContext('2d'), im = cx.createImageData(nx, ny), HUE = [[56, 150, 235], [43, 179, 163], [139, 124, 240], [232, 145, 63], [214, 88, 160], [120, 180, 60]];
+      C.forEach((cf, n) => { if (!cf) return; const [r, g, b] = HUE[n % HUE.length];
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i; if (!cf.hit[q]) continue; const edge = i === 0 || j === 0 || i === nx - 1 || j === ny - 1 || !cf.hit[q - 1] || !cf.hit[q + 1] || !cf.hit[q - nx] || !cf.hit[q + nx], o = ((ny - 1 - j) * nx + i) * 4; im.data[o] = r; im.data[o + 1] = g; im.data[o + 2] = b; im.data[o + 3] = edge ? 210 : 85; } });
+      cx.putImageData(im, 0, 0); catchC.all = { ...ok[0], hit: null, sig, img: c };
+    }
+    const A = ok.length && catchC.all?.sig === sig ? catchC.all : null;
+    if (A) { ctx.save(); ctx.translate(A.x0 - A.d / 2, A.y0 + (A.ny - 1) * A.d + A.d / 2); ctx.scale(1, -1); ctx.drawImage(A.img, 0, 0, A.nx * A.d, A.ny * A.d); ctx.restore(); }
+  }
+  // The ground draining to the selected pond or swale, tinted.
+  const cf = dz.mode === 'design' && dz.sel ? catchOf(des.feature(dz.sel)) : dz.mode === 'sketch' ? (t => t && catchOf({ type: 'pts', ...t }))(sketch.selDrain?.()) : null;
+  if (cf?.area > 0) {
+    if (!cf.img) {
+      const c = document.createElement('canvas'); c.width = cf.nx; c.height = cf.ny;
+      const cx = c.getContext('2d'), im = cx.createImageData(cf.nx, cf.ny);
+      for (let j = 0; j < cf.ny; j++) for (let i = 0; i < cf.nx; i++) if (cf.hit[j * cf.nx + i]) { const q = j * cf.nx + i, edge = i === 0 || j === 0 || i === cf.nx - 1 || j === cf.ny - 1 || !cf.hit[q - 1] || !cf.hit[q + 1] || !cf.hit[q - cf.nx] || !cf.hit[q + cf.nx], o = ((cf.ny - 1 - j) * cf.nx + i) * 4; im.data[o] = 56; im.data[o + 1] = 150; im.data[o + 2] = 235; im.data[o + 3] = edge ? 210 : 95; }
+      cx.putImageData(im, 0, 0); cf.img = c;
+    }
+    ctx.save(); ctx.translate(cf.x0 - cf.d / 2, cf.y0 + (cf.ny - 1) * cf.d + cf.d / 2); ctx.scale(1, -1);
+    ctx.drawImage(cf.img, 0, 0, cf.nx * cf.d, cf.ny * cf.d); ctx.restore();
+  }
   const rmB = dz.params.treeShow !== false ? bldgsRemoved() : TREE_EMPTY;
   if (rmB.size) {
     ctx.beginPath();
@@ -3495,6 +3527,56 @@ function drainToPonds() {
   }, 350);
   return drainC.area;                                      // the last figure until the new one is ready
 }
+/** Ground draining to one pond or swale: the same fill-and-spill routing over the proposed surface as drainToPonds, worked
+ *  out once per design version when the page is idle; each feature's share is then a single pass downstream-first.
+ *  Returns { area (output units²), hit, nx, ny, x0, y0, d (native node spacing) } or null until ready. */
+var catchC = { key: '', R: null, t: 0, memo: new Map() };
+function catchOf(f) {
+  const des = dz.design, site = dz.site; if (!des || !site || !f || !(f.type === 'swale' || f.type === 'pts' || f.type === 'poly' || pondOf(f))) return null;
+  const key = `${v3SiteId(site)}|${des.version}`;
+  if (catchC.key !== key) {
+    catchC.key = key; catchC.R = null; catchC.memo.clear(); clearTimeout(catchC.t);
+    catchC.t = setTimeout(function go() {
+      if (dz.design !== des || catchC.key !== key) return;
+      const g0 = des.g, st = Math.max(1, Math.ceil(Math.sqrt(g0.nx * g0.ny / 120000))), nx = Math.floor((g0.nx - 1) / st) + 1, ny = Math.floor((g0.ny - 1) / st) + 1, z = new Float32Array(nx * ny);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = des.z[j * st * g0.nx + i * st];
+      const F = new Flow({ x0: g0.x0, y0: g0.y0, s: g0.s * st, nx, ny }, z, site.toOut || 1);
+      catchC.R = { F, z, nx, ny, x0: g0.x0, y0: g0.y0, d: g0.s * st, k: site.toOut || 1 };
+      dzDraw(); pondNote(); swaleNote(); if (dz.mode === 'sketch') sketch.redraw?.(); optRenderNums();
+    }, 350);
+    return null;
+  }
+  const R = catchC.R; if (!R) return null;
+  if (catchC.memo.has(f.id)) return catchC.memo.get(f.id);
+  let inF;
+  if (f.type === 'pts') {
+    const r = Math.max(f.r, R.d * 0.75);
+    inF = (x, y) => f.pts.some(p => Math.hypot(x - p[0], y - p[1]) <= r);
+  } else if (f.type === 'swale') {
+    const pts = Design.pathPoints(f.geom), half = Math.max(f.p.width / 2 / R.k, R.d * 0.75);
+    inF = (x, y) => { for (let i = 1; i < pts.length; i++) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i], vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L2)); if (Math.hypot(x - ax - t * vx, y - ay - t * vy) <= half) return true; } return false; };
+  } else {
+    const P = f.type === 'poly' ? f.pts : Design.padOutline(f.geom, f.p.rot);
+    inF = (x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  }
+  const { F, z, nx, ny, x0, y0, d } = R, hit = new Uint8Array(nx * ny);
+  let n = 0;
+  for (const q of F.order) {
+    if (z[q] !== z[q]) continue;
+    const to = F.to[q]; hit[q] = (to >= 0 && hit[to]) || inF(x0 + (q % nx) * d, y0 + Math.floor(q / nx) * d) ? 1 : 0; n += hit[q];
+  }
+  const out = { area: n * (d * R.k) ** 2, hit, nx, ny, x0, y0, d, img: null };
+  catchC.memo.set(f.id, out);
+  return out;
+}
+/** Rational Method Q = C·i·A for a drainage area (ft sites, his C hard / C other / i, C weighted by the site's hard share). */
+function catchQ(areaSf) {
+  if (dz.site?.units === 'm' || !(areaSf > 0)) return null;
+  const r = sketch.runoff, m = planMetrics();
+  if (![r.ci, r.cp, r.i].every(Number.isFinite)) return null;
+  const f = (m.impPct || 0) / 100;
+  return (r.ci * f + r.cp * (1 - f)) * r.i * areaSf / SQFT_PER_ACRE;
+}
 /** A new pond takes the depth below ground of the last pond whose bottom was typed (the user's own figure). */
 function dzPondDepth(f) {
   if (!f?.p.pond || !(dz.pondDepth > 0) || Number.isFinite(f.p.elev)) return;
@@ -3504,8 +3586,8 @@ function dzPondDepth(f) {
 function pondNote() {
   const el = $('pond-vol'), f = dz.sel && dz.design?.feature(dz.sel), q = pondOf(f);
   if (!el) return;
-  const u = dz.site.units, only = dz.design.features.filter(x => x.type === 'pad' && x.p.pond).length === 1, A = only && drainC.key === `${v3SiteId(dz.site)}|${dz.design.version}` ? drainC.area : 0;     // (one pond: the ground draining to it is all its own)
-  el.textContent = q ? `Storage ${u === 'm' ? `${fmt(q.V, 0)} m³` : `${fmt(q.V, 0)} cf · ${fmt(q.V / 27, 0)} cy`} · ${fmt(q.h, 2)} ${u} deep${q.typed ? '' : ' (to existing ground)'}${A > 0 ? u === 'm' ? ` · holds ${fmt(q.V / A * 1000, 0)} mm over the ${fmt(A / 10000, 2)} ha draining to it` : ` · holds ${fmt(q.V / A * 12, 1)} in over the ${fmt(A / SQFT_PER_ACRE, 1)} ac draining to it` : ''}${(() => { if (u === 'm') return ''; const m = planMetrics(); return m.vNeed != null ? ` · site needs ${fmt(m.vNeed, 0)} cf in all` : ''; })()}` : '';
+  const u = dz.site.units, only = dz.design.features.filter(x => x.type === 'pad' && x.p.pond).length === 1, A = only && drainC.key === `${v3SiteId(dz.site)}|${dz.design.version}` ? drainC.area : q ? catchOf(f)?.area || 0 : 0;     // (one pond: the ground draining to it is all its own; more: each its own catchment)
+  el.textContent = q ? `Storage ${u === 'm' ? `${fmt(q.V, 0)} m³` : `${fmt(q.V, 0)} cf · ${fmt(q.V / 27, 0)} cy`} · ${fmt(q.h, 2)} ${u} deep${q.typed ? '' : ' (to existing ground)'}${A > 0 ? u === 'm' ? ` · drains ${fmt(A / 10000, 2)} ha · holds ${fmt(q.V / A * 1000, 0)} mm` : ` · drains ${fmt(A / SQFT_PER_ACRE, 1)} ac${(qa => (qa != null ? ` · Q in ${fmt(qa, 1)} cfs` : ''))(catchQ(A))} · holds ${fmt(q.V / A * 12, 1)} in` : ''}${(() => { if (u === 'm') return ''; const m = planMetrics(); return m.vNeed != null ? ` · site needs ${fmt(m.vNeed, 0)} cf in all` : ''; })()}` : '';
 }
 /**
  * A swale running full, by Manning's equation — HEC-22, Urban Drainage Design, 4th ed. (FHWA-HIF-24-006, 2024) §6.1.4 Eq. 6.5:
@@ -3522,8 +3604,9 @@ function swaleCapacity(p, si) {
 }
 function swaleNote() {
   const el = $('swale-cap'), f = dz.sel && dz.design?.feature(dz.sel); if (!el || f?.type !== 'swale') return;
-  const si = dz.site.units === 'm', c = swaleCapacity(f.p, si), q = si ? null : planMetrics().qPeak;
-  el.textContent = c ? `Full ${fmt(c.Q, 1)} ${si ? 'm³/s' : 'cfs'} · ${fmt(c.v, 1)} ${si ? 'm/s' : 'ft/s'}${q != null ? ` · site peak Q ${fmt(q, 1)} cfs` : ''}` : '';
+  const si = dz.site.units === 'm', c = swaleCapacity(f.p, si), A = catchOf(f)?.area, qa = A != null ? catchQ(A) : null, q = si ? null : qa ?? planMetrics().qPeak;
+  const ac = A != null ? si ? `Drains ${fmt(A / 10000, 2)} ha` : `Drains ${fmt(A / SQFT_PER_ACRE, 2)} ac${qa != null ? ` · Q ${fmt(qa, 1)} cfs` : ''}` : '';
+  el.textContent = [ac, c ? `Full ${fmt(c.Q, 1)} ${si ? 'm³/s' : 'cfs'} · ${fmt(c.v, 1)} ${si ? 'm/s' : 'ft/s'}${q != null && qa == null ? ` · site peak Q ${fmt(q, 1)} cfs` : ''}` : ''].filter(Boolean).join(' · ');
   el.classList.toggle('bad', !!(c && q != null && c.Q < q)); el.classList.toggle('ok', !!(c && q != null && c.Q >= q));
 }
 function dzPopClose() { dz.sel = null; dzApplyTool(); dzFeatureList(); dzPopBuild(); dzDraw(); }
@@ -5526,6 +5609,14 @@ function planMetrics() {
       if (site.units !== 'm' && [r.ci, r.cp, r.i].every(Number.isFinite)) { const f = m.impPct / 100; m.qPeak = (r.ci * f + r.cp * (1 - f)) * r.i * m.acres; }
       // Storage needed, preliminary: HEC-22 (FHWA-HIF-24-006, 4th ed., 2024) §10.3.1.3 Eq. 10.4, Vs = 0.5·ti·(qi − qo), ti = 2·tc.
       // qi = the peak Q above; qo = his allowed release, else C before × i × A. Every input is his.
+      // Conveyance: each swale and storm line (with his n, a storm line also with inlets) against the Rational Q of the ground
+      // draining to it — carried / checked. Drainage areas are worked out when the page is idle; until then the cell waits.
+      if (m.qPeak != null && dz.design && dz.site === site) {
+        const Cw = r.ci * (m.impPct / 100) + r.cp * (1 - m.impPct / 100), k = [];
+        for (const f of dz.design.features) if (f.type === 'swale' && f.p.n > 0) { const c = swaleCapacity(f.p, false), A = c && catchOf(f); if (A) k.push([c.Q, Cw * r.i * A.area / SQFT_PER_ACRE, `Swale ${dz.design.features.filter(x => x.type === 'swale').indexOf(f) + 1}`]); }
+        for (const t of sketch.drainChecks?.() || []) { const A = catchOf({ type: 'pts', ...t }); if (A) k.push([t.full, Cw * r.i * A.area / SQFT_PER_ACRE, t.name]); }
+        if (k.length) m.conv = { n: k.length, ok: k.filter(([c, q]) => c >= q).length, short: k.filter(([c, q]) => c < q).map(x => x[2]) };
+      }
       if (m.qPeak != null && r.tc > 0) { const qo = Number.isFinite(r.qo) ? r.qo : Number.isFinite(r.c0) ? r.c0 * r.i * m.acres : null; if (qo != null) { m.qOut = qo; m.vNeed = Math.max(0, 0.5 * (2 * r.tc * 60) * (m.qPeak - qo)); } }
     }
     const os = sketch.openSf?.() || 0; if (os > 0 && m.acres) m.openPct = Math.min(100, os / (m.acres * SQFT_PER_ACRE) * 100);
@@ -5651,6 +5742,7 @@ function metricCells(m) {
   if (m.qPeak != null) cells.push(['q', 'Peak Q', `${fmt(m.qPeak, 1)} cfs`, '']);
   if (m.vNeed != null) { const v = m.storage || 0, ok = v >= m.vNeed; cells.push(['store', 'Detention', `${fmt(v, 0)} / ${fmt(m.vNeed, 0)} cf`, ok ? 'ok' : v >= m.vNeed * 0.9 ? 'warn' : 'bad', `Provided ${fmt(v, 0)} cf in ponds / needed ${fmt(m.vNeed, 0)} cf — preliminary: HEC-22 (FHWA-HIF-24-006, 2024) Eq. 10.4, Vs = 0.5·ti·(qi − qo), ti = 2·tc; qi ${fmt(m.qPeak, 1)} cfs, qo ${fmt(m.qOut, 1)} cfs, from your C, i, tc`]); }
   else if (m.storage != null) cells.push(['store', 'Detention', u === 'm' ? `${fmt(m.storage, 0)} m³` : `${fmt(m.storage, 0)} cf`, '']);
+  if (m.conv) cells.push(['conv', 'Carried', `${m.conv.ok} / ${m.conv.n}`, m.conv.ok === m.conv.n ? 'ok' : 'bad', `Swales and storm lines that carry the flow from the ground draining to them (Rational Q = C·i·A, your C and i) running full (Manning, your n) — preliminary${m.conv.short.length ? ` · short: ${m.conv.short.join(', ')}` : ''}`]);
   if (m.storage != null && m.drain != null) cells.push(['drain', 'To pond', u === 'm' ? `${fmt(m.drain / 10000, 2)} ha` : `${fmt(m.drain / SQFT_PER_ACRE, 1)} ac`, '']);
   if (m.cost != null) cells.push(['cost', 'Cost', `$${fmt(m.cost, 0)}`, m.unpriced ? 'warn' : '']);
   if (!cells.length) cells.push(['none', 'Plan', '—', '']);
@@ -6032,7 +6124,7 @@ async function summarySheet() {
   img.toBlob(b => { saveBlob(`${name.replace(/[^\w-]+/g, '_')}_${(OPTS.current()?.name || 'plan').replace(/[^\w-]+/g, '_')}_summary.png`, b, 'image/png'); setStatus('Summary sheet saved.'); }, 'image/png');
 }
 // Test harness hook (tools/harness): only with ?harness in the address.
-if (new URLSearchParams(location.search).has('harness')) window.__c2r = { replCsv, sketch, OPTS, dz, state, map, planMetrics, v3: () => v3, toScreen: p => toScreen(dzAffine(state.result), p[0], p[1]), fitPlan };
+if (new URLSearchParams(location.search).has('harness')) window.__c2r = { replCsv, sketch, OPTS, dz, state, map, planMetrics, catchOf, drainToPonds, v3: () => v3, toScreen: p => toScreen(dzAffine(state.result), p[0], p[1]), fitPlan };
 $('proj-file-save').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileSave(); });
 $('proj-file-open').addEventListener('click', async () => { $('proj-menu').hidden = true; await projFileOpen(); });
 // ----- Project file (download / open). Storage goes through one interface (fileStore) so a shared drive can be added. -----

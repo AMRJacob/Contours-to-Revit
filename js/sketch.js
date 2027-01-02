@@ -8,15 +8,15 @@
 // rows · R roof form (shape presets) · [ ] turn parking rows · Enter / double-click finish · Alt+drag duplicate ·
 // Alt+click a corner removes it · Ctrl+drag (Select tool) moves a point, edge or face; add Shift to move it up/down ·
 // Shift: square corners, snap rotation, free (unsnapped) push/pull.
-import { layoutLot, PARK_DEFAULTS, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.103.0';
-import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.103.0';
-import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.103.0';
-import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.103.0';
-import * as SO from './solid.js?v=0.103.0';
-import { noteGeom, WIDTHS } from './notes.js?v=0.103.0';
-import { booleanSolids } from './bool.js?v=0.103.0';
+import { layoutLot, PARK_DEFAULTS, longestEdgeAngle, lanePoly, roundPoly, roundEach, driveJoins } from './parking.js?v=0.104.0';
+import { snap as snapTo, snapMove, frameAngles } from './snap.js?v=0.104.0';
+import { BUILTIN_SCHEMES, allSchemes, schemeById, saveScheme, deleteScheme, duplicateScheme, colorOf } from './schemes.js?v=0.104.0';
+import { presetShape, area, inPoly, ROOFS } from './sketchmass.js?v=0.104.0';
+import * as SO from './solid.js?v=0.104.0';
+import { noteGeom, WIDTHS } from './notes.js?v=0.104.0';
+import { booleanSolids } from './bool.js?v=0.104.0';
 import { CODES, codeFor, spacesFor } from './parking-codes.js?v=0.51.1';
-import { componentsOf, takeoff, setSystems, budget } from './components.js?v=0.103.0';
+import { componentsOf, takeoff, setSystems, budget } from './components.js?v=0.104.0';
 
 const TOOLS = [
   { id: 'select', key: 'V', label: 'Select', icon: '<path d="M5 3l14 8-6 1.5L10 19z"/>' },
@@ -415,6 +415,28 @@ export function createSketch(ctx) {
     }
     const M = sk.model;
     return { i0: u.inv0, i1, slope, cov: [lo, hi], low: M.minSlope > 0 ? slope < M.minSlope - 1e-9 : slope <= 0, shallow: M.minCover > 0 ? lo < M.minCover - 1e-9 : lo < 0 };
+  }
+  /** Storm inlets on a storm line: inlet structures within 5 ft of it (native XY). */
+  function stormInlets(u) {
+    const lim = 5 * perFt(), out = [];
+    for (const s of sk.model.upts || []) {
+      if (s.st !== 'inlet') continue; const [x, y] = s.pts[0];
+      for (let i = 1; i < u.pts.length; i++) { const [ax, ay] = u.pts[i - 1], [bx, by] = u.pts[i], vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L2)); if (Math.hypot(x - ax - t * vx, y - ay - t * vy) <= lim) { out.push([x, y]); break; } }
+    }
+    return out;
+  }
+  /** The inlets of a storm line as a drainage target: { id (changes with the inlets), pts, r } or null. */
+  function inletTarget(u) {
+    if (!u || utilOf(u.ut).id !== 'storm') return null;
+    const I = stormInlets(u); if (!I.length) return null;
+    return { id: `in:${u.id}:${I.map(p => p.map(v => Math.round(v)).join(',')).join(';')}`, pts: I, r: 5 * perFt() };
+  }
+  /** What the selected item takes water into, as a drainage target: a storm line's inlets, or a rain garden's outline. */
+  function drainTarget(kind, o) {
+    if (!o) return null;
+    if (kind === 'util') return inletTarget(o);
+    if (kind === 'plant' && lsOf(o).id === 'rain' && o.pts?.length > 2) return { type: 'poly', id: `rg:${o.id}:${o.pts.map(p => p.map(v => Math.round(v)).join(',')).join(';')}`, pts: o.pts };
+    return null;
   }
   /** A gravity pipe flowing full, by Manning's equation — HEC-22, Urban Drainage Design, 4th ed. (FHWA-HIF-24-006, 2024) §6.1.4
    *  Eq. 6.5, Q = (Ku / n) · A · R^(2/3) · S^(1/2), Ku = 1.486 (ft) or 1.0 (m); circle full: A = π D² / 4, R = D / 4. n is his. */
@@ -2245,11 +2267,11 @@ export function createSketch(ctx) {
     if (kind === 'revit') return `<div class="skc-row"><b>${escapeHtml(o.name || 'Revit building')}</b><span class="skc-read">from Revit ${escapeHtml(o.at || '')}</span><button type="button" data-k="del" title="Remove it from the site (Del)">🗑</button></div>
         <div class="skc-row"><span>Use</span><select data-k="use">${scheme().uses.map(u => `<option value="${u.key}"${u.key === o.use ? ' selected' : ''}>${escapeHtml(u.label)}</option>`).join('')}</select>
           <span>floor area</span>${num('gfa', o.gfa || 0, 0, 1e7, 100, 80)}<span>sf</span></div>
-        <div class="skc-row skc-note">${o.gfa ? `${o.floors || '?'} floor levels with ${Math.round(o.gfa).toLocaleString()} sf of floors in Revit.` : 'No floors in what was sent — type the floor area for parking.'} Placed where Revit puts it, relative to the site's placement in that model.</div>${rvWhere(o)}`;
+        ${o.gfa ? `<div class="skc-row skc-read">${o.floors || '?'} floor levels · ${Math.round(o.gfa).toLocaleString()} sf in Revit</div>` : ''}<div class="skc-row skc-note skc-how">${o.gfa ? '' : 'No floors came with it: type the floor area for parking. '}Placed where Revit puts it, relative to the site's placement in that model.</div>${rvWhere(o)}`;
     if (kind === 'util') return `<div class="skc-row"><select data-k="ut">${UTILS.map(u => `<option value="${u.id}"${utilOf(o.ut).id === u.id ? ' selected' : ''}>${u.label}</option>`).join('')}</select>${num('size', o.size ?? '', 0, 96, 1, 42)}<span>in</span>${SVC.includes(utilOf(o.ut).id) ? `<label class="skc-chk" data-tip="services"><input type="checkbox" data-k="svc"${o.svc ? ' checked' : ''}> Services</label>` : ''}<button type="button" data-k="del" title="Delete (Del)">🗑</button></div>${['sewer', 'storm'].includes(utilOf(o.ut).id) ? (() => { const G = gravity(o), i = (k, v, ph, w, t) => num(k, v ?? '', -2000, 30000, 0.01, w).replace('>', ` placeholder="${ph}" title="${t}">`);
         return `<div class="skc-row skc-nw"><span title="Invert elevations at the start (S) and end (E)">Inv.</span>${i('inv0', o.inv0, 'S', 60, 'Invert at the start')}${i('sl', o.sl, G ? G.slope.toFixed(2) : '%', 48, 'Slope, falling from the start')}<span>%</span>${i('inv1', Number.isFinite(o.sl) ? null : o.inv1, G ? G.i1.toFixed(2) : 'E', 60, 'Invert at the end')}</div>
         <div class="skc-row skc-nw"><span title="Your minimum slope and cover, for every gravity line; a line below either shows red">Min.</span>${i('minSlope', sk.model.minSlope, '—', 48, 'Minimum slope, your figure')}<span>%</span>${i('minCover', sk.model.minCover, '—', 48, 'Minimum cover over the pipe, your figure')}<span>${uLen()} cover</span></div>
-        <div class="skc-row skc-nw" data-tip="pipe-n"><span>n</span>${num('pn', o.pn ?? '', 0.005, 0.1, 0.001, 48).replace('>', ' placeholder="yours">')}${(() => { const F = pipeFull(o, G); return F ? `<span class="skc-read" data-o="full">full ${fmt2(F.Q)} ${metric() ? 'm³/s' : 'cfs'} · ${fmt2(F.v)} ${metric() ? 'm/s' : 'ft/s'}</span>` : ''; })()}</div>`; })() : ''}<div class="skc-row skc-read" data-o="read"></div>${o.svc && SVC.includes(utilOf(o.ut).id) ? `${DEM_U[utilOf(o.ut).id] ? `<div class="skc-row skc-nw" data-tip="util-demand"><span>Per home</span>${num('udem', sk.model.udem?.[utilOf(o.ut).id] ?? '', 0, 1e6, 0.1, 60).replace('>', ' placeholder="—">')}<span>${DEM_U[utilOf(o.ut).id]}</span></div>` : ''}<div class="skc-row skc-read" data-o="dem" data-tip="util-demand"></div>` : ''}`;
+        <div class="skc-row skc-nw" data-tip="pipe-n"><span>n</span>${num('pn', o.pn ?? '', 0.005, 0.1, 0.001, 48).replace('>', ' placeholder="yours">')}${(() => { const F = pipeFull(o, G); return F ? `<span class="skc-read" data-o="full">full ${fmt2(F.Q)} ${metric() ? 'm³/s' : 'cfs'} · ${fmt2(F.v)} ${metric() ? 'm/s' : 'ft/s'}</span>` : ''; })()}</div>${utilOf(o.ut).id === 'storm' ? '<div class="skc-row skc-read" data-o="drain" data-tip="pipe-n"></div>' : ''}`; })() : ''}<div class="skc-row skc-read" data-o="read"></div>${o.svc && SVC.includes(utilOf(o.ut).id) ? `${DEM_U[utilOf(o.ut).id] ? `<div class="skc-row skc-nw" data-tip="util-demand"><span>Per home</span>${num('udem', sk.model.udem?.[utilOf(o.ut).id] ?? '', 0, 1e6, 0.1, 60).replace('>', ' placeholder="—">')}<span>${DEM_U[utilOf(o.ut).id]}</span></div>` : ''}<div class="skc-row skc-read" data-o="dem" data-tip="util-demand"></div>` : ''}`;
     if (kind === 'walk') {
       const gr = o.grade;
       return `<div class="skc-row"><select data-k="surf" data-tip="walk-surf">${SURFS.map(x => `<option value="${x.id}"${surfOf(o).id === x.id ? ' selected' : ''}>${x.label}</option>`).join('')}</select>${num('w', o.w || 5, 2, 40, 0.5, 42)}<span>ft wide</span><button type="button" data-k="del" title="Delete (Del)">🗑</button></div>
@@ -2457,6 +2479,7 @@ export function createSketch(ctx) {
   });
   cardEl.addEventListener('toggle', e => { if (e.target.classList?.contains('skc-comp')) sk.compOpen = e.target.open; }, true);
   function card() {
+    { const T = drainTarget(sk.sel?.kind, findSel())?.id || ''; if (T !== (sk.tintId || '')) { sk.tintId = T; ctx.retint?.(); } }
     if (groupCard()) return;
     const o = findSel();
     if (!o || !sk.active || !sk.site || sk.drag || sk.draw || sk.op || (sk.set === 'sketch' && sk.tool !== 'select') || (sk.set === 'diagram' && sk.tool !== 'select' && !(sk.tool === 'label' && o.type === 'label')) || (sk.v3 && !sk.v3.visible)) { cardEl.hidden = true; return; }
@@ -2481,11 +2504,21 @@ export function createSketch(ctx) {
     } else if (kind === 'util') {
       { const dm = cardEl.querySelector('[data-o="dem"]'), S1 = o.svc && services().n.get(o.id), ut = utilOf(o.ut).id, per = sk.model.udem?.[ut], u = DEM_U[ut];
         if (dm) dm.textContent = !S1 ? '' : Object.keys(S1.ph).sort((a, b) => a - b).map(p => { const q = S1.ph[p]; return `Ph ${p}: ${q.h} home${q.h === 1 ? '' : 's'}${q.o ? ` + ${q.o} other` : ''}${per > 0 && u ? ` · ${(q.h * per).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${u}` : ''}`; }).join(' · ') + (per > 0 && u && Object.keys(S1.ph).length > 1 ? ` · in all ${(Object.values(S1.ph).reduce((a, q) => a + q.h, 0) * per).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${u}` : ''); }
+      { const dr = cardEl.querySelector('[data-o="drain"]'), fu = cardEl.querySelector('[data-o="full"]');
+        if (dr) {
+          const S = inletTarget(o), I = S?.pts || [], A = S ? ctx.drainTo?.(S.id, S.pts, S.r) : null, q = A ? ctx.drainQ?.(A.area) : null;
+          dr.textContent = !I.length ? '' : `${I.length} inlet${I.length === 1 ? '' : 's'}${A ? ` · drains ${metric() ? `${(A.area / 10000).toFixed(2)} ha` : `${(A.area / 43560).toFixed(2)} ac`}${q != null ? ` · Q ${fmt2(q)} cfs` : ''}` : ' · …'}`;
+          if (fu) { const F = pipeFull(o, gravity(o)); fu.classList.toggle('ok', !!(F && q != null && F.Q >= q)); fu.classList.toggle('bad', !!(F && q != null && F.Q < q)); }
+        } }
       const G = gravity(o); const SV = o.svc && services().n.get(o.id), X = utilCrossings(o); read.textContent = `${fmtLen(lenOf(o.pts))} long${SV ? ` · ${SV.n} services, ${fmtLen(SV.lf * perFt())}` : ''}${X.trees ? ` · ${X.trees} protected tree${X.trees === 1 ? '' : 's'}` : ''}${X.thru.size ? ` · through ${[...X.thru].map(([k, v]) => `${k.toLowerCase()} ${fmtLen(v * perFt())}`).join(', ')}` : ''}${G ? ` · ${G.i0.toFixed(2)} → ${G.i1.toFixed(2)} at ${G.slope.toFixed(2)}% · cover ${G.cov[0].toFixed(1)} to ${G.cov[1].toFixed(1)} ${uLen()}` : ''}`; read.style.color = (G && (G.low || G.shallow)) || X.trees ? '#ff8a8a' : '';
     } else if (kind === 'drive' || kind === 'walk') {
       let Ln = 0; for (let i = 1; i < o.pts.length; i++) Ln += Math.hypot(o.pts[i][0] - o.pts[i - 1][0], o.pts[i][1] - o.pts[i - 1][1]);
       read.textContent = kind === 'walk' ? `${fmtLen(Ln)} long · ${fmtArea(Ln * (o.w || 5) * perFt() * sfPerNative2())}` : `${fmtLen(Ln)} long · steepest ${steepest(o.pts).toFixed(1)}%${o.pk ? ` · ${roadStalls(o).stalls.length} spaces` : ''}${o.dw ? (() => { let n = 0, k = 0, b = 0; for (const m of sk.model.masses) if (m.rd === o.id) { const D = drivewayOf(m); if (D) { n += D.n; if (D.short) k++; else if (D.blocked) b++; } } return ` · ${n} in drives${k ? ` · ${k} short` : ''}${b ? ` · ${b} behind stalls` : ''}`; })() : ''}`;
-    } else read.textContent = fmtArea(area(o.pts) * sfPerNative2());
+    } else {
+      read.textContent = fmtArea(area(o.pts) * sfPerNative2());
+      const T = kind === 'plant' ? drainTarget(kind, o) : null;
+      if (T) { const A = ctx.drainTo?.(T.id, T.pts, 0, 'poly'), q = A ? ctx.drainQ?.(A.area) : null; read.textContent += A ? ` · drains ${metric() ? `${(A.area / 10000).toFixed(2)} ha` : `${(A.area / 43560).toFixed(2)} ac`}${q != null ? ` · Q ${fmt2(q)} cfs` : ''}` : ' · …'; read.dataset.tip = 'rain-drain'; }
+    }
     cardEl.hidden = false;
     // Pinned at the bottom-left of the view (beside the toolbar), so it never covers the blocks you're clicking.
     void x1; void y0;
@@ -5028,6 +5061,12 @@ export function createSketch(ctx) {
     },
     attach3d,
     redraw() { draw(); card(); },
+    /** The selected storm line's inlets as a drainage target (for the tint on the plan), or null. */
+    selDrain() { return drainTarget(sk.sel?.kind, findSel()); },
+    /** Every storm line's inlets and every rain garden, as drainage targets (Drainage areas layer). */
+    drainTargets() { return [...(sk.model.utils || []).map(u => drainTarget('util', u)), ...(sk.model.plants || []).map(o => drainTarget('plant', o))].filter(Boolean); },
+    /** Storm lines with his n and inlets on them: drainage target + full capacity, for the Carried check. */
+    drainChecks() { const out = []; for (const u of sk.model.utils || []) { const T = inletTarget(u), F = T && pipeFull(u, gravity(u)); if (F) out.push({ ...T, full: F.Q, name: `Storm ${fmtLen(lenOf(u.pts))}` }); } return out; },
     openByType, buildings, tris, parking3d, stats, wirePanel, panel, info, notes3d,
     get diagram() { return diagramOn(); },
     /** Diagram colours for the rest of the app: fill(kind 'b' | 't', key) → hex (paint, else the category default). */

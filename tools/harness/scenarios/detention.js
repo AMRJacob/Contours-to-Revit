@@ -67,13 +67,13 @@ module.exports = async ({ page, shot, log, errors }) => {
   if (sw?.type !== 'swale') { fail('swale not drawn'); return; }
   if (!(await page.$('.dz-pop [data-k="sn"]'))) { await page.evaluate(() => { const { dz } = window.__c2r; dz.sel = dz.design.features.at(-1).id; }); }
   await page.waitForSelector('.dz-pop [data-k="sn"]', { timeout: 3000 }).catch(() => fail('no n in the swale card'));
-  const cap0 = await page.$eval('#swale-cap', e => e.textContent); if (cap0) fail('no capacity without n: ' + cap0);
+  const cap0 = await page.$eval('#swale-cap', e => e.textContent); if (/Full/.test(cap0)) fail('no capacity without n: ' + cap0);
   await page.fill('.dz-pop [data-k="sn"]', '0.03'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
   const cap = await page.$eval('#swale-cap', e => ({ t: e.textContent, c: e.className })); log('swale card: ' + cap.t + ' (' + cap.c + ')');
   const { width: T, depth: y, slope: S } = sw.p, A = 2 / 3 * T * y, P = T + 8 * y * y / (3 * T), Qh = 1.486 / 0.03 * A * (A / P) ** (2 / 3) * Math.sqrt(S);
   const Qa = Number(cap.t.match(/Full ([\d.,]+) cfs/)?.[1]?.replace(/,/g, '')); log(`hand (T ${T}, y ${y}, S ${S}): ${Qh.toFixed(2)} cfs · app ${Qa}`);
   if (!(Math.abs(Qa - Qh) <= Math.max(0.1, Qh * 0.03))) fail('swale capacity vs hand');
-  const qs = Number(cap.t.match(/site peak Q ([\d.]+)/)?.[1]); if (!(qs > 0)) fail('site peak Q beside the capacity');
+  const qs = Number(cap.t.match(/Q ([\d.]+) cfs/)?.[1]); if (!(qs > 0)) fail('its own (or the site) peak Q beside the capacity');
   if ((Qa >= qs) !== /\bok\b/.test(cap.c)) fail('green exactly when the swale carries the peak');
   const plan = await page.evaluate(() => JSON.stringify(window.__c2r.dz.design.serialize().features.at(-1).p)); if (!/"n":0.03/.test(plan)) fail('n saved with the design: ' + plan);
   await page.keyboard.press('Control+z'); await page.waitForTimeout(300);

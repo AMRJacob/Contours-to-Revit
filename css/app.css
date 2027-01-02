@@ -424,6 +424,8 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 .dz-pop .pop-note { margin: 6px 0 0; font-size: 11px; color: #b9b4aa; font-family: var(--mono); }
 .dz-pop .pop-note.ok { color: #6ee7a0; }
 .dz-pop .pop-note.bad { color: #f87171; }
+.sk-card .skc-read.ok, #sk-card .skc-read.ok { color: #6ee7a0; }
+.sk-card .skc-read.bad, #sk-card .skc-read.bad { color: #f87171; }
 
 .proj-save-btn { margin-bottom: 8px; border-color: var(--accent); }
 .proj-bar.dirty .proj-state { color: var(--accent-ink); }
